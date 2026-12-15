@@ -16,7 +16,7 @@ This feature is new work on top of the existing Happy Morse codebase. Everything
 | Commit guard | `apps/web/app/api/product/route.ts` (`case "decide"`) |
 | Panel in the Commit flow | `apps/web/components/challenge-panel.tsx`, `packages/design-system/src/modules/challenge-panel.module.css` |
 | AI task, prompt and output schema | `packages/die/src/{contracts,defaults,runtime}.ts` (`decision.challenge`) |
-| Audit table | `packages/database/drizzle/0025_decision_challenges.sql` |
+| Audit table | `packages/database/drizzle/0024_decision_challenges.sql` |
 
 ## How it works
 

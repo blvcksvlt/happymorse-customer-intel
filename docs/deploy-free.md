@@ -14,7 +14,7 @@ This is how to run Happy Morse with **Challenge before you decide** for judges a
 ## 1. Database
 
 1. Create a Neon project and copy its pooled connection string into `.env` as `DATABASE_URL`.
-2. Run `bun install`, then `bun run db:migrate`. Migration 0014 enables pgvector and 0025 adds the challenge table.
+2. Run `bun install`, then `bun run db:migrate`. Migration 0014 enables pgvector and 0024 adds the challenge table.
 
 ## 2. Models (once, from your computer)
 

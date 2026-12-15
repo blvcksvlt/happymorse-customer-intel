@@ -6,9 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 // Clustering and matching steps can run several verifier calls in one step.
 export const maxDuration = 300;
 
-// Once the Rust worker runs the background jobs (HAPPYMORSE_API_URL is set), this endpoint offers
-// Inngest no functions, so the next sync (every deploy) removes them and nothing runs twice.
-const handlers = serve({ client: inngest, functions: process.env.HAPPYMORSE_API_URL?.trim() ? [] : [...workflowFunctions] });
+const handlers = serve({ client: inngest, functions: [...workflowFunctions] });
 
 function requestHost(request: Request) {
   return new URL(request.url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
