@@ -3459,3 +3459,10 @@ body.hm-modal-open { overflow: hidden; overscroll-behavior: none; }
   .workspace-walkthrough-card { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
   .workspace-walkthrough-body { max-height: 46vh; overflow-y: auto; }
 }
+
+/* "Clear workspace" in the shared demo workspace. */
+.sidebar-demo-clear { display: grid; gap: 8px; margin-bottom: 12px; font-size: 12px; }
+.sidebar-demo-clear p { margin: 0; color: var(--hm-color-text-secondary); }
+.sidebar-demo-clear > .secondary-action { width: 100%; }
+.sidebar-demo-clear-actions { display: flex; gap: 8px; }
+.sidebar-demo-clear-actions > button { flex: 1; }

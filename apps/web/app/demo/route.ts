@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 
 // "Try the demo": signs a visitor into the shared, pre-seeded demo workspace with a one-time Clerk
 // sign-in token, so judges can test the app without creating an account. Off unless DEMO_USER_ID is
-// set. The workspace is reset with synthetic data every night (scripts/demo-reset.ts).
+// set. The workspace is loaded with synthetic data by scripts/demo-reset.ts, and judges can clear it
+// from the sidebar (apps/web/app/api/demo/clear/route.ts).
 export async function GET(request: Request) {
   const demoUserId = process.env.DEMO_USER_ID?.trim();
   const origin = new URL(request.url).origin;
