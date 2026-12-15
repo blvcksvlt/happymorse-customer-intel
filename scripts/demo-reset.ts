@@ -60,6 +60,9 @@ function parseCsv(text: string) {
   return body.map((values) => Object.fromEntries(header!.map((name, index) => [name, values[index] ?? ""])));
 }
 
+// Integrations you connected to the demo workspace stay connected across resets.
+const KEPT_TABLES = ["integration_connections", "integration_sync_runs"];
+
 // Deletes every row of the demo workspace. Tables are retried in passes, so rows that other rows
 // still reference are removed once those are gone, without hard-coding the foreign-key order.
 async function wipe(organizationId: string) {
@@ -68,7 +71,7 @@ async function wipe(organizationId: string) {
     const tables = (await db.execute<{ table_name: string }>(sql`
       select table_name from information_schema.columns
       where table_schema = 'public' and column_name = 'organization_id'
-        and table_name not in ('app_users', 'security_audit_events')
+        and table_name not in ('app_users', 'security_audit_events', ${sql.join(KEPT_TABLES.map((name) => sql`${name}`), sql`, `)})
     `)).rows.map((row) => row.table_name);
     let remaining = tables;
     for (let pass = 0; pass < 10 && remaining.length > 0; pass += 1) {
