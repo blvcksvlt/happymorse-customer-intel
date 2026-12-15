@@ -1,5 +1,9 @@
 # Happy Morse
 
+> **Challenge before you decide.** Before a product manager commits the team to a customer problem, Happy Morse shows where the evidence is weak (plain rules, no AI) and the strongest case against committing (one call to an open-weight model on a free tier). Commit unlocks only after the PM confirms they weighed it. Full write-up: [docs/challenge-before-you-decide.md](docs/challenge-before-you-decide.md). Free deployment and the shared demo login: [docs/deploy-free.md](docs/deploy-free.md).
+>
+> This feature is built on the existing Happy Morse codebase, which is included here as a pre-existing component.
+
 Happy Morse is a Bun-managed TypeScript monorepo powered by Turborepo. The existing Next.js application remains in `apps/web`; infrastructure concerns live behind shared packages so product code does not depend directly on vendors.
 
 ## Workspace
@@ -15,7 +19,8 @@ Happy Morse is a Bun-managed TypeScript monorepo powered by Turborepo. The exist
 - `packages/authentication` — Clerk Organization guards, permission helpers, and workspace switcher.
 - `packages/workflows` — Inngest client and the durable feedback-intelligence pipeline registry.
 - `packages/design-system` — the single non-marketing design source: Carbon styles, Tailwind utilities, design tokens, CSS Modules, and reusable UI components. Landing-page visuals remain isolated in `packages/landing-page`.
-- `test-data` — CSV and transcript fixtures grouped by product workflow; documentation stays separately in `docs`.
+- `packages/challenge` — **Challenge before you decide**: evidence-health checks and an AI counter-case shown before a PM commits to a customer problem.
+- `demo-data` — synthetic customer feedback CSVs for trying the app.
 
 ## Local setup
 

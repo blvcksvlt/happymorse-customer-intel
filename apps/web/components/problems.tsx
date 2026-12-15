@@ -5,6 +5,7 @@ import { Badge as Pill, MultiSelectFilter, PageHeader as SectionHeader } from "@
 import type { ArtifactType, DeliveryStatusView, OpportunityView, WorkspaceSnapshot } from "@happymorse/product-intelligence/contracts";
 import { ArtifactModal } from "./artifact-editor";
 import { SendToTools } from "./delivery";
+import { ChallengePanel } from "./challenge-panel";
 import {
   ImpactScore,
   LinkedWorkDemand,
@@ -167,6 +168,7 @@ function DecisionPanel({ opportunity, choice, request, onRefresh, onCancel, onDe
   const [useRevisit, setUseRevisit] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [challengeId, setChallengeId] = useState<string | null>(null);
   useEffect(() => { setReason(""); setError(""); setUseRevisit(true); }, [choice, opportunity.id]);
   const chips = choice === "deferred"
     ? ["Not a priority this quarter", "Need more evidence first", "Too costly for the impact right now"]
@@ -174,10 +176,11 @@ function DecisionPanel({ opportunity, choice, request, onRefresh, onCancel, onDe
   async function submit() {
     setError("");
     if (choice !== "accepted" && !reason.trim()) { setError("Add a short reason — it’s saved to Decision History so the team knows why."); return; }
+    if (choice === "accepted" && !challengeId) { setError("Read the challenge above and confirm you’ve weighed it before committing."); return; }
     try {
       setBusy("decide");
       await request({
-        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(),
+        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(), challengeId: choice === "accepted" ? challengeId : null,
         reconsideration: choice === "deferred" && useRevisit ? { type: revisit.type, threshold: revisit.threshold, date: null, condition: null } : { type: "none", threshold: null, date: null, condition: null },
       });
       let message = choice === "deferred"
@@ -198,6 +201,7 @@ function DecisionPanel({ opportunity, choice, request, onRefresh, onCancel, onDe
     {choice === "accepted" ? <p>Commit records the decision with today’s evidence and drafts a problem brief with citations. You can then send it to Linear, Jira, or Notion.</p>
       : choice === "deferred" ? <p>Not now keeps the evidence and brings this back automatically when things change.</p>
         : <p>Decline records why, so the team doesn’t reopen it without new evidence.</p>}
+    {choice === "accepted" && <ChallengePanel opportunity={opportunity} onChange={setChallengeId} />}
     {chips.length > 0 && <div className="hm-chips">{chips.map((chip) => <button type="button" key={chip} aria-pressed={reason === chip} className={reason === chip ? "active" : ""} onClick={() => setReason(chip)}>{chip}</button>)}</div>}
     <label className="hm-field-label" htmlFor={`reason-${opportunity.id}`}>{choice === "accepted" ? "Note for the team (optional)" : "Reason (required)"}</label>
     <textarea id={`reason-${opportunity.id}`} data-autofocus rows={2} value={reason} onChange={(event) => setReason(event.target.value)} aria-invalid={Boolean(error) && !reason.trim()} aria-describedby={error ? `reason-error-${opportunity.id}` : undefined} />
@@ -205,7 +209,7 @@ function DecisionPanel({ opportunity, choice, request, onRefresh, onCancel, onDe
     {error && <p id={`reason-error-${opportunity.id}`} className="workflow-error" role="alert">{error}</p>}
     <div className="hm-decision-panel-actions">
       <button type="button" className="secondary-action" disabled={!!busy} onClick={onCancel}>Cancel</button>
-      <button type="button" className={choice === "accepted" ? "teal-action hm-accept-action" : choice === "rejected" ? "secondary-action hm-decline-action" : "secondary-action hm-defer-action"} disabled={!!busy} onClick={submit}>{busy === "brief" ? "Drafting the brief…" : busy ? "Saving…" : choice === "accepted" ? "Commit and draft brief" : choice === "deferred" ? "Save as not now" : "Decline"}</button>
+      <button type="button" className={choice === "accepted" ? "teal-action hm-accept-action" : choice === "rejected" ? "secondary-action hm-decline-action" : "secondary-action hm-defer-action"} disabled={!!busy || (choice === "accepted" && !challengeId)} onClick={submit}>{busy === "brief" ? "Drafting the brief…" : busy ? "Saving…" : choice === "accepted" ? "Commit and draft brief" : choice === "deferred" ? "Save as not now" : "Decline"}</button>
     </div>
   </div>;
 }

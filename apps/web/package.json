@@ -14,6 +14,7 @@
     "@happymorse/design-system": "workspace:*",
     "@happymorse/integrations": "workspace:*",
     "@happymorse/landing-page": "workspace:*",
+    "@happymorse/challenge": "workspace:*",
     "@happymorse/product-intelligence": "workspace:*",
     "@happymorse/workflows": "workspace:*",
     "docx": "^9.7.1",
