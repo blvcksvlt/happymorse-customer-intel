@@ -34,7 +34,7 @@ Set these on Vercel (and in `.env` locally): `DATABASE_URL`, `NEXT_PUBLIC_APP_UR
 
 1. `bun run demo:setup` creates a Clerk demo user and workspace and prints `DEMO_USER_ID` and `DEMO_ORGANIZATION_ID`.
 2. Add both to Vercel, plus `NEXT_PUBLIC_DEMO_ENABLED=true`, and redeploy. The landing page now shows **Try the demo**, which signs visitors into that workspace with a one-time token (`apps/web/app/demo/route.ts`).
-3. `bun run demo:reset` loads `demo-data/field-service-feedback.csv` and queues it for analysis. Give the pipeline a few minutes to group the reports into customer problems.
+3. `bun run demo:reset` loads the demo product backlog (`demo-data/field-service-backlog.csv`, standing in for Linear or Jira) and the customer feedback (`demo-data/field-service-feedback.csv`), and queues both for analysis. Give the pipeline a few minutes to group the reports into customer problems.
 4. For a nightly reset, add the repository secrets `DATABASE_URL`, `CLERK_SECRET_KEY` and `INNGEST_EVENT_KEY`, the variables `DEMO_USER_ID` and `DEMO_ORGANIZATION_ID`, and `DEMO_RESET_ENABLED=true`. The workflow `.github/workflows/demo-reset.yml` then runs at 02:00 UTC.
 
 Everyone who clicks **Try the demo** shares one workspace as an admin. Don't connect real Linear, Jira, Slack, Intercom or Notion accounts to it.

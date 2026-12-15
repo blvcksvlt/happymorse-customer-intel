@@ -1,7 +1,7 @@
 // Prepares or resets the shared "Try the demo" workspace with synthetic data.
 //
 //   bun --env-file=.env scripts/demo-reset.ts --setup   # once: creates the Clerk demo user and workspace, prints their IDs
-//   bun --env-file=.env scripts/demo-reset.ts           # nightly: wipes the demo workspace and reloads demo-data/
+//   bun --env-file=.env scripts/demo-reset.ts           # nightly: wipes the demo workspace and reloads the backlog and feedback in demo-data/
 //
 // Needs DATABASE_URL and CLERK_SECRET_KEY. The reset also needs DEMO_USER_ID and DEMO_ORGANIZATION_ID
 // (printed by --setup) and INNGEST_EVENT_KEY so the reloaded feedback is analyzed. Only the demo
@@ -11,11 +11,13 @@ import { createClerkClient } from "@clerk/backend";
 import { sql } from "drizzle-orm";
 import { closeDatabase, getDatabase, schema, withAdminDatabase, withTenantDatabase } from "@happymorse/database";
 import { saveOnboardingProfile } from "@happymorse/database/onboarding";
-import { feedbackInputSchema, importFeedback, type FeedbackInput } from "@happymorse/product-intelligence";
-import { enqueueFeedbackIntelligence, enqueueWorkspaceClustering } from "@happymorse/workflows";
+import { feedbackInputSchema, importFeedback, importProductContext, productContextInputSchema, type FeedbackInput, type ProductContextInput } from "@happymorse/product-intelligence";
+import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClustering } from "@happymorse/workflows";
 
 const DEMO_EMAIL = process.env.DEMO_EMAIL ?? "demo@example.com";
 const DEMO_FEEDBACK = process.env.DEMO_FEEDBACK_CSV ?? new URL("../demo-data/field-service-feedback.csv", import.meta.url).pathname;
+// The demo company's product backlog, standing in for Linear or Jira so no integration is needed.
+const DEMO_BACKLOG = process.env.DEMO_BACKLOG_CSV ?? new URL("../demo-data/field-service-backlog.csv", import.meta.url).pathname;
 
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
 
@@ -104,13 +106,21 @@ async function reset() {
     companySize: "51-200", productType: "B2B SaaS", startingAction: "import-feedback",
   });
 
+  // The backlog goes in first, so arriving feedback can be matched to existing work.
+  const backlog: ProductContextInput[] = parseCsv(readFileSync(DEMO_BACKLOG, "utf8")).map((row) => productContextInputSchema.parse(row));
+  const backlogActor = { organizationId, userId, name: "Demo Judge" };
+  const backlogResults = await withTenantDatabase(organizationId, () => importProductContext(backlog, backlogActor));
+  await enqueueProductContext(backlogResults
+    .filter((result) => result.status !== "failed" && ("shouldIndex" in result ? result.shouldIndex !== false : true) && (result.itemId || result.areaId))
+    .map((result) => ({ itemId: result.itemId ?? undefined, areaId: result.itemId ? undefined : result.areaId ?? undefined, organizationId })));
+
   const inputs: FeedbackInput[] = parseCsv(readFileSync(DEMO_FEEDBACK, "utf8")).map((row) => feedbackInputSchema.parse(row));
   const actor = { organizationId, userId, name: "Demo Judge" };
   const results = await withTenantDatabase(organizationId, () => importFeedback(inputs, actor));
   const stored = results.filter((result) => !result.rejected && result.shouldEnqueue !== false);
   await enqueueFeedbackIntelligence(stored.map((result) => ({ workflowId: result.workflowId, feedbackId: result.feedbackId, organizationId })));
   await enqueueWorkspaceClustering(organizationId);
-  console.log(`Demo workspace reset: ${stored.length} of ${inputs.length} feedback reports queued for analysis.`);
+  console.log(`Demo workspace reset: ${backlogResults.filter((result) => result.status !== "failed").length} of ${backlog.length} backlog items and ${stored.length} of ${inputs.length} feedback reports queued for analysis.`);
 }
 
 try {
