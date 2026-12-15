@@ -1,16 +1,16 @@
 // Prepares or resets the shared "Try the demo" workspace with synthetic data.
 //
 //   bun --env-file=.env scripts/demo-reset.ts --setup   # once: creates the Clerk demo user and workspace, prints their IDs
-//   bun --env-file=.env scripts/demo-reset.ts           # nightly: wipes the demo workspace and reloads the backlog and feedback in demo-data/
+//   bun --env-file=.env scripts/demo-reset.ts           # clears the demo workspace and loads the backlog and feedback in demo-data/
 //
 // Needs DATABASE_URL and CLERK_SECRET_KEY. The reset also needs DEMO_USER_ID and DEMO_ORGANIZATION_ID
 // (printed by --setup) and INNGEST_EVENT_KEY so the reloaded feedback is analyzed. Only the demo
 // workspace is touched: every delete is filtered by its organization ID.
 import { readFileSync } from "node:fs";
 import { createClerkClient } from "@clerk/backend";
-import { sql } from "drizzle-orm";
 import { closeDatabase, getDatabase, schema, withAdminDatabase, withTenantDatabase } from "@happymorse/database";
 import { saveOnboardingProfile } from "@happymorse/database/onboarding";
+import { clearWorkspaceData } from "@happymorse/database/workspace-reset";
 import { feedbackInputSchema, importFeedback, importProductContext, productContextInputSchema, type FeedbackInput, type ProductContextInput } from "@happymorse/product-intelligence";
 import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClustering } from "@happymorse/workflows";
 
@@ -60,44 +60,12 @@ function parseCsv(text: string) {
   return body.map((values) => Object.fromEntries(header!.map((name, index) => [name, values[index] ?? ""])));
 }
 
-// Integrations you connected to the demo workspace stay connected across resets.
-const KEPT_TABLES = ["integration_connections", "integration_sync_runs"];
-
-// Deletes every row of the demo workspace. Tables are retried in passes, so rows that other rows
-// still reference are removed once those are gone, without hard-coding the foreign-key order.
-async function wipe(organizationId: string) {
-  await withAdminDatabase(async () => {
-    const db = getDatabase();
-    const tables = (await db.execute<{ table_name: string }>(sql`
-      select table_name from information_schema.columns
-      where table_schema = 'public' and column_name = 'organization_id'
-        and table_name not in ('app_users', 'security_audit_events', ${sql.join(KEPT_TABLES.map((name) => sql`${name}`), sql`, `)})
-    `)).rows.map((row) => row.table_name);
-    let remaining = tables;
-    for (let pass = 0; pass < 10 && remaining.length > 0; pass += 1) {
-      const failed: string[] = [];
-      for (const table of remaining) {
-        await db.execute(sql`savepoint demo_wipe`);
-        try {
-          await db.execute(sql`delete from ${sql.identifier(table)} where organization_id = ${organizationId}`);
-          await db.execute(sql`release savepoint demo_wipe`);
-        } catch {
-          await db.execute(sql`rollback to savepoint demo_wipe`);
-          failed.push(table);
-        }
-      }
-      remaining = failed;
-    }
-    if (remaining.length > 0) throw new Error(`Could not clear: ${remaining.join(", ")}`);
-  });
-}
-
 async function reset() {
   const userId = process.env.DEMO_USER_ID;
   const organizationId = process.env.DEMO_ORGANIZATION_ID;
   if (!userId || !organizationId) throw new Error("Set DEMO_USER_ID and DEMO_ORGANIZATION_ID (run with --setup first).");
 
-  await wipe(organizationId);
+  await clearWorkspaceData(organizationId);
   // The demo user skips the invite gate and onboarding.
   await withAdminDatabase(async () => {
     const now = new Date();
