@@ -192,48 +192,6 @@ export const securityAuditEvents = pgTable(
   ],
 );
 
-// The Rust backend's job queue (replaces Inngest). See drizzle/0024_background_jobs.sql.
-export const backgroundJobs = pgTable(
-  "background_jobs",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    kind: text("kind").notNull(),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
-    organizationId: text("organization_id"),
-    idempotencyKey: text("idempotency_key"),
-    concurrencyKey: text("concurrency_key"),
-    debounceKey: text("debounce_key"),
-    status: text("status").notNull().default("queued"),
-    attempts: integer("attempts").notNull().default(0),
-    maxAttempts: integer("max_attempts").notNull().default(5),
-    runAt: timestamp("run_at", { withTimezone: true }).defaultNow().notNull(),
-    lockedBy: text("locked_by"),
-    lockedUntil: timestamp("locked_until", { withTimezone: true }),
-    lastError: text("last_error"),
-    finishedAt: timestamp("finished_at", { withTimezone: true }),
-    ...timestamps,
-  },
-  (table) => [
-    uniqueIndex("background_jobs_idempotency_unique").on(table.idempotencyKey).where(sql`${table.idempotencyKey} is not null`),
-    uniqueIndex("background_jobs_debounce_unique").on(table.debounceKey).where(sql`${table.debounceKey} is not null and ${table.status} = 'queued'`),
-    uniqueIndex("background_jobs_one_running_unique").on(table.concurrencyKey).where(sql`${table.concurrencyKey} is not null and ${table.status} = 'running'`),
-    index("background_jobs_due_idx").on(table.runAt).where(sql`${table.status} = 'queued'`),
-    index("background_jobs_lease_idx").on(table.lockedUntil).where(sql`${table.status} = 'running'`),
-    index("background_jobs_finished_idx").on(table.finishedAt).where(sql`${table.finishedAt} is not null`),
-    index("background_jobs_organization_idx").on(table.organizationId),
-    check("background_jobs_status_check", sql`${table.status} in ('queued', 'running', 'succeeded', 'failed')`),
-    check("background_jobs_attempts_check", sql`${table.maxAttempts} >= 1 and ${table.attempts} >= 0`),
-  ],
-);
-
-export const jobSchedules = pgTable("job_schedules", {
-  name: text("name").primaryKey(),
-  cron: text("cron").notNull(),
-  nextRunAt: timestamp("next_run_at", { withTimezone: true }).notNull(),
-  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
-
 export const appOrganizations = pgTable(
   "app_organizations",
   {

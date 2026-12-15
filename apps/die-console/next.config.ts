@@ -1,19 +1,8 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
-// The Rust API (HAPPYMORSE_API_URL). When it is set, the console's /api routes are served by it under
-// /v1/console. Unset, the console's own routes answer, as before.
-const backendUrl = process.env.HAPPYMORSE_API_URL?.trim().replace(/\/+$/, "") || null;
-
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  async rewrites() {
-    if (!backendUrl) return { beforeFiles: [], afterFiles: [], fallback: [] };
-    return { beforeFiles: [{ source: "/api/:path*", destination: `${backendUrl}/v1/console/:path*` }], afterFiles: [], fallback: [] };
-  },
-  // The production image ships only the files the server traces, not the whole monorepo and its node_modules.
-  // Vercel packages the build itself and fails on standalone output, so it is only used outside Vercel.
-  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: [
     "@happymorse/ai",

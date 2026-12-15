@@ -16,24 +16,8 @@ const clerkOrigins = [
 const clerkProtectionScriptOrigins = "https://challenges.cloudflare.com https://*.protect.clerk.com";
 const clerkProtectionConnectOrigins = "https://*.protect.clerk.com:*";
 
-// The Rust API (HAPPYMORSE_API_URL). When it is set, every /api route is served by it under /v1, except
-// Inngest's endpoint, which stays here only to tell Inngest that no functions are left. Unset, the web
-// app's own routes answer, as before.
-const backendUrl = process.env.HAPPYMORSE_API_URL?.trim().replace(/\/+$/, "") || null;
-
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  async rewrites() {
-    if (!backendUrl) return { beforeFiles: [], afterFiles: [], fallback: [] };
-    return {
-      beforeFiles: [{ source: "/api/:path((?!inngest(?:/|$)).*)", destination: `${backendUrl}/v1/:path` }],
-      afterFiles: [],
-      fallback: [],
-    };
-  },
-  // The production image ships only the files the server traces, not the whole monorepo and its node_modules.
-  // Vercel packages the build itself and fails on standalone output, so it is only used outside Vercel.
-  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   allowedDevOrigins: [...(appHost && appHost !== "localhost" ? [appHost] : []), "*.ngrok-free.dev", "*.ngrok-free.app", "*.ngrok.app"],
   transpilePackages: [

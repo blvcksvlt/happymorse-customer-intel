@@ -12,5 +12,3 @@ out
 # TypeScript incremental build cache
 *.tsbuildinfo
 
-# Other sites' Caddy files on the VPS (see deploy/Caddyfile)
-deploy/sites/*.caddy
