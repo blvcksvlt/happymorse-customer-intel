@@ -41,12 +41,16 @@ export function AuthPrimaryAction({ className, arrow = false, signedInOnly = fal
   return signedInOnly ? null : <Link className={className ?? styles.button} href="/sign-up">Start free {tail}</Link>;
 }
 
+// Shows "Try the demo" when the shared demo workspace is configured (see apps/web/app/demo/route.ts).
+const demoEnabled = process.env.NEXT_PUBLIC_DEMO_ENABLED === "true";
+
 function HeaderActions() {
   const signedIn = useSignedIn();
   return signedIn
     ? <a className={styles.button} href="/home">Open workspace</a>
     : <>
       <Link className={`${styles.button} ${styles.ghost} ${styles.login}`} href="/sign-in">Login</Link>
+      {demoEnabled && <a className={`${styles.button} ${styles.ghost}`} href="/demo">Try the demo</a>}
       <Link className={styles.button} href="/sign-up">Start free</Link>
     </>;
 }
@@ -71,7 +75,7 @@ function MobileAccount({ onChoose }: { onChoose: () => void }) {
   const signedIn = useSignedIn();
   return signedIn
     ? <a href="/home" onClick={onChoose}>Open workspace</a>
-    : <><Link href="/sign-in" onClick={onChoose}>Login</Link><Link href="/sign-up" onClick={onChoose}>Start free</Link></>;
+    : <><Link href="/sign-in" onClick={onChoose}>Login</Link>{demoEnabled && <a href="/demo" onClick={onChoose}>Try the demo</a>}<Link href="/sign-up" onClick={onChoose}>Start free</Link></>;
 }
 
 /** Phones have no room for the links in the bar: a menu button opens them underneath it. */
