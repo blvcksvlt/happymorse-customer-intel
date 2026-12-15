@@ -1,0 +1,29 @@
+/* Challenge before you decide: the checkpoint shown inside the Commit panel. */
+.panel {
+  display: grid;
+  gap: var(--hm-space-3);
+  margin: var(--hm-space-3) 0;
+  padding: var(--hm-space-4);
+  border-left: 3px solid var(--hm-color-warning);
+  background: var(--hm-color-surface);
+}
+.panel[data-strength="solid"] { border-left-color: var(--hm-color-success); }
+.panel[data-strength="thin"] { border-left-color: var(--hm-color-danger); }
+.header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hm-space-2); }
+.title { margin: 0; font-size: var(--hm-text-body); font-weight: 600; }
+.strength { font-size: var(--hm-text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.summary { margin: 0; color: var(--hm-color-text-secondary); font-size: var(--hm-text-sm); }
+.section { display: grid; gap: var(--hm-space-2); }
+.sectionTitle { margin: 0; font-size: var(--hm-text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--hm-color-text-secondary); }
+.list { display: grid; gap: var(--hm-space-2); margin: 0; padding: 0; list-style: none; }
+.finding { display: grid; grid-template-columns: 20px 1fr; gap: var(--hm-space-1) var(--hm-space-2); font-size: var(--hm-text-sm); }
+.finding strong { font-weight: 600; }
+.finding p { grid-column: 2; margin: 0; color: var(--hm-color-text-secondary); }
+.icon { font-weight: 700; text-align: center; }
+.caution .icon { color: var(--hm-color-danger); }
+.note .icon { color: var(--hm-color-text-secondary); }
+.counter { margin: 0; font-size: var(--hm-text-sm); }
+.cite { font-family: var(--hm-font-mono); font-size: var(--hm-text-xs); color: var(--hm-color-brand); }
+.meta { margin: 0; font-size: var(--hm-text-xs); color: var(--hm-color-text-secondary); }
+.ack { display: flex; align-items: flex-start; gap: var(--hm-space-2); font-size: var(--hm-text-sm); font-weight: 600; }
+.ack input { margin-top: 3px; }

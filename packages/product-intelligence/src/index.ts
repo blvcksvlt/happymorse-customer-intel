@@ -10,6 +10,7 @@ export {
   restoreFeedbackBulk,
   evaluateDueReconsiderations,
   recommendOpportunityAction,
+  getOpportunityEvidence,
   createArtifact,
   createDecision,
   importFeedback,

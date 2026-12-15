@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
   transpilePackages: [
     "@happymorse/ai",
     "@happymorse/authentication",
+    "@happymorse/challenge",
     "@happymorse/config",
     "@happymorse/database",
     "@happymorse/design-system",

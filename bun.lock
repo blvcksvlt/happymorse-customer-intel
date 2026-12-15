@@ -38,6 +38,7 @@
       "dependencies": {
         "@clerk/nextjs": "^7.9.15",
         "@happymorse/authentication": "workspace:*",
+        "@happymorse/challenge": "workspace:*",
         "@happymorse/database": "workspace:*",
         "@happymorse/design-system": "workspace:*",
         "@happymorse/integrations": "workspace:*",
@@ -87,6 +88,17 @@
       "peerDependencies": {
         "next": "^16.0.0",
         "react": "^19.0.0",
+      },
+    },
+    "packages/challenge": {
+      "name": "@happymorse/challenge",
+      "version": "0.1.0",
+      "dependencies": {
+        "@happymorse/database": "workspace:*",
+        "@happymorse/die": "workspace:*",
+        "@happymorse/product-intelligence": "workspace:*",
+        "drizzle-orm": "^0.45.2",
+        "zod": "^4.5.4",
       },
     },
     "packages/config": {
@@ -390,6 +402,8 @@
     "@happymorse/ai": ["@happymorse/ai@workspace:packages/ai"],
 
     "@happymorse/authentication": ["@happymorse/authentication@workspace:packages/authentication"],
+
+    "@happymorse/challenge": ["@happymorse/challenge@workspace:packages/challenge"],
 
     "@happymorse/config": ["@happymorse/config@workspace:packages/config"],
 

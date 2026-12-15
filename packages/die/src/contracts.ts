@@ -24,6 +24,7 @@ export const dieTasks = [
   "opportunity.synthesis",
   "opportunity.recommendation",
   "decision.reconsideration",
+  "decision.challenge",
   "artifact.opportunity_brief",
   "artifact.prd",
   "artifact.user_stories",
@@ -41,7 +42,7 @@ export const dieTaskGroups = {
   Verification: ["feedback_match.verify", "opportunity_match.verify", "work_item_match.verify"],
   Synthesis: ["opportunity.synthesis", "opportunity.recommendation"],
   Artifacts: ["artifact.opportunity_brief", "artifact.prd", "artifact.user_stories", "artifact.acceptance_criteria", "artifact.bug_report", "artifact.revision", "delivery.ticket_plan"],
-  "Product Memory / Decisions": ["product_memory.interpretation", "decision.reconsideration"],
+  "Product Memory / Decisions": ["product_memory.interpretation", "decision.reconsideration", "decision.challenge"],
 } as const satisfies Record<string, readonly DieTask[]>;
 
 export const feedbackAnalysisSchema = z.object({
@@ -160,6 +161,20 @@ export const recommendationSchema = z.object({
   rationale: z.string().min(1),
   confidence: z.number().min(0).max(1),
 });
+
+// Challenge before you decide: the strongest honest case against committing, grounded in cited
+// evidence keys. The PM reads it before Commit; it never makes or recommends the decision.
+export const decisionChallengeSchema = z.object({
+  caseAgainst: z.string().min(1).max(600),
+  risks: z.array(z.object({
+    point: z.string().min(1).max(300),
+    citations: z.array(z.string().regex(/^E\d+$/)).max(5),
+  })).max(4),
+  questions: z.array(z.string().min(1).max(200)).max(3),
+  whatWouldChangeIt: z.string().min(1).max(300),
+  evidenceIsStrong: z.boolean(),
+});
+export type DecisionChallengeOutput = z.infer<typeof decisionChallengeSchema>;
 
 export const attentionExplanationSchema = z.object({
   deservesAttention: z.boolean(),

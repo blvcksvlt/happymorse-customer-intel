@@ -141,6 +141,8 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
       date: z.string().trim().nullable(),
       condition: z.string().trim().max(2_000).nullable(),
     }),
+    // Challenge before you decide: the acknowledged challenge that unlocks Commit.
+    challengeId: z.string().uuid().nullable().optional(),
   }),
   z.object({
     action: z.literal("generate-artifact"),

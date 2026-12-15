@@ -1127,3 +1127,35 @@ export const dieOwnerSessions = pgTable(
     index("die_owner_sessions_expires_idx").on(table.expiresAt),
   ],
 );
+
+// Challenge before you decide: what the PM was shown before committing to a customer problem, the
+// AI's counter-case (with its token use), and the PM's acknowledgment. Commit is refused until a
+// challenge for the problem's current evidence has been acknowledged.
+export const decisionChallenges = pgTable(
+  "decision_challenges",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    opportunityId: uuid("opportunity_id").notNull().references(() => opportunities.id, { onDelete: "cascade" }),
+    evidenceFingerprint: text("evidence_fingerprint").notNull(),
+    health: jsonb("health").$type<Record<string, unknown>>().notNull(),
+    counterCase: jsonb("counter_case").$type<Record<string, unknown> | null>(),
+    aiStatus: text("ai_status").notNull(),
+    aiError: text("ai_error"),
+    dieRunId: uuid("die_run_id"),
+    model: text("model"),
+    provider: text("provider"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    reused: boolean("reused").default(false).notNull(),
+    acknowledgedByUserId: text("acknowledged_by_user_id"),
+    acknowledgedByName: text("acknowledged_by_name"),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    decisionId: uuid("decision_id").references(() => productDecisions.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("decision_challenges_opportunity_idx").on(table.organizationId, table.opportunityId, table.createdAt),
+    check("decision_challenges_ai_status_check", sql`${table.aiStatus} in ('ok', 'unavailable', 'skipped')`),
+  ],
+);

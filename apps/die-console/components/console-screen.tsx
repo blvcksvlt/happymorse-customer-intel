@@ -40,6 +40,7 @@ const taskLabels: Record<DieTask, string> = {
   "opportunity.synthesis": "Opportunity synthesis",
   "opportunity.recommendation": "Opportunity recommendation",
   "decision.reconsideration": "Decision reconsideration",
+  "decision.challenge": "Challenge before you decide",
   "artifact.opportunity_brief": "Opportunity brief",
   "artifact.prd": "PRD generation",
   "artifact.user_stories": "User stories",

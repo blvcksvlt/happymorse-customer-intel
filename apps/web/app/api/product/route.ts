@@ -43,12 +43,19 @@ import {
   workflowActionSchema,
 } from "@happymorse/product-intelligence";
 import { NextResponse } from "next/server";
+import { ChallengeRequiredError, assertChallengeAcknowledged, linkChallengeToDecision } from "@happymorse/challenge";
 import { enqueueFeedbackIntelligence, enqueueFeedbackReviewContinuation, enqueueFeedbackSemanticIndex, enqueueProductContext, enqueueSourceDocument, enqueueWorkspaceClustering } from "@happymorse/workflows";
 
 export const maxDuration = 300;
 
 function failure(error: unknown) {
+  if (error instanceof ChallengeRequiredError) return NextResponse.json({ error: error.message, code: "challenge_required" }, { status: 409 });
   return apiFailure(error, "Something went wrong. Try again.");
+}
+
+// On unless CHALLENGE_REQUIRED=false, so the human checkpoint can't be skipped by accident.
+function challengeRequired() {
+  return process.env.CHALLENGE_REQUIRED?.trim().toLowerCase() !== "false";
 }
 
 async function actor() {
@@ -303,7 +310,16 @@ export async function POST(request: Request) {
           return NextResponse.json({ outcome, results: dispatched }, { status: outcome === "FAILED" ? 400 : 202 });
         }
       case "decide":
-        return NextResponse.json(await createDecision(action, currentActor));
+        {
+          // Challenge before you decide: Commit is refused until the PM has acknowledged the
+          // challenge for this problem's current evidence.
+          const challenge = action.decision === "accepted" && challengeRequired()
+            ? await assertChallengeAcknowledged(action.opportunityId, action.challengeId, currentActor)
+            : null;
+          const decision = await createDecision(action, currentActor);
+          if (challenge) await linkChallengeToDecision(challenge.id, decision!.id, currentActor);
+          return NextResponse.json(decision);
+        }
       case "generate-artifact":
         return NextResponse.json(await createArtifact(action, currentActor));
       case "save-artifact":
