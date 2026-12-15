@@ -1,0 +1,3 @@
+.frame { margin: 0; border: 1px solid var(--line-strong, #657a73); background: #fff; box-shadow: 0 24px 60px rgb(9 47 41 / 14%), 12px 12px 0 rgb(0 125 111 / 14%); }
+.viewport { position: relative; overflow: hidden; aspect-ratio: 1440 / 900; background: #fff; }
+.viewport iframe { position: absolute; top: 0; left: 0; display: block; border: 0; pointer-events: none; transform-origin: top left; }

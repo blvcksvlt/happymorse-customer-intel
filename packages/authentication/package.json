@@ -1,0 +1,19 @@
+{
+  "name": "@happymorse/authentication",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./components": "./src/components.tsx"
+  },
+  "peerDependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.9.15",
+    "@happymorse/database": "workspace:*"
+  }
+}

@@ -1,0 +1,82 @@
+:root,
+.cds--white {
+  /* Happy Morse aliases point to Carbon theme tokens. */
+  --hm-color-brand: var(--cds-link-primary, #0f62fe);
+  --hm-color-brand-hover: var(--cds-link-primary-hover, #0043ce);
+  --hm-color-accent: var(--cds-support-error, #da1e28);
+  --hm-color-navy: var(--cds-text-primary, #161616);
+
+  --hm-color-text-strong: var(--cds-text-primary, #161616);
+  --hm-color-text: var(--cds-text-primary, #161616);
+  --hm-color-text-secondary: var(--cds-text-secondary, #525252);
+  --hm-color-text-muted: var(--cds-text-secondary, #525252);
+  --hm-color-text-subtle: var(--cds-text-placeholder, #a8a8a8);
+
+  --hm-color-surface: var(--cds-layer-01, #f4f4f4);
+  --hm-color-canvas: var(--cds-background, #ffffff);
+  --hm-color-surface-soft: var(--cds-layer-02, #ffffff);
+  --hm-color-border: var(--cds-border-subtle-01, #c6c6c6);
+  --hm-color-border-strong: var(--cds-border-strong-01, #8d8d8d);
+
+  --hm-color-success: var(--cds-support-success, #24a148);
+  --hm-color-success-bg: var(--cds-notification-background-success, #defbe6);
+  --hm-color-warning: var(--cds-support-warning, #f1c21b);
+  --hm-color-warning-bg: var(--cds-notification-background-warning, #fcf4d6);
+  --hm-color-danger: var(--cds-support-error, #da1e28);
+  --hm-color-danger-bg: var(--cds-notification-background-error, #fff1f1);
+  --hm-color-info: var(--cds-support-info, #0043ce);
+  --hm-color-info-bg: var(--cds-notification-background-info, #edf5ff);
+
+  --hm-font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --hm-font-heading: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --hm-font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --hm-text-xs: 12px;
+  --hm-text-sm: 14px;
+  --hm-text-body: 14px;
+  --hm-text-ui: 14px;
+  --hm-text-title: 20px;
+  --hm-text-page: 32px;
+  --hm-line-body: 1.43;
+
+  --hm-space-1: 4px;
+  --hm-space-2: 8px;
+  --hm-space-3: 12px;
+  --hm-space-4: 16px;
+  --hm-space-5: 20px;
+  --hm-space-6: 24px;
+  --hm-space-8: 32px;
+  --hm-space-10: 40px;
+
+  /* Carbon uses restrained geometry and elevation. */
+  --hm-radius-sm: 0;
+  --hm-radius-md: 0;
+  --hm-radius-lg: 0;
+  --hm-shadow-sm: none;
+  --hm-shadow-md: 0 2px 6px rgb(0 0 0 / 20%);
+  --hm-shadow-float: 0 12px 24px rgb(0 0 0 / 20%);
+
+  --hm-control-sm: 32px;
+  --hm-control-md: 40px;
+  --hm-control-lg: 48px;
+  --hm-topbar-height: 48px;
+  --hm-sidebar-width: 256px;
+
+  /* Existing selectors remain stable while their values come from Carbon. */
+  --ink: var(--hm-color-text-strong);
+  --muted: var(--hm-color-text-muted);
+  --line: var(--hm-color-border);
+  --soft: var(--hm-color-surface-soft);
+  --navy: var(--hm-color-navy);
+  --teal: var(--hm-color-brand);
+  --teal-dark: var(--hm-color-brand-hover);
+  --coral: var(--hm-color-accent);
+  --cream: var(--cds-layer-01, #f4f4f4);
+  --ui-text: var(--hm-color-text);
+  --ui-body: var(--hm-color-text-secondary);
+  --ui-muted: var(--hm-color-text-muted);
+  --ui-subtle: var(--hm-color-text-subtle);
+  --ui-border: var(--hm-color-border);
+  --ui-soft: var(--hm-color-surface-soft);
+  --ui-teal: var(--hm-color-brand);
+  --ui-coral: var(--hm-color-accent);
+}

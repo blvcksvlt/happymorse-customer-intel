@@ -1,0 +1,29 @@
+{
+  "name": "@happymorse/die-console",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "hash-password": "bun scripts/hash-password.ts",
+    "generate-totp-secret": "bun scripts/generate-totp-secret.ts"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.9.15",
+    "@happymorse/database": "workspace:*",
+    "@happymorse/design-system": "workspace:*",
+    "@happymorse/die": "workspace:*",
+    "next": "^16.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,23 @@
+.perspective { perspective: 1400px; }
+.tilt { transform-origin: center top; will-change: transform; }
+
+
+.word { display: inline-block; white-space: pre; }
+
+
+.aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.aurora > div { position: absolute; width: 36rem; height: 36rem; border-radius: 50%; filter: blur(64px); }
+.auroraLight { top: -12rem; left: -6rem; background: rgb(255 255 255 / 22%); }
+.auroraDark { right: -8rem; bottom: -14rem; background: rgb(9 47 41 / 32%); }
+
+.spotlight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.beamsLeft, .beamsRight { position: absolute; top: 0; width: 100vw; height: 100vh; }
+.beamsLeft { left: 0; }
+.beamsRight { right: 0; }
+.spotlight i { position: absolute; top: 0; display: block; }
+.beamsLeft i:nth-child(1) { left: 0; width: 560px; height: 1380px; transform: translateY(-350px) rotate(-45deg); background: radial-gradient(68.54% 68.72% at 55.02% 31.46%, rgb(0 125 111 / 16%) 0, rgb(0 125 111 / 4%) 50%, transparent 80%); }
+.beamsLeft i:nth-child(2) { left: 0; width: 240px; height: 1380px; transform-origin: top left; transform: rotate(-45deg) translate(5%, -50%); background: radial-gradient(50% 50% at 50% 50%, rgb(0 125 111 / 10%) 0, transparent 100%); }
+.beamsLeft i:nth-child(3) { left: 0; width: 240px; height: 1380px; transform-origin: top left; transform: rotate(-45deg) translate(-180%, -70%); background: radial-gradient(50% 50% at 50% 50%, rgb(0 125 111 / 6%) 0, transparent 100%); }
+.beamsRight i:nth-child(1) { right: 0; width: 560px; height: 1380px; transform: translateY(-350px) rotate(45deg); background: radial-gradient(68.54% 68.72% at 55.02% 31.46%, rgb(0 125 111 / 16%) 0, rgb(0 125 111 / 4%) 50%, transparent 80%); }
+.beamsRight i:nth-child(2) { right: 0; width: 240px; height: 1380px; transform-origin: top right; transform: rotate(45deg) translate(-5%, -50%); background: radial-gradient(50% 50% at 50% 50%, rgb(0 125 111 / 10%) 0, transparent 100%); }
+.beamsRight i:nth-child(3) { right: 0; width: 240px; height: 1380px; transform-origin: top right; transform: rotate(45deg) translate(180%, -70%); background: radial-gradient(50% 50% at 50% 50%, rgb(0 125 111 / 6%) 0, transparent 100%); }

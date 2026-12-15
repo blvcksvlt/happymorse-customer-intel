@@ -1,0 +1,22 @@
+{
+  "name": "@happymorse/landing-page",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.9.15",
+    "@happymorse/design-system": "workspace:*",
+    "motion": "^13.4.0",
+    "next": "^16.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}

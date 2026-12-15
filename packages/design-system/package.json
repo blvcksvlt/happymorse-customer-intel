@@ -1,0 +1,52 @@
+{
+  "name": "@happymorse/design-system",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:carbon": "sass --load-path=../../node_modules --style=expanded --no-source-map src/carbon-core.scss src/carbon-core.css"
+  },
+  "sideEffects": [
+    "./src/styles.css",
+    "./src/product.css",
+    "./src/tokens.css",
+    "./src/die-console.css",
+    "./src/carbon.css",
+    "./src/product-experience.css",
+    "./src/carbon-console.css",
+    "./src/carbon-core.css",
+    "./src/die-app.css",
+    "./src/documentation.css",
+    "./src/modules/*.module.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./product.css": "./src/product.css",
+    "./styles.css": "./src/styles.css",
+    "./die-console.css": "./src/die-console.css",
+    "./die-app.css": "./src/die-app.css",
+    "./documentation.css": "./src/documentation.css",
+    "./carbon-console.css": "./src/carbon-console.css",
+    "./carbon-core.css": "./src/carbon-core.css",
+    "./tokens.css": "./src/tokens.css",
+    "./modules/*": "./src/modules/*",
+    "./utils": "./src/lib/utils.ts",
+    "./components/*": "./src/components/*.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "sass": "1.104.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "@carbon/icons-react": "11.88.0",
+    "@carbon/react": "1.116.0",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.6.0",
+    "tw-animate-css": "^1.4.0"
+  }
+}

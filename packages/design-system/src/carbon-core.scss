@@ -1,0 +1,22 @@
+// Carbon's required global foundation and the components Happy Morse renders.
+// Keep this list explicit so unused Carbon components do not enter either app.
+@use "@carbon/styles/scss/config" with ($use-akamai-cdn: true);
+@use "@carbon/styles/scss/reset";
+@use "@carbon/styles/scss/fonts";
+@use "@carbon/styles/scss/grid";
+@use "@carbon/styles/scss/layer";
+@use "@carbon/styles/scss/layout";
+@use "@carbon/styles/scss/zone";
+
+@use "@carbon/styles/scss/components/form";
+@use "@carbon/styles/scss/components/button";
+@use "@carbon/styles/scss/components/checkbox";
+@use "@carbon/styles/scss/components/multiselect";
+@use "@carbon/styles/scss/components/popover";
+@use "@carbon/styles/scss/components/tooltip";
+@use "@carbon/styles/scss/components/select";
+@use "@carbon/styles/scss/components/tag";
+@use "@carbon/styles/scss/components/text-area";
+@use "@carbon/styles/scss/components/text-input";
+@use "@carbon/styles/scss/components/tile";
+@use "@carbon/styles/scss/components/toggle";

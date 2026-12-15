@@ -1,0 +1,117 @@
+name: happymorse
+
+# Images are built by .github/workflows/production-images.yml and pulled from GitHub Container Registry, so
+# the VPS never runs a Next.js build. `build` remains as a fallback for building on the server itself.
+x-build: &build
+  context: .
+  dockerfile: Dockerfile
+  args:
+    NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?Set NEXT_PUBLIC_APP_URL in .env.production}
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in .env.production}
+    NEXT_PUBLIC_CLERK_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_URL:-/sign-in}
+    NEXT_PUBLIC_CLERK_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_URL:-/sign-up}
+    NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL:-/home}
+    NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL:-/access}
+
+x-app: &app
+  env_file:
+    - .env.production
+  depends_on:
+    database:
+      condition: service_healthy
+  networks:
+    - app
+
+services:
+  database:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 1g
+    networks:
+      - app
+
+  migrate:
+    <<: *app
+    image: ${IMAGE_REGISTRY:-ghcr.io/blvcksvlt}/happymorse-migrate:${IMAGE_TAG:-latest}
+    build:
+      <<: *build
+      target: migrate
+    restart: "no"
+    profiles: ["tools"]
+
+  web:
+    <<: *app
+    image: ${IMAGE_REGISTRY:-ghcr.io/blvcksvlt}/happymorse-web:${IMAGE_TAG:-latest}
+    build:
+      <<: *build
+      target: web
+    restart: unless-stopped
+    mem_limit: 1200m
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  die-console:
+    <<: *app
+    image: ${IMAGE_REGISTRY:-ghcr.io/blvcksvlt}/happymorse-die-console:${IMAGE_TAG:-latest}
+    build:
+      <<: *build
+      target: die-console
+    restart: unless-stopped
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3001/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      die-console:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.production}
+      DIE_DOMAIN: ${DIE_DOMAIN:?Set DIE_DOMAIN in .env.production}
+      TLS_EMAIL: ${TLS_EMAIL:?Set TLS_EMAIL in .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 128m
+    networks:
+      - app
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  app:
+    driver: bridge
+

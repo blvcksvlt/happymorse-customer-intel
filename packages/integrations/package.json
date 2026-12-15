@@ -1,0 +1,16 @@
+{
+  "name": "@happymorse/integrations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@happymorse/config": "workspace:*",
+    "@happymorse/database": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.5.4",
+    "@happymorse/product-intelligence": "workspace:*"
+  }
+}

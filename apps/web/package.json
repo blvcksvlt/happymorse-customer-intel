@@ -1,0 +1,36 @@
+{
+  "name": "@happymorse/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.9.15",
+    "@happymorse/authentication": "workspace:*",
+    "@happymorse/database": "workspace:*",
+    "@happymorse/design-system": "workspace:*",
+    "@happymorse/integrations": "workspace:*",
+    "@happymorse/landing-page": "workspace:*",
+    "@happymorse/product-intelligence": "workspace:*",
+    "@happymorse/workflows": "workspace:*",
+    "docx": "^9.7.1",
+    "inngest": "3.54.0",
+    "jspdf": "^4.2.1",
+    "next": "^16.0.0",
+    "papaparse": "^5.5.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^24.0.0",
+    "@types/papaparse": "^5.3.16",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.0"
+  }
+}

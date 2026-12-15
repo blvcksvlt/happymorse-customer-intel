@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignore": [
+    "packages/design-system/src/carbon-core.scss"
+  ],
+  "ignoreDependencies": [
+    "shadcn",
+    "turbo"
+  ],
+  "ignoreUnresolved": [
+    "next"
+  ]
+}

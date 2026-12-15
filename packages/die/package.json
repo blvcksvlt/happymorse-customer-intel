@@ -1,0 +1,19 @@
+{
+  "name": "@happymorse/die",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./admin": "./src/admin.ts",
+    "./auth": "./src/auth.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@happymorse/ai": "workspace:*",
+    "@happymorse/config": "workspace:*",
+    "@happymorse/database": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.5.4"
+  }
+}
