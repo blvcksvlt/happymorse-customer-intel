@@ -33,7 +33,7 @@ Set these on Vercel (and in `.env` locally): `DATABASE_URL`, `NEXT_PUBLIC_APP_UR
 ## 4. "Try the demo"
 
 1. `bun run demo:setup` creates a Clerk demo user and workspace and prints `DEMO_USER_ID` and `DEMO_ORGANIZATION_ID`.
-2. Add both to Vercel, plus `NEXT_PUBLIC_DEMO_ENABLED=true`, and redeploy. The landing page now shows **Try the demo**, which signs visitors into that workspace with a one-time token (`apps/web/app/demo/route.ts`).
+2. Add both to Vercel and redeploy. **Try the demo** is the landing page's only way in: it signs visitors into that workspace with a one-time token (`apps/web/app/demo/route.ts`), with no sign-up and no invite code.
 3. `bun run demo:reset` loads the demo product backlog (`demo-data/field-service-backlog.csv`, standing in for Linear or Jira) and the customer feedback (`demo-data/field-service-feedback.csv`), and queues both for analysis. Give the pipeline a few minutes to group the reports into customer problems.
 4. Inside the demo workspace, the sidebar shows **Clear workspace**. A judge can empty the workspace and start fresh with their own data. Nothing is reloaded and no AI runs, and connected integrations stay connected. To load the demo data again, run `bun run demo:reset` yourself.
 

@@ -45,6 +45,9 @@ function randomCode() {
 }
 
 export async function hasInviteAccess(clerkUserId: string) {
+  // The shared demo account ("Try the demo") never needs an invite code.
+  const demoUserId = process.env.DEMO_USER_ID?.trim();
+  if (demoUserId && clerkUserId === demoUserId) return true;
   const [user] = await getDatabase().select({ accessGrantedAt: appUsers.accessGrantedAt, status: appUsers.status })
     .from(appUsers)
     .where(eq(appUsers.clerkUserId, clerkUserId))
