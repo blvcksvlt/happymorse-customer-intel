@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { useEffect } from "react";
-import { InviteForm } from "./invite-form";
 import { ContainerScroll, Reveal, Spotlight, WordReveal } from "./motion";
 import { ProductScreen } from "./product-screen";
 import { AuthPrimaryAction, Closing, Feature, PublicSiteFrame } from "./public-site";
@@ -24,8 +23,7 @@ function Hero() {
       <motion.p className={s.heroWordmark} aria-hidden="true" initial={reduced ? false : { opacity: 0, y: 24, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.8, ease: [0.2, 0, 0, 1] }}>Happy Morse</motion.p>
       <motion.h1 id="hero-title" className={s.heroTagline} {...rise(0.25, 16)}>Turn customer signals into features they love.</motion.h1>
       <motion.p className={s.heroDescription} {...rise(0.4)}>Happy Morse brings customer feedback and product work into one place. See what customers need, decide what to build next, and give your team a clear plan to make it happen.</motion.p>
-      <motion.div className={s.heroForm} {...rise(0.55)}><InviteForm /></motion.div>
-      <motion.div className={s.heroActions} {...rise(0.65, 8)}><AuthPrimaryAction className={s.heroLink} arrow signedInOnly /></motion.div>
+      <motion.div className={s.heroForm} {...rise(0.55)}><AuthPrimaryAction className={s.heroCta} arrow /></motion.div>
     </motion.div>
     <ContainerScroll className={s.heroScreen}>
       <ProductScreen screen="home" label="The Happy Morse home screen for a product team: 3 questions need a decision, 12 customer reports from 7 companies, 4 customer problems, and a chart of the companies reporting each problem over time." />

@@ -67,8 +67,7 @@
 .closingInner { position: relative; width: min(896px, 100%); display: flex; flex-direction: column; align-items: center; margin: auto; padding: 96px 32px; text-align: center; }
 .closingInner h2 { color: #fff; font-size: clamp(36px, 5vw, 64px); font-weight: 600; letter-spacing: -.035em; line-height: 1.02; }
 .closingInner > p { max-width: 576px; margin-top: 20px; color: rgb(255 255 255 / 85%); font-size: 18px; line-height: 1.6; }
-.closingForm { display: flex; width: 100%; justify-content: center; margin-top: 36px; }
-.closingActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin-top: 24px; }
+.closingActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 24px; margin-top: 36px; }
 .closingPrimary { display: inline-flex; height: 48px; align-items: center; gap: 8px; padding: 0 22px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; text-decoration: none; transition: background-color .2s ease; }
 .closingPrimary:hover { background: #0e3932; }
 .closingGuide { color: #fff; font-size: 16px; font-weight: 500; text-decoration: underline; text-decoration-color: rgb(255 255 255 / 50%); text-underline-offset: 4px; }
@@ -98,7 +97,6 @@
   .primaryNav { display: none; }
   .mobileMenu { display: block; }
   .button { padding: 0 16px; }
-  .login { display: none; }
   .feature { padding: 72px 16px; }
   .featureIntro { grid-template-columns: 1fr; gap: 8px; }
   .featureBody { padding-top: 12px; }

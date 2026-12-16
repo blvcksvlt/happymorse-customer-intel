@@ -6,7 +6,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionConfig } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { InviteForm } from "./invite-form";
 import { Aurora, Reveal, WordReveal } from "./motion";
 import styles from "./landing-page.module.css";
 
@@ -31,28 +30,19 @@ function useSignedIn() {
 }
 
 /**
- * The main call to action: Start free for visitors, Open workspace for people already signed in.
- * `signedInOnly` shows nothing to visitors (under the hero's invite form, where the form is their way in).
+ * The main call to action: Try the demo for visitors (signs them into the shared demo workspace, see
+ * apps/web/app/demo/route.ts), Open workspace for people already signed in.
  */
-export function AuthPrimaryAction({ className, arrow = false, signedInOnly = false }: { className?: string; arrow?: boolean; signedInOnly?: boolean }) {
+export function AuthPrimaryAction({ className, arrow = false }: { className?: string; arrow?: boolean }) {
   const signedIn = useSignedIn();
   const tail = arrow ? <span aria-hidden="true">→</span> : null;
-  if (signedIn) return <a className={className ?? styles.button} href="/home">Open workspace {tail}</a>;
-  return signedInOnly ? null : <Link className={className ?? styles.button} href="/sign-up">Start free {tail}</Link>;
+  return signedIn
+    ? <a className={className ?? styles.button} href="/home">Open workspace {tail}</a>
+    : <a className={className ?? styles.button} href="/demo">Try the demo {tail}</a>;
 }
 
-// Shows "Try the demo" when the shared demo workspace is configured (see apps/web/app/demo/route.ts).
-const demoEnabled = process.env.NEXT_PUBLIC_DEMO_ENABLED === "true";
-
 function HeaderActions() {
-  const signedIn = useSignedIn();
-  return signedIn
-    ? <a className={styles.button} href="/home">Open workspace</a>
-    : <>
-      <Link className={`${styles.button} ${styles.ghost} ${styles.login}`} href="/sign-in">Login</Link>
-      {demoEnabled && <a className={`${styles.button} ${styles.ghost}`} href="/demo">Try the demo</a>}
-      <Link className={styles.button} href="/sign-up">Start free</Link>
-    </>;
+  return <AuthPrimaryAction />;
 }
 
 /** While the menu is open: Escape closes it and returns focus to its button, and so does a press anywhere else. */
@@ -75,7 +65,7 @@ function MobileAccount({ onChoose }: { onChoose: () => void }) {
   const signedIn = useSignedIn();
   return signedIn
     ? <a href="/home" onClick={onChoose}>Open workspace</a>
-    : <><Link href="/sign-in" onClick={onChoose}>Login</Link>{demoEnabled && <a href="/demo" onClick={onChoose}>Try the demo</a>}<Link href="/sign-up" onClick={onChoose}>Start free</Link></>;
+    : <a href="/demo" onClick={onChoose}>Try the demo</a>;
 }
 
 /** Phones have no room for the links in the bar: a menu button opens them underneath it. */
@@ -137,7 +127,6 @@ export function Closing() {
     <Reveal className={styles.closingInner}>
       <WordReveal id="closing-title" text="Know what to build next." />
       <p>Bring customer feedback together and turn it into a clear plan for your team.</p>
-      <div className={styles.closingForm}><InviteForm tone="brand" /></div>
       <div className={styles.closingActions}>
         <AuthPrimaryAction className={styles.closingPrimary} arrow />
         <Link className={styles.closingGuide} href="/documentation">Read the user guide</Link>
