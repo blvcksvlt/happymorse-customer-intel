@@ -1,7 +1,6 @@
-import { dieSessionCookie, validateOwnerSession } from "@happymorse/die/auth";
+import { currentOwnerSession } from "@/lib/session";
 import { recordSecurityAuditEvent, requestSource } from "@happymorse/database/security";
 import { createInviteCode, listInviteCodes, listInviteRequests, setInviteCodeMaxUses, setInviteCodeStatus } from "@happymorse/database/invite-access";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -12,8 +11,7 @@ const actionSchema = z.discriminatedUnion("action", [
 ]);
 
 async function authorized() {
-  const store = await cookies();
-  return validateOwnerSession(store.get(dieSessionCookie)?.value);
+  return currentOwnerSession();
 }
 
 function sameOrigin(request: Request) {

@@ -7,11 +7,10 @@ import {
   upsertDirectoryOrganization,
   upsertDirectoryUser,
 } from "@happymorse/database/account-directory";
-import { dieSessionCookie, validateOwnerSession } from "@happymorse/die/auth";
+import { currentOwnerSession } from "@/lib/session";
 import { recordSecurityAuditEvent, requestSource } from "@happymorse/database/security";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { clerkClient } from "@clerk/nextjs/server";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -35,8 +34,7 @@ const actionSchema = z.discriminatedUnion("action", [
 ]);
 
 async function authorized() {
-  const store = await cookies();
-  return validateOwnerSession(store.get(dieSessionCookie)?.value);
+  return currentOwnerSession();
 }
 
 function failure(error: unknown, status = 400) {
