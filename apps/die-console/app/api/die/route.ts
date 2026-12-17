@@ -51,7 +51,7 @@ function sameOrigin(request: Request) {
 export async function GET() {
   try {
     if (!await authorized()) return failure(new Error("Owner authentication required"), 401);
-    return withAdminDatabase(async () => NextResponse.json(await getDieAdminSnapshot()));
+    return await withAdminDatabase(async () => NextResponse.json(await getDieAdminSnapshot()));
   } catch (error) {
     return failure(error, 500);
   }
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   try {
     if (!await authorized()) return failure(new Error("Owner authentication required"), 401);
     if (!sameOrigin(request)) return failure(new Error("Cross-origin request rejected"), 403);
-    return withAdminDatabase(async () => {
+    return await withAdminDatabase(async () => {
     const action = actionSchema.parse(await request.json());
     auditAction = action.action;
     switch (action.action) {

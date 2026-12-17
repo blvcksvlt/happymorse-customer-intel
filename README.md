@@ -1,6 +1,6 @@
 # Happy Morse
 
-> **Challenge before you decide.** Before a product manager commits the team to a customer problem, Happy Morse shows where the evidence is weak (plain rules, no AI) and the strongest case against committing (one call to an open-weight model on a free tier). Commit unlocks only after the PM confirms they weighed it. Full write-up: [docs/challenge-before-you-decide.md](docs/challenge-before-you-decide.md). Free deployment and the shared demo login: [docs/deploy-free.md](docs/deploy-free.md).
+> **Challenge before you decide.** Before a product manager commits the team to a customer problem, Happy Morse shows where the evidence is weak (plain rules, no AI) and the strongest case against committing (one call to Gemma 4, an open-weight model, on the Gemini API free tier). Commit unlocks only after the PM confirms they weighed it. Full write-up: [docs/challenge-before-you-decide.md](docs/challenge-before-you-decide.md). Free deployment and the shared demo login: [docs/deploy-free.md](docs/deploy-free.md).
 >
 > This feature is built on the existing Happy Morse codebase, which is included here as a pre-existing component.
 
