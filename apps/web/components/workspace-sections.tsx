@@ -4,23 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Badge as Pill, PageHeader as SectionHeader } from "@happymorse/design-system";
 import ProductWorkflowSection from "./product-workflow";
 import ProductContextScreen from "./product-context";
-import { JiraIntegrationCard, NotionIntegrationCard, SlackIntegrationCard } from "./integration-cards";
+import { NotionIntegrationCard, SlackIntegrationCard } from "./integration-cards";
 import type { WorkspaceSectionName } from "@/lib/workspace-navigation";
 import { BackNavigation, type Navigate } from "./pm-workflow";
 import WalkthroughScreen, { type WalkthroughId } from "./walkthrough";
 
-const comingLater = [
-  { name: "Zendesk", logo: "https://cdn.simpleicons.org/zendesk?viewbox=auto", fallback: "https://www.google.com/s2/favicons?domain=zendesk.com&sz=128" },
-  { name: "Gong", logo: "https://www.google.com/s2/favicons?domain=gong.io&sz=128", fallback: "https://cdn.simpleicons.org/gong?viewbox=auto" },
-  { name: "GitHub", logo: "https://cdn.simpleicons.org/github?viewbox=auto", fallback: "https://www.google.com/s2/favicons?domain=github.com&sz=128" },
-];
-
 const integrationDirectory = [
-  { id: "intercom", name: "Intercom", category: "Customer feedback", description: "Import closed conversations as individual customer reports.", logo: "https://cdn.simpleicons.org/intercom?viewbox=auto" },
   { id: "slack", name: "Slack", category: "Customer feedback", description: "Turn messages from selected channels into customer feedback.", logo: "https://www.google.com/s2/favicons?domain=slack.com&sz=128" },
   { id: "notion", name: "Notion", category: "Feedback and documents", description: "Import interview notes and publish approved product documents.", logo: "https://cdn.simpleicons.org/notion?viewbox=auto" },
   { id: "linear", name: "Linear", category: "Product delivery", description: "Sync existing work and send approved problems to your team.", logo: "https://cdn.simpleicons.org/linear?viewbox=auto" },
-  { id: "jira", name: "Jira", category: "Product delivery", description: "Sync projects and send approved work as epics and tickets.", logo: "https://cdn.simpleicons.org/jira?viewbox=auto" },
 ] as const;
 
 type IntegrationId = typeof integrationDirectory[number]["id"];
@@ -120,58 +112,11 @@ function LinearIntegrationCard() {
   return <article className="integration-card linear-card"><div className="integration-card-head"><span className="integration-logo"><img src="https://cdn.simpleicons.org/linear?viewbox=auto" alt="Linear logo" /></span><Pill tone={connection?.connected ? "progress" : connection?.status === "reauth_required" || connection?.status === "credentials_invalid" ? "coral" : "neutral"}>{connectionLabel}</Pill></div><h3>Linear</h3><div className="integration-facts"><span>Workspace/account<b>{connection?.workspaceName || "—"}</b></span><span>Last successful sync<b>{connection?.lastSyncAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(connection.lastSyncAt)) : "Never"}</b></span><span>Connection health<b>{!connection ? "Checking connection…" : connectionLabel}</b></span></div>{connection && <LinearSyncSummary connection={connection} syncing={syncing} />}{callbackResult === "cancelled" && <p className="integration-note hm-notification-info hm-transient-notification" role="status">Linear connection was cancelled. Nothing was changed.</p>}{callbackResult === "permission-denied" && <p className="workflow-error" role="alert">Only a workspace admin can connect Linear.</p>}{callbackResult === "signed-out" && <p className="workflow-error" role="alert">You weren’t signed in when Linear sent you back. Open Happy Morse at the same address as your redirect URL, sign in, and connect again.</p>}{callbackResult === "expired" && <p className="workflow-error" role="alert">That connection link expired or was already used. Click Connect again.</p>}{callbackResult && ["configuration-error", "invalid-callback", "connection-failed"].includes(callbackResult) && <p className="workflow-error" role="alert">Linear could not be connected. Check the OAuth credentials and redirect URI, then try again.</p>}{(error || connection?.lastSyncError) && <p className="workflow-error" role="alert">{error || connection?.lastSyncError}</p>}{connection && connection.canManage === false && !connection.connected && <p className="integration-note">Ask a workspace admin to connect Linear.</p>}<div className="integration-actions">{!connection ? <button type="button" disabled>Checking…</button> : connection.connected ? <><button disabled={!!busy || syncing} onClick={() => act("sync")}>{busy === "sync" ? "Starting sync…" : syncing ? "Syncing…" : "Sync now"}</button>{connection.canManage !== false && <><a href="/api/integrations/linear/connect">Reconnect</a><button className="disconnect-action" disabled={!!busy} onClick={() => setConfirmDisconnect(true)}>Disconnect</button></>}</> : connection.canManage !== false ? <a className="integration-connect" href="/api/integrations/linear/connect">{connection.status === "disconnected" ? "Connect" : "Reconnect"}</a> : null}</div>{confirmDisconnect && <div className="integration-confirm" role="group" aria-label="Confirm disconnect Linear"><p><b>Disconnect Linear?</b><span>Future syncs will stop. Work items already imported will remain.</span></p><div><button disabled={!!busy} onClick={() => setConfirmDisconnect(false)}>Cancel</button><button className="destructive-action" disabled={!!busy} onClick={() => act("disconnect")}>{busy === "disconnect" ? "Disconnecting…" : "Disconnect Linear"}</button></div></div>}</article>;
 }
 
-type IntercomState = {
-  connected: boolean; status: string; workspaceName: string | null; lastSyncAt: string | null; lastSyncStatus: string | null;
-  lastSyncError: string | null; conversations: number; feedbackItems: number; canManage?: boolean;
-};
-
-function IntercomIntegrationCard() {
-  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [connection, setConnection] = useState<IntercomState>();
-  const [busy, setBusy] = useState<"sync" | "disconnect" | "">("");
-  const [error, setError] = useState("");
-  const [callbackResult, setCallbackResult] = useState<string | null>(null);
-  async function load() {
-    const response = await fetch("/api/integrations/intercom", { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || "Intercom connection status could not be loaded");
-    setConnection(payload); setError("");
-  }
-  async function act(action: "sync" | "disconnect") {
-    setBusy(action); setError("");
-    try {
-      const response = await fetch("/api/integrations/intercom", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || `Intercom ${action} could not be completed`);
-      await load();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Intercom could not complete this action"); }
-    finally { setBusy(""); }
-  }
-  useEffect(() => {
-    setCallbackResult(new URLSearchParams(window.location.search).get("intercom"));
-    load().catch((reason) => setError(reason instanceof Error ? reason.message : "Intercom connection status could not be loaded"));
-  }, []);
-  const statusLabel = !connection ? "Checking" : connection.connected ? "Connected" : connection.status === "reauth_required" ? "Reconnect required" : "Disconnected";
-  return <article className="integration-card"><div className="integration-card-head"><span className="integration-logo"><img src="https://cdn.simpleicons.org/intercom?viewbox=auto" alt="Intercom logo" /></span><Pill tone={connection?.connected ? "progress" : connection?.status === "reauth_required" ? "coral" : "neutral"}>{statusLabel}</Pill></div><h3>Intercom</h3>
-    <div className="integration-facts"><span>Workspace<b>{connection?.workspaceName || "—"}</b></span><span>Last import<b>{connection?.lastSyncAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(connection.lastSyncAt)) : "Never"}</b></span><span>Conversations<b>{connection?.conversations ?? 0}</b></span><span>Feedback items<b>{connection?.feedbackItems ?? 0}</b></span></div>
-    <p className="integration-note">Closed conversations are imported continuously and split into one feedback item per problem the customer raised.</p>
-    {connection?.lastSyncStatus === "syncing" && <p className="integration-note" role="status">Importing conversations…</p>}
-    {callbackResult === "permission-denied" && <p className="workflow-error" role="alert">Only a workspace admin can connect Intercom.</p>}{callbackResult === "signed-out" && <p className="workflow-error" role="alert">You weren’t signed in when Intercom sent you back. Open Happy Morse at the same address as your redirect URL, sign in, and connect again.</p>}{callbackResult === "expired" && <p className="workflow-error" role="alert">That connection link expired or was already used. Click Connect again.</p>}
-    {callbackResult && ["configuration-error", "invalid-callback", "connection-failed"].includes(callbackResult) && <p className="workflow-error" role="alert">Intercom could not be connected. Check INTERCOM_CLIENT_ID, INTERCOM_CLIENT_SECRET, and the redirect URI, then try again.</p>}
-    {(error || connection?.lastSyncError) && <p className="workflow-error" role="alert">{error || connection?.lastSyncError}</p>}
-    <div className="integration-actions">{!connection ? <button type="button" disabled>Checking…</button> : connection.connected ? <><button disabled={!!busy} onClick={() => act("sync")}>{busy === "sync" ? "Starting…" : "Sync now"}</button>{connection.canManage !== false && (confirmDisconnect
-      ? <span className="integration-confirm" role="group" aria-label="Confirm disconnect Intercom"><span><b>Disconnect Intercom?</b> Conversations stop importing. Feedback already imported stays.</span><button type="button" disabled={!!busy} onClick={() => setConfirmDisconnect(false)}>Cancel</button><button type="button" className="destructive-action" disabled={!!busy} onClick={async () => { await act("disconnect"); setConfirmDisconnect(false); }}>{busy === "disconnect" ? "Disconnecting…" : "Disconnect Intercom"}</button></span>
-      : <button type="button" className="disconnect-action" disabled={!!busy} onClick={() => setConfirmDisconnect(true)}>Disconnect</button>)}</> : connection.canManage !== false ? <a className="integration-connect" href="/api/integrations/intercom/connect">Connect</a> : <p className="integration-note">Ask a workspace admin to connect Intercom.</p>}</div>
-  </article>;
-}
-
 function IntegrationSettings({ id }: { id: IntegrationId }) {
   switch (id) {
-    case "intercom": return <IntercomIntegrationCard />;
     case "slack": return <SlackIntegrationCard />;
     case "notion": return <NotionIntegrationCard />;
     case "linear": return <LinearIntegrationCard />;
-    case "jira": return <JiraIntegrationCard />;
   }
 }
 
@@ -190,7 +135,6 @@ function Integrations({ focusId, onNavigate }: { focusId?: string; onNavigate: N
   return <div className="workspace-view integrations-view"><div data-walkthrough="integrations-header"><SectionHeader title="Integrations" description="Choose a tool to connect it, configure what Happy Morse reads, or manage syncing." /></div>
     <div className="integration-scroll-region">
       <section className="integration-directory" data-walkthrough="integrations-directory" aria-label="Available integrations">{integrationDirectory.map((item) => <button type="button" key={item.id} className="integration-directory-item" onClick={() => onNavigate("Integrations", item.id)}><span className="integration-logo"><img src={item.logo} alt="" /></span><span className="integration-directory-name"><small>{item.category}</small><b>{item.name}</b></span><span className="integration-directory-description">{item.description}</span><i aria-hidden="true">→</i></button>)}</section>
-      <section className="integration-later"><div className="integration-group-title"><h2>Coming later</h2><p>Additional sources and delivery tools planned for Happy Morse.</p></div><div>{comingLater.map((item) => <button type="button" disabled key={item.name}><span className="integration-logo"><img src={item.logo} alt="" loading="lazy" onError={(event) => { if (event.currentTarget.src !== item.fallback) event.currentTarget.src = item.fallback; }} /></span><b>{item.name}</b><Pill>Coming later</Pill></button>)}</div></section>
     </div>
   </div>;
 }

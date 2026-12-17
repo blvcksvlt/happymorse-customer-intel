@@ -580,8 +580,8 @@ export type WorkspaceSnapshot = {
   artifacts: ArtifactView[];
 };
 
-// Approved work, planned as delivery tickets (Linear, Jira) or a document page (Notion).
-export type DeliveryProvider = "linear" | "jira" | "notion";
+// Approved work, planned as delivery tickets (Linear) or a document page (Notion).
+export type DeliveryProvider = "linear" | "notion";
 export type DeliveryPriority = "urgent" | "high" | "medium" | "low";
 
 export type DeliveryTicket = {
@@ -621,7 +621,7 @@ export type PublicationView = {
 
 // Progress of the tickets created from a problem (or its documents) in one tool.
 export type DeliveryStatusView = {
-  provider: "linear" | "jira";
+  provider: "linear";
   parent: { title: string; key: string | null; url: string | null; stateName: string | null; stateType: PublicationView["stateType"] } | null;
   tickets: { total: number; done: number; inProgress: number; notStarted: number; canceled: number };
   overall: "not_started" | "in_progress" | "done" | "canceled";
@@ -638,14 +638,13 @@ export const deliveryTicketSchema = z.object({
 
 export const deliveryPublishSchema = z.object({
   action: z.literal("publish"),
-  provider: z.enum(["linear", "jira", "notion"]),
+  provider: z.enum(["linear", "notion"]),
   entityType: z.enum(["opportunity", "artifact"]),
   entityId: z.string().uuid(),
   approvalConfirmed: z.literal(true),
   destination: z.object({
     teamId: z.string().trim().max(100).optional(),
     projectId: z.string().trim().max(100).optional(),
-    projectKey: z.string().trim().max(100).optional(),
     pageId: z.string().trim().max(100).optional(),
   }),
   plan: z.object({

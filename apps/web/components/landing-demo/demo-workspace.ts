@@ -53,7 +53,7 @@ const ssoProblem = { id: id(103), title: "Single sign-on for larger teams", inbo
 const invoiceProblem = { id: id(104), title: "Invoices show the wrong tax rate", inboxState: false };
 
 const importWork = { id: id(301), title: "Improve import reliability", type: "backlog_item" as const, status: "Planned", productArea: "Imports", source: "linear", identifier: "NW-142", url: null };
-const rowErrorsWork = { id: id(302), title: "Add row-level import errors", type: "backlog_item" as const, status: "Backlog", productArea: "Imports", source: "jira", identifier: "NW-88", url: null };
+const rowErrorsWork = { id: id(302), title: "Add row-level import errors", type: "backlog_item" as const, status: "Backlog", productArea: "Imports", source: "linear", identifier: "NW-88", url: null };
 
 type Seed = {
   n: number;
@@ -72,18 +72,18 @@ type Seed = {
 };
 
 const seeds: Seed[] = [
-  { n: 1, text: "The CSV upload stops halfway through and never tells me which row failed.", who: "Maya Chen", company: "Atlas Books", source: "Intercom", days: 0, type: "bug", severity: "high", problem: "Large CSV imports stop before completion without an error.", outcome: "Imports finish, or show which row failed.", area: "Imports", opportunity: csvProblem, work: [importWork, rowErrorsWork] },
+  { n: 1, text: "The CSV upload stops halfway through and never tells me which row failed.", who: "Maya Chen", company: "Atlas Books", source: "Slack", days: 0, type: "bug", severity: "high", problem: "Large CSV imports stop before completion without an error.", outcome: "Imports finish, or show which row failed.", area: "Imports", opportunity: csvProblem, work: [importWork, rowErrorsWork] },
   { n: 2, text: "I tried importing our contacts twice, but neither upload finished.", who: "Jon Bell", company: "Northwind Studio", source: "Slack", days: 1, type: "bug", severity: "high", problem: "Contact imports never complete.", outcome: "Contact imports complete reliably.", area: "Imports", opportunity: csvProblem, work: [importWork] },
   { n: 3, text: "The file starts uploading, then nothing happens. We had to enter 300 records by hand.", who: "Ava Singh", company: "Oak & Co.", source: "CSV", days: 2, type: "bug", severity: "medium", problem: "Imports stall after the upload starts.", outcome: "Imports finish without manual re-entry.", area: "Imports", opportunity: csvProblem, work: [importWork] },
   { n: 4, text: "Our ops team needs the monthly report in Excel. Copying the table loses all the formatting.", who: "Priya Raman", company: "Brightline Health", source: "Notion", days: 3, type: "feature_request", severity: "medium", problem: "Reports cannot be exported in a format finance can use.", outcome: "Export reports to Excel with formatting.", area: "Reporting", opportunity: exportProblem },
-  { n: 5, text: "Imports of more than 5,000 rows just time out for us.", who: "Luis Ortega", company: "Kestrel Logistics", source: "Intercom", days: 4, type: "bug", severity: "high", problem: "Large imports time out.", outcome: "Large imports complete.", area: "Imports", opportunity: csvProblem, work: [importWork] },
+  { n: 5, text: "Imports of more than 5,000 rows just time out for us.", who: "Luis Ortega", company: "Kestrel Logistics", source: "Slack", days: 4, type: "bug", severity: "high", problem: "Large imports time out.", outcome: "Large imports complete.", area: "Imports", opportunity: csvProblem, work: [importWork] },
   { n: 6, text: "Is there a way to download the dashboard as a spreadsheet? Our board pack is built in Excel.", who: "Hannah Lee", company: "Harbor Freight Co.", source: "Slack", days: 5, type: "feature_request", severity: "medium", problem: "Dashboards cannot be downloaded as spreadsheets.", outcome: "Download dashboards as spreadsheets.", area: "Reporting", opportunity: exportProblem },
   { n: 7, text: "We can't roll this out to 400 people without SSO.", who: "Tom Becker", company: "Northwind Studio", source: "Notion", days: 8, type: "feature_request", severity: "high", problem: "Large teams need single sign-on.", outcome: "Sign in with the company identity provider.", area: "Billing", opportunity: ssoProblem },
-  { n: 8, text: "The March invoice charged 20% VAT, but we're in Ireland.", who: "Sofia Marino", company: "Juniper Labs", source: "Intercom", days: 9, type: "bug", severity: "high", problem: "Invoices apply the wrong tax rate.", outcome: "Invoices use the customer's tax rate.", area: "Billing", opportunity: invoiceProblem },
-  { n: 9, text: "Import got stuck at 62% again. Same file worked last month.", who: "Maya Chen", company: "Atlas Books", source: "Intercom", days: 12, type: "bug", severity: "high", problem: "Imports stall partway through.", outcome: "Imports finish.", area: "Imports", opportunity: csvProblem, work: [importWork] },
+  { n: 8, text: "The March invoice charged 20% VAT, but we're in Ireland.", who: "Sofia Marino", company: "Juniper Labs", source: "Slack", days: 9, type: "bug", severity: "high", problem: "Invoices apply the wrong tax rate.", outcome: "Invoices use the customer's tax rate.", area: "Billing", opportunity: invoiceProblem },
+  { n: 9, text: "Import got stuck at 62% again. Same file worked last month.", who: "Maya Chen", company: "Atlas Books", source: "Slack", days: 12, type: "bug", severity: "high", problem: "Imports stall partway through.", outcome: "Imports finish.", area: "Imports", opportunity: csvProblem, work: [importWork] },
   { n: 10, text: "Love the new dashboard. Exporting it is the only thing missing.", who: "Grace Kim", company: "Juniper Labs", source: "CSV", days: 14, type: "feature_request", severity: "low", problem: "Dashboards cannot be exported.", outcome: "Export dashboards.", area: "Reporting", opportunity: exportProblem },
   { n: 11, text: "The uploader froze on a 2 MB file. Support said to split it into smaller files.", who: "Ravi Patel", company: "Harbor Freight Co.", source: "Slack", days: 18, type: "bug", severity: "medium", problem: "Imports freeze on medium-sized files.", outcome: "Import whole files without splitting.", area: "Imports", opportunity: csvProblem, work: [importWork] },
-  { n: 12, text: "Can we get a heads-up before invoices go out? Ours had the wrong VAT twice.", who: "Sofia Marino", company: "Juniper Labs", source: "Intercom", days: 21, type: "bug", severity: "medium", problem: "Invoices apply the wrong tax rate.", outcome: "Invoices use the right tax rate.", area: "Billing", opportunity: invoiceProblem },
+  { n: 12, text: "Can we get a heads-up before invoices go out? Ours had the wrong VAT twice.", who: "Sofia Marino", company: "Juniper Labs", source: "Slack", days: 21, type: "bug", severity: "medium", problem: "Invoices apply the wrong tax rate.", outcome: "Invoices use the right tax rate.", area: "Billing", opportunity: invoiceProblem },
 ];
 
 const demoFeedback: FeedbackView[] = seeds.map((s) => {
@@ -269,7 +269,7 @@ const demoProductContext: ProductContextItemView[] = [
   contextItem(importWork, "Retry failed chunks and resume interrupted uploads.", [1, 2, 3, 5, 9, 11]),
   contextItem(rowErrorsWork, "Show the row number and reason when a row cannot be imported.", [1]),
   plainContext(303, "Excel export for reports", "roadmap_item", "Exploring", "linear", "NW-201", 2, "Export any report as .xlsx.", [4, 6, 10]),
-  plainContext(304, "SAML single sign-on", "backlog_item", "Backlog", "jira", "NW-57", 1, "Okta and Azure AD sign-in.", [7]),
+  plainContext(304, "SAML single sign-on", "backlog_item", "Backlog", "linear", "NW-57", 1, "Okta and Azure AD sign-in.", [7]),
   plainContext(305, "Tax rates by billing country", "known_bug", "Done", "linear", "NW-133", 1, "Apply the customer's VAT rate on invoices.", [8, 12]),
 ];
 
@@ -429,9 +429,9 @@ const demoArtifacts: ArtifactView[] = [
     approvedAt: null,
     content: prd,
     citations: {
-      "1": { kind: "feedback", id: id(1), label: "Maya Chen, Atlas Books", detail: "Intercom", quote: seeds[0].text },
+      "1": { kind: "feedback", id: id(1), label: "Maya Chen, Atlas Books", detail: "Slack", quote: seeds[0].text },
       "2": { kind: "feedback", id: id(2), label: "Jon Bell, Northwind Studio", detail: "Slack", quote: seeds[1].text },
-      "3": { kind: "feedback", id: id(5), label: "Luis Ortega, Kestrel Logistics", detail: "Intercom", quote: seeds[4].text },
+      "3": { kind: "feedback", id: id(5), label: "Luis Ortega, Kestrel Logistics", detail: "Slack", quote: seeds[4].text },
       "4": { kind: "work", id: importWork.id, label: "NW-142 Improve import reliability", detail: "Linear · Planned" },
     },
     versions: [

@@ -16,7 +16,7 @@ import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClu
 
 const DEMO_EMAIL = process.env.DEMO_EMAIL ?? "demo@example.com";
 const DEMO_FEEDBACK = process.env.DEMO_FEEDBACK_CSV ?? new URL("../demo-data/field-service-feedback.csv", import.meta.url).pathname;
-// The demo company's product backlog, standing in for Linear or Jira so no integration is needed.
+// The demo company's product backlog, standing in for Linear so no integration is needed.
 const DEMO_BACKLOG = process.env.DEMO_BACKLOG_CSV ?? new URL("../demo-data/field-service-backlog.csv", import.meta.url).pathname;
 
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });

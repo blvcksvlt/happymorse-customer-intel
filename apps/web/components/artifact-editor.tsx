@@ -73,7 +73,7 @@ export function ArtifactEditor({ artifact, request, onRefresh, onNavigate, onClo
       </div>}
       {error && <p className="workflow-error" role="alert">{error}</p>}
       {artifact.status === "approved" ? <SendToTools entity={{ entityType: "artifact", entityId: artifact.id }} description={artifact.type === "User Stories" || artifact.type === "PRD" ? "Turns this document into a parent ticket with one child ticket per story or requirement, or publishes it as a Notion page." : "Sends this document as a ticket with the customer evidence, or publishes it as a Notion page."} />
-        : <p className="pm-muted hm-approve-hint">Approve this document to send it to Linear, Jira, or Notion.</p>}
+        : <p className="pm-muted hm-approve-hint">Approve this document to send it to Linear or Notion.</p>}
     </div> : <div id={`artifact-history-${artifact.id}`} className="version-history" role="tabpanel"><h3>Version history</h3>{artifact.versions.map((version) => <div key={version.id}><span>v{version.version}</span><p><b>{plainLabel(version.generationType)}{version.revisionInstruction ? ` — ${version.revisionInstruction}` : ""}</b><small>{version.createdByName} · {formatDate(version.createdAt)}</small></p></div>)}</div>}
   </section>;
 }

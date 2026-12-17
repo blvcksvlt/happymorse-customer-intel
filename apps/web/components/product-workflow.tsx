@@ -27,7 +27,6 @@ function label(value: string) {
 
 function boardLabel(source: string) {
   const normalized = source.trim().toLocaleLowerCase();
-  if (normalized.includes("jira")) return "Jira";
   if (normalized.includes("linear")) return "Linear";
   if (normalized.includes("azure")) return "Azure DevOps";
   if (normalized.includes("github")) return "GitHub";
@@ -148,7 +147,7 @@ function FeedbackIntake({ onClose, onComplete, request, onNavigate, initialMode 
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled(["intercom", "slack", "notion"].map(async (source) => {
+    Promise.allSettled(["slack", "notion"].map(async (source) => {
       const response = await fetch(`/api/integrations/${source}`, { cache: "no-store" });
       if (!response.ok) return null;
       const payload = await response.json() as { connected?: boolean };
@@ -257,7 +256,7 @@ function FeedbackIntake({ onClose, onComplete, request, onNavigate, initialMode 
       {mode === "sources" ? (
         <div className="feedback-source-import">
           <div><h3>Import from a connected source</h3><p>Open a connected feedback tool to sync or choose the customer evidence you want to import.</p></div>
-          <div>{(["intercom", "slack", "notion"] as const).map((source) => <button type="button" key={source} onClick={() => { onClose(); onNavigate("Integrations", source); }}><span><b>{source[0].toUpperCase() + source.slice(1)}</b><small>{source === "intercom" ? "Import closed conversations" : source === "slack" ? "Import messages from selected channels" : "Choose interview notes or call pages"}</small></span><Pill tone={connectedSources.includes(source) ? "progress" : "neutral"}>{connectedSources.includes(source) ? "Connected" : "Connect"}</Pill><i aria-hidden="true">→</i></button>)}</div>
+          <div>{(["slack", "notion"] as const).map((source) => <button type="button" key={source} onClick={() => { onClose(); onNavigate("Integrations", source); }}><span><b>{source[0].toUpperCase() + source.slice(1)}</b><small>{source === "slack" ? "Import messages from selected channels" : "Choose interview notes or call pages"}</small></span><Pill tone={connectedSources.includes(source) ? "progress" : "neutral"}>{connectedSources.includes(source) ? "Connected" : "Connect"}</Pill><i aria-hidden="true">→</i></button>)}</div>
         </div>
       ) : mode === "conversation" ? (
         <form className="workflow-form" onSubmit={submitConversation}>

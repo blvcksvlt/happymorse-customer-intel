@@ -6,7 +6,7 @@ import { decryptIntegrationSecret, encryptIntegrationSecret } from "./crypto";
 // Shared plumbing for OAuth integrations: one-time state, encrypted tokens, and one connection per
 // workspace and provider. Each customer workspace authorizes Happy Morse's app; no customer enters keys.
 
-export type IntegrationProvider = "linear" | "intercom" | "slack" | "jira" | "notion";
+export type IntegrationProvider = "linear" | "slack" | "notion";
 export type Connection = typeof schema.integrationConnections.$inferSelect;
 
 function hash(value: string) {
@@ -18,10 +18,6 @@ export class IntegrationRequestError extends Error {
     super(message);
     this.name = "IntegrationRequestError";
   }
-}
-
-export function requiresReauthorization(error: unknown) {
-  return error instanceof IntegrationRequestError && [401, 403].includes(error.status);
 }
 
 export async function createOauthState(input: { provider: IntegrationProvider; organizationId: string; userId: string }) {
@@ -87,17 +83,6 @@ export function storedToken(connection: Connection, kind: "access" | "refresh") 
   const tag = kind === "access" ? connection.accessTokenTag : connection.refreshTokenTag;
   if (!encrypted || !iv || !tag) throw new Error("The connection token is unavailable. Reconnect in Integrations.");
   return decryptIntegrationSecret({ encrypted, iv, tag });
-}
-
-export async function updateTokens(connection: Connection, input: { accessToken: string; refreshToken?: string | null; expiresIn?: number | null }) {
-  const access = encryptIntegrationSecret(input.accessToken);
-  const refresh = input.refreshToken ? encryptIntegrationSecret(input.refreshToken) : null;
-  await getDatabase().update(schema.integrationConnections).set({
-    encryptedAccessToken: access.encrypted, accessTokenIv: access.iv, accessTokenTag: access.tag,
-    ...(refresh ? { encryptedRefreshToken: refresh.encrypted, refreshTokenIv: refresh.iv, refreshTokenTag: refresh.tag } : {}),
-    tokenExpiresAt: input.expiresIn ? new Date(Date.now() + input.expiresIn * 1_000) : null,
-    updatedAt: new Date(),
-  }).where(eq(schema.integrationConnections.id, connection.id));
 }
 
 export async function updateConnection(connectionId: string, values: Partial<Pick<Connection, "status" | "lastSyncAt" | "lastSyncStatus" | "lastSyncError" | "metadata">>) {

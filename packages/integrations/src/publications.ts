@@ -90,11 +90,3 @@ export function linearStateType(type: string): ExternalStateType {
   if (value === "started") return "started";
   return "unstarted";
 }
-
-// Jira has no cancelled category: cancelled work usually lands in Done under a name like "Won't Do".
-export function jiraStateType(statusName: string, categoryKey: string | undefined): ExternalStateType {
-  if (/cancel|won'?t|wont|duplicate|reject|declin|obsolete|not (a )?bug|abandon/i.test(statusName)) return "canceled";
-  if (categoryKey === "done") return "completed";
-  if (categoryKey === "new") return "unstarted";
-  return "started";
-}

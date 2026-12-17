@@ -5,13 +5,11 @@ import { consumeRateLimit } from "@happymorse/database/security";
 import { withTenantDatabase } from "@happymorse/database";
 import {
   getConnection,
-  getJiraDestinations,
   getLinearDestinations,
   getNotionConnectionSummary,
   getNotionPages,
   listPublications,
   publishDocumentToNotion,
-  publishPlanToJira,
   publishPlanToLinear,
 } from "@happymorse/integrations";
 import { assertDeliveryApproved, buildDeliveryPlan, deliveryPublishSchema } from "@happymorse/product-intelligence";
@@ -29,7 +27,7 @@ function failure(error: unknown) {
 }
 
 // GET ?entityType&entityId → which tools are connected, and what was already sent for this item.
-// GET ?provider=linear|jira|notion → where it can be sent (teams, projects, pages).
+// GET ?provider=linear|notion → where it can be sent (teams, projects, pages).
 export async function GET(request: Request) {
   try {
     const context = await getOrganizationContext();
@@ -37,18 +35,17 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const provider = url.searchParams.get("provider");
     if (provider === "linear") return NextResponse.json(await getLinearDestinations(context.organizationId));
-    if (provider === "jira") return NextResponse.json(await getJiraDestinations(context.organizationId));
     if (provider === "notion") {
       const [pages, summary] = await Promise.all([getNotionPages(context.organizationId), getNotionConnectionSummary(context.organizationId)]);
       return NextResponse.json({ ...pages, defaultPageId: summary.defaultPageId });
     }
     const entity = entitySchema.parse({ entityType: url.searchParams.get("entityType"), entityId: url.searchParams.get("entityId") });
-    const [linear, jira, notion, publications] = await Promise.all([
-      getConnection(context.organizationId, "linear"), getConnection(context.organizationId, "jira"), getConnection(context.organizationId, "notion"),
+    const [linear, notion, publications] = await Promise.all([
+      getConnection(context.organizationId, "linear"), getConnection(context.organizationId, "notion"),
       listPublications({ organizationId: context.organizationId, ...entity }),
     ]);
     return NextResponse.json({
-      connected: { linear: linear?.status === "connected", jira: jira?.status === "connected", notion: notion?.status === "connected" },
+      connected: { linear: linear?.status === "connected", notion: notion?.status === "connected" },
       publications: publications.map((item) => ({
         provider: item.provider, itemKey: item.itemKey, title: item.title, status: item.status, externalKey: item.externalKey, url: item.url, error: item.error,
         stateName: (item.metadata.state as { name?: string } | undefined)?.name ?? null, stateType: (item.metadata.state as { type?: string } | undefined)?.type ?? null,
@@ -83,9 +80,7 @@ export async function POST(request: Request) {
     const actor = { organizationId: context.orgId!, userId: context.userId };
     const result = input.provider === "linear"
       ? await publishPlanToLinear({ ...actor, plan, teamId: input.destination.teamId ?? "", projectId: input.destination.projectId || null })
-      : input.provider === "jira"
-        ? await publishPlanToJira({ ...actor, plan, projectKey: input.destination.projectKey ?? "" })
-        : await publishDocumentToNotion({ ...actor, plan, pageId: input.destination.pageId ?? "" });
+      : await publishDocumentToNotion({ ...actor, plan, pageId: input.destination.pageId ?? "" });
     if (result.contextItemIds.length) {
       // New tickets become existing work linked to the problem; make them searchable for future feedback.
       await enqueueProductContext(result.contextItemIds.map((itemId) => ({ itemId, organizationId: context.orgId! }))).catch(() => undefined);

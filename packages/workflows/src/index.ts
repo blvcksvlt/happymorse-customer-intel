@@ -15,14 +15,12 @@ export { enqueueLinearSync, linearSweepWorkflow, linearSyncWorkflow } from "./li
 import { linearSweepWorkflow, linearSyncWorkflow } from "./linear";
 export { clusteringSweepWorkflow, enqueueWorkspaceClustering, workspaceClusteringWorkflow } from "./clustering";
 import { clusteringSweepWorkflow, workspaceClusteringWorkflow } from "./clustering";
-export { enqueueIntercomSync, enqueueSourceDocument, intercomSweepWorkflow, intercomSyncWorkflow, sourceDocumentWorkflow } from "./intercom";
-import { intercomSweepWorkflow, intercomSyncWorkflow, sourceDocumentWorkflow } from "./intercom";
+export { enqueueSourceDocument, sourceDocumentWorkflow } from "./source-documents";
+import { sourceDocumentWorkflow } from "./source-documents";
 
 export { processingRetrySweep } from "./housekeeping";
 import { processingRetrySweep } from "./housekeeping";
-export { enqueueJiraSync, jiraSweepWorkflow, jiraSyncWorkflow } from "./jira";
-import { jiraSweepWorkflow, jiraSyncWorkflow } from "./jira";
 export { buildSlackDigest, enqueueSlackDigest, enqueueSlackSync, slackDigestWorkflow, slackSweepWorkflow, slackSyncWorkflow } from "./slack";
 import { slackDigestWorkflow, slackSweepWorkflow, slackSyncWorkflow } from "./slack";
 
-export const workflowFunctions = [processingRetrySweep, jiraSyncWorkflow, jiraSweepWorkflow, slackSyncWorkflow, slackSweepWorkflow, slackDigestWorkflow, feedbackIntelligenceWorkflow, feedbackReviewContinuationWorkflow, feedbackSemanticIndexWorkflow, decisionReconsiderationSweep, productContextWorkflow, linearSyncWorkflow, linearSweepWorkflow, workspaceClusteringWorkflow, clusteringSweepWorkflow, intercomSyncWorkflow, sourceDocumentWorkflow, intercomSweepWorkflow];
+export const workflowFunctions = [processingRetrySweep, slackSyncWorkflow, slackSweepWorkflow, slackDigestWorkflow, feedbackIntelligenceWorkflow, feedbackReviewContinuationWorkflow, feedbackSemanticIndexWorkflow, decisionReconsiderationSweep, productContextWorkflow, linearSyncWorkflow, linearSweepWorkflow, workspaceClusteringWorkflow, clusteringSweepWorkflow, sourceDocumentWorkflow];

@@ -7,13 +7,12 @@ import { useDialog } from "./use-dialog";
 import { DemoWorkspaceContext, send } from "./use-workspace";
 import { safeExternalUrl } from "@/lib/safe-url";
 
-// "Send to Linear / Jira / Notion" for approved work. The PM always reviews exactly what will be created —
+// "Send to Linear / Notion" for approved work. The PM always reviews exactly what will be created —
 // ticket titles, which tickets to include, destination — before anything leaves Happy Morse.
 
-const providerNames: Record<DeliveryProvider, string> = { linear: "Linear", jira: "Jira", notion: "Notion" };
+const providerNames: Record<DeliveryProvider, string> = { linear: "Linear", notion: "Notion" };
 const providerLogos: Record<DeliveryProvider, string> = {
   linear: "https://www.google.com/s2/favicons?domain=linear.app&sz=64",
-  jira: "https://www.google.com/s2/favicons?domain=atlassian.com&sz=64",
   notion: "https://www.google.com/s2/favicons?domain=notion.so&sz=64",
 };
 const priorityLabels: Record<DeliveryPlan["priority"], string> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low" };
@@ -40,8 +39,8 @@ function SentSummary({ provider, publications }: { provider: DeliveryProvider; p
   </p>;
 }
 
-// The landing page tour shows Linear and Jira connected, without asking the API.
-const demoStatus: Status = { connected: { linear: true, jira: true, notion: false }, publications: [] };
+// The landing page tour shows Linear and Notion connected, without asking the API.
+const demoStatus: Status = { connected: { linear: true, notion: true }, publications: [] };
 
 export function SendToTools({ entity, description }: { entity: Entity; description: string }) {
   const demo = useContext(DemoWorkspaceContext);
@@ -57,7 +56,7 @@ export function SendToTools({ entity, description }: { entity: Entity; descripti
     <div><b>Send to your team’s tools</b><p>{description}</p></div>
     {status && (Object.keys(providerNames) as DeliveryProvider[]).map((provider) => <SentSummary key={provider} provider={provider} publications={status.publications} />)}
     {!status ? (error ? <p className="workflow-error" role="alert">{error} <button type="button" className="pm-link" onClick={() => { setError(""); load(); }}>Try again</button></p> : <p className="pm-muted">Checking connected tools…</p>)
-      : connected.length === 0 ? <p className="pm-muted">Connect Linear, Jira, or Notion in Integrations to send approved work there.</p>
+      : connected.length === 0 ? <p className="pm-muted">Connect Linear or Notion in Integrations to send approved work there.</p>
         : <div className="hm-send-buttons">{connected.map((provider) => {
           const sent = status.publications.some((item) => item.provider === provider && item.status === "created");
           return <button type="button" key={provider} className="secondary-action" onClick={() => setOpen(provider)}><img src={providerLogos[provider]} alt="" />{sent ? `Send to ${providerNames[provider]} again` : `Send to ${providerNames[provider]}`}</button>;
@@ -100,7 +99,7 @@ function SendDialog({ provider, entity, publications, onClose, onSent }: { provi
       setDestinations(nextDestinations);
       setIncluded(Object.fromEntries(nextPlan.children.map((child) => [child.key, true])));
       setTeamId(nextDestinations.teams?.[0]?.id ?? "");
-      setProjectId(provider === "jira" ? nextDestinations.projects?.[0]?.key ?? "" : "");
+      setProjectId("");
       setPageId(nextDestinations.defaultPageId ?? nextDestinations.pages?.[0]?.id ?? "");
     }).catch((reason) => setError(reason.message));
   };
@@ -110,7 +109,7 @@ function SendDialog({ provider, entity, publications, onClose, onSent }: { provi
   const children = plan?.children.filter((child) => included[child.key]) ?? [];
   const newCount = provider === "notion" ? 1 : (alreadySent.has("parent") ? 0 : 1) + children.filter((child) => !alreadySent.has(`child:${child.key}`)).length;
   const linearProjects = (destinations?.projects ?? []).filter((project) => !project.teamIds || project.teamIds.includes(teamId));
-  const ready = provider === "linear" ? Boolean(teamId) : provider === "jira" ? Boolean(projectId) : Boolean(pageId);
+  const ready = provider === "linear" ? Boolean(teamId) : Boolean(pageId);
 
   async function publish() {
     if (!plan) return;
@@ -120,7 +119,7 @@ function SendDialog({ provider, entity, publications, onClose, onSent }: { provi
         method: "POST",
         body: JSON.stringify({
           action: "publish", provider, ...entity, approvalConfirmed: true,
-          destination: provider === "linear" ? { teamId, projectId: projectId || undefined } : provider === "jira" ? { projectKey: projectId } : { pageId },
+          destination: provider === "linear" ? { teamId, projectId: projectId || undefined } : { pageId },
           plan: { priority: plan.priority, parent: plan.parent, children, document: plan.document },
         }),
       });
@@ -147,9 +146,6 @@ function SendDialog({ provider, entity, publications, onClose, onSent }: { provi
                   <label>Team<select value={teamId} onChange={(event) => { setTeamId(event.target.value); setProjectId(""); }}>{destinations.teams?.map((team) => <option key={team.id} value={team.id}>{team.name} ({team.key})</option>)}</select></label>
                   <label>Project <span className="optional">Optional</span><select value={projectId} onChange={(event) => setProjectId(event.target.value)}><option value="">No project</option>{linearProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
                 </div>}
-                {provider === "jira" && <div className="hm-send-destination">
-                  <label>Project<select value={projectId} onChange={(event) => setProjectId(event.target.value)}>{destinations.projects?.map((project) => <option key={project.id} value={project.key}>{project.name} ({project.key})</option>)}</select></label>
-                </div>}
                 {provider === "notion" && <div className="hm-send-destination">
                   <label>Add under page{destinations.pages?.length ? <select value={pageId} onChange={(event) => setPageId(event.target.value)}>{destinations.pages.map((page) => <option key={page.id} value={page.id}>{page.title}</option>)}</select> : <span className="pm-muted">No pages are shared with Happy Morse. In Notion, open a page → ••• → Connections → add Happy Morse.</span>}</label>
                 </div>}
@@ -157,7 +153,7 @@ function SendDialog({ provider, entity, publications, onClose, onSent }: { provi
                   : <>
                     <p className="pm-muted">Priority: <b>{priorityLabels[plan.priority]}</b> — {plan.priorityReason}{plan.planner === "document_structure" ? " Tickets were taken from the document’s sections because no AI model is set up for ticket planning." : ""}</p>
                     <div className="hm-send-ticket parent">
-                      <small>{provider === "jira" ? "Epic" : "Parent issue"}{alreadySent.has("parent") ? " · already created" : ""}</small>
+                      <small>{"Parent issue"}{alreadySent.has("parent") ? " · already created" : ""}</small>
                       <input value={plan.parent.title} maxLength={250} disabled={alreadySent.has("parent")} onChange={(event) => setPlan({ ...plan, parent: { ...plan.parent, title: event.target.value } })} aria-label="Parent ticket title" />
                       <details><summary>Description</summary><pre>{plan.parent.description}</pre></details>
                     </div>

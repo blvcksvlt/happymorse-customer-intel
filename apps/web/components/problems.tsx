@@ -44,9 +44,8 @@ function whyNow(opportunity: OpportunityView, snapshot: WorkspaceSnapshot) {
 }
 
 const overallLabels: Record<DeliveryStatusView["overall"], string> = { not_started: "Not started", in_progress: "In progress", done: "Done", canceled: "Cancelled" };
-const toolName = (provider: DeliveryStatusView["provider"]) => provider === "linear" ? "Linear" : "Jira";
 
-// Where the work for a committed problem stands in Linear or Jira, kept current by sync and webhooks.
+// Where the work for a committed problem stands in Linear, kept current by sync and webhooks.
 function DeliveryProgress({ delivery }: { delivery: DeliveryStatusView[] }) {
   if (delivery.length === 0) return null;
   return <section className="hm-section hm-delivery">
@@ -57,8 +56,8 @@ function DeliveryProgress({ delivery }: { delivery: DeliveryStatusView[] }) {
       return <div key={item.provider} className={`hm-delivery-row hm-delivery-${item.overall}`}>
         <span className="hm-delivery-state">{overallLabels[item.overall]}</span>
         <div>
-          <b>{safeExternalUrl(item.parent?.url) ? <a href={safeExternalUrl(item.parent?.url)!} target="_blank" rel="noreferrer">{item.parent?.key ?? item.parent?.title} ↗</a> : toolName(item.provider)}</b>
-          <small>{toolName(item.provider)}{item.parent?.stateName ? ` · ${item.parent.stateName}` : ""}{children > 0 ? ` · ${childDone} of ${children} child ${children === 1 ? "ticket" : "tickets"} done` : ""}{item.tickets.canceled ? ` · ${item.tickets.canceled} cancelled` : ""}</small>
+          <b>{safeExternalUrl(item.parent?.url) ? <a href={safeExternalUrl(item.parent?.url)!} target="_blank" rel="noreferrer">{item.parent?.key ?? item.parent?.title} ↗</a> : "Linear"}</b>
+          <small>{"Linear"}{item.parent?.stateName ? ` · ${item.parent.stateName}` : ""}{children > 0 ? ` · ${childDone} of ${children} child ${children === 1 ? "ticket" : "tickets"} done` : ""}{item.tickets.canceled ? ` · ${item.tickets.canceled} cancelled` : ""}</small>
           {item.overall === "canceled" && <p className="pm-warning">The team stopped this work. Customers who reported it are still waiting — revisit the decision or talk to the team.</p>}
           {item.overall === "done" && <p className="pm-muted">Shipped. New reports about this problem will show up as “Still reported after shipping”.</p>}
         </div>
@@ -198,7 +197,7 @@ function DecisionPanel({ opportunity, choice, request, onRefresh, onCancel, onDe
     } finally { setBusy(""); }
   }
   return <div className="hm-decision-panel" role="group" aria-label={`${plainLabel(choice)} this problem`}>
-    {choice === "accepted" ? <p>Commit records the decision with today’s evidence and drafts a problem brief with citations. You can then send it to Linear, Jira, or Notion.</p>
+    {choice === "accepted" ? <p>Commit records the decision with today’s evidence and drafts a problem brief with citations. You can then send it to Linear or Notion.</p>
       : choice === "deferred" ? <p>Not now keeps the evidence and brings this back automatically when things change.</p>
         : <p>Decline records why, so the team doesn’t reopen it without new evidence.</p>}
     {choice === "accepted" && <ChallengePanel opportunity={opportunity} onChange={setChallengeId} />}
@@ -345,7 +344,7 @@ export default function ProblemsScreen({ snapshot, selectedOpportunityId, reques
           <section className="opportunity-list" data-walkthrough="problems-list">
             <div className="opportunity-list-head"><span>Problem</span><span>Impact</span><span>Customers</span><span>Status</span></div>
             {filtered.map((item) => <button type="button" key={item.id} className="opportunity-card" onClick={() => onNavigate("Customer Problems", item.id)} aria-label={`Open problem: ${item.title}`}>
-              <div><h2>{item.title}</h2><p>{item.headline}</p>{item.delivery.map((delivery) => <span key={delivery.provider} className={`hm-delivery-chip hm-delivery-${delivery.overall}`}>{toolName(delivery.provider)}: {overallLabels[delivery.overall]}</span>)}</div>
+              <div><h2>{item.title}</h2><p>{item.headline}</p>{item.delivery.map((delivery) => <span key={delivery.provider} className={`hm-delivery-chip hm-delivery-${delivery.overall}`}>Linear: {overallLabels[delivery.overall]}</span>)}</div>
               <ImpactScore score={item.impactScore} trend={item.trend} />
               <div className="evidence-count"><strong>{item.affectedAccounts.length}</strong><span>{item.affectedAccounts.length === 1 ? "company" : "companies"}</span><small>{item.totalArr ? `${formatMoney(item.totalArr, item.currency)} ARR` : `${item.feedbackCount} reports`}</small></div>
               <Pill tone={item.status === "reconsider" || item.status === "needs_review" ? "coral" : item.status === "accepted" ? "progress" : "neutral"}>{plainLabel(item.status)}</Pill>

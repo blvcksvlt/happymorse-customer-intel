@@ -7,7 +7,7 @@ import { formatArr } from "./customer-accounts";
 import { getOpportunityEvidence } from "./mutations";
 
 // Turns approved work into something delivery tools understand: a parent ticket with focused child tickets
-// (Linear, Jira) and a clean document (Notion). Nothing is sent from here — the PM reviews the plan first.
+// (Linear) and a clean document (Notion). Nothing is sent from here — the PM reviews the plan first.
 
 const generalSections = /^(context|background|problem|goals?|non-?goals?|users?|personas?|success (measures|metrics)|risks?|open questions|evidence|customer evidence|summary|overview|dependencies|out of scope|assumptions)$/i;
 

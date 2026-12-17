@@ -77,7 +77,7 @@ async function createdTicketPublications(organizationId: string): Promise<Public
     return await getDatabase().select().from(schema.externalPublications).where(and(
       eq(schema.externalPublications.organizationId, organizationId),
       eq(schema.externalPublications.status, "created"),
-      inArray(schema.externalPublications.provider, ["linear", "jira"]),
+      eq(schema.externalPublications.provider, "linear"),
     ));
   } catch {
     // Before migration 0017 nothing has been sent yet.

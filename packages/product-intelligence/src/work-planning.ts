@@ -1,4 +1,4 @@
-// How the team has planned a piece of work (from Linear or Jira): priority, cycle or sprint, due date,
+// How the team has planned a piece of work (from Linear): priority, cycle or sprint, due date,
 // project or release target.
 // Compared with customer demand, it shows when customers rank something higher than the team does.
 
@@ -23,7 +23,7 @@ const shortDate = (value: string) => new Date(value).toLocaleDateString("en-US",
 
 export function planningFromMetadata(metadata: Record<string, unknown> | null | undefined): WorkPlanning | null {
   // Only issues synced with planning fields carry them; older records return null until the next sync.
-  if (!metadata || !["linear_issue", "jira_issue"].includes(String(metadata.sourceType)) || !("priority" in metadata)) return null;
+  if (!metadata || metadata.sourceType !== "linear_issue" || !("priority" in metadata)) return null;
   const cycle = metadata.cycle as WorkPlanning["cycle"] | undefined;
   const project = metadata.project as { name?: string; targetDate?: string | null } | null | undefined;
   return {
