@@ -72,7 +72,6 @@ function plural(count: number, one: string, many = `${one}s`) {
 
 function workSourceLabel(source: string) {
   const normalized = source.trim().toLowerCase();
-  if (normalized.includes("jira")) return "Jira";
   if (normalized.includes("linear")) return "Linear";
   if (normalized.includes("azure")) return "Azure DevOps";
   if (normalized.includes("github")) return "GitHub";
@@ -784,7 +783,7 @@ function cancelledDeliveryCards(input: DecisionCardInput): DecisionCard[] {
   return input.opportunities.flatMap((opportunity) => {
     if (opportunity.status !== "accepted") return [];
     return opportunity.delivery.filter((delivery) => delivery.overall === "canceled").map((delivery) => {
-      const tool = delivery.provider === "linear" ? "Linear" : "Jira";
+      const tool = "Linear";
       const label = delivery.parent?.key ?? delivery.parent?.title ?? "the ticket";
       const card = { id: `delivery-canceled:${opportunity.id}:${delivery.provider}`, fingerprint: `${label}|${delivery.parent?.stateName ?? "canceled"}` };
       const arr = money(opportunity.totalArr, opportunity.currency);

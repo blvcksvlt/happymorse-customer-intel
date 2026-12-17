@@ -39,23 +39,11 @@ export const linearOauthEnvSchema = z.object({
   LINEAR_REDIRECT_URI: z.string().url(),
 });
 
-export const intercomOauthEnvSchema = z.object({
-  INTERCOM_CLIENT_ID: required,
-  INTERCOM_CLIENT_SECRET: required,
-  INTERCOM_REDIRECT_URI: z.string().url(),
-});
-
 export const slackOauthEnvSchema = z.object({
   SLACK_CLIENT_ID: required,
   SLACK_CLIENT_SECRET: required,
   SLACK_SIGNING_SECRET: required,
   SLACK_REDIRECT_URI: z.string().url(),
-});
-
-export const jiraOauthEnvSchema = z.object({
-  JIRA_CLIENT_ID: required,
-  JIRA_CLIENT_SECRET: required,
-  JIRA_REDIRECT_URI: z.string().url(),
 });
 
 export const notionOauthEnvSchema = z.object({
@@ -107,9 +95,7 @@ export const getSecurityEnv = () => securityEnvSchema.parse(process.env);
 export const getLinearEnv = () => linearEnvSchema.parse(process.env);
 export const getLinearOauthEnv = () => linearOauthEnvSchema.parse(process.env);
 export const getLinearWebhookEnv = () => linearWebhookEnvSchema.parse(process.env);
-export const getIntercomOauthEnv = () => intercomOauthEnvSchema.parse(process.env);
 export const getSlackOauthEnv = () => slackOauthEnvSchema.parse(process.env);
-export const getJiraOauthEnv = () => jiraOauthEnvSchema.parse(process.env);
 export const getNotionOauthEnv = () => notionOauthEnvSchema.parse(process.env);
 export const getDieOwnerEnv = () => dieOwnerEnvSchema.parse(process.env);
 export const getPublicEnv = () => publicEnvSchema.parse(process.env);

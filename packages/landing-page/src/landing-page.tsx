@@ -39,7 +39,7 @@ function HowItWorks() {
       <WordReveal id="how-title" text="Feedback in. A clear plan out." />
       <p>Follow a customer problem from the first piece of feedback to a plan your team can build from.</p>
     </Reveal>
-    <Feature n={1} eyebrow="Feedback" title="Bring feedback in" body="CSV · conversations · Intercom · Slack · Notion">
+    <Feature n={1} eyebrow="Feedback" title="Bring feedback in" body="CSV · conversations · Slack · Notion">
       <ProductScreen screen="feedback" label="Customer Feedback: a new report arrives at the top of the list, Happy Morse reads it and files it under its customer problem and the linked Linear issue." />
     </Feature>
     <Feature n={2} eyebrow="Problem" title="Group the same issue" body="Original messages stay attached">
@@ -49,9 +49,9 @@ function HowItWorks() {
       <ProductScreen screen="inbox" label="The Decision Inbox: the question about CSV imports opens with the evidence and a customer quote, and is committed." />
     </Feature>
     <Feature n={4} eyebrow="Documents" title="Create product artifacts" body="PRD · stories · criteria · briefs · bug reports">
-      <ProductScreen screen="document" label="A PRD for “CSV imports do not finish” is revised with AI to add success metrics, approved, and offered to send to Linear or Jira." />
+      <ProductScreen screen="document" label="A PRD for “CSV imports do not finish” is revised with AI to add success metrics, approved, and offered to send to Linear or Notion." />
     </Feature>
-    <Feature n={5} eyebrow="Delivery" title="Send approved work" body="Linear · Jira · Notion">
+    <Feature n={5} eyebrow="Delivery" title="Send approved work" body="Linear · Notion">
       <ProductScreen screen="backlog" label="The Product Backlog: the Linear issue NW-142 opens and its customer evidence is shared to Linear." />
     </Feature>
   </div>;

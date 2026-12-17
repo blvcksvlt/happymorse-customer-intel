@@ -1401,7 +1401,7 @@ a { color: inherit; text-decoration: none; }
 }
 .context-status .hm-planning { margin-top: 4px; display: block; color: #6a7d84; font-size: 11px; font-weight: 400; line-height: 1.4; }
 
-/* Sending approved work to Linear, Jira, and Notion; Slack, Jira, and Notion settings. */
+/* Sending approved work to Linear and Notion; Slack and Notion settings. */
 .hm-send { margin: 16px 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #dfe6e7; border-radius: 9px; background: #fbfcfc; }
 .hm-send > div:first-child b { color: #1f343c; font-size: 13px; }
 .hm-send > div:first-child p { margin: 3px 0 0; color: #56696f; font-size: 12px; line-height: 1.5; }

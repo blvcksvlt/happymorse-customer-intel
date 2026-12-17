@@ -96,7 +96,7 @@ export default function DocumentationPage() {
           <a href="#getting-started"><b>Set up a workspace</b><span>Your first useful result</span></a>
           <a href="#customer-feedback"><b>Add feedback</b><span>Manual, CSV, calls, or tools</span></a>
           <a href="#decision-inbox"><b>Make a decision</b><span>Review evidence safely</span></a>
-          <a href="#integrations"><b>Connect a tool</b><span>Linear, Jira, Slack, and more</span></a>
+          <a href="#integrations"><b>Connect a tool</b><span>Linear, Slack, and Notion</span></a>
           <a href="#troubleshooting"><b>Fix a problem</b><span>Answers to common questions</span></a>
         </nav>
       </div>
@@ -116,11 +116,11 @@ export default function DocumentationPage() {
               a long list of tickets.
             </p>
             <ol className="doc-flow">
-              <li><span>Step 1</span><b>Feedback arrives</b><small>Typed in, imported from a CSV, pasted as a call transcript, or pulled from Intercom, Slack, and Notion.</small></li>
+              <li><span>Step 1</span><b>Feedback arrives</b><small>Typed in, imported from a CSV, pasted as a call transcript, or pulled from Slack and Notion.</small></li>
               <li><span>Step 2</span><b>Each report is read</b><small>Happy Morse works out the underlying problem, what the customer wants, how severe it is, and which product area it touches.</small></li>
               <li><span>Step 3</span><b>Reports are grouped</b><small>Similar reports become one customer problem. Reports about work your team already tracks are filed against that work instead.</small></li>
               <li><span>Step 4</span><b>You decide</b><small>The Decision Inbox shows what needs you, ranked by impact. You commit, choose Not now, or decline.</small></li>
-              <li><span>Step 5</span><b>Work goes out</b><small>Committed problems become briefs and PRDs, then tickets in Linear or Jira, or pages in Notion.</small></li>
+              <li><span>Step 5</span><b>Work goes out</b><small>Committed problems become briefs and PRDs, then tickets in Linear, or pages in Notion.</small></li>
               <li><span>Step 6</span><b>The loop closes</b><small>Ticket status comes back into Happy Morse, and new reports after shipping bring the problem back to you.</small></li>
             </ol>
             <div className="doc-note">
@@ -171,12 +171,12 @@ export default function DocumentationPage() {
             <h2>Getting started</h2>
             <ol className="doc-steps">
               <li><b>Create your workspace</b>Sign up, then name your workspace on the welcome screen. A workspace holds your feedback, problems, decisions, and connected tools. Everyone you invite shares it.</li>
-              <li><b>Bring in what your team already tracks</b>Go to <strong>Product Backlog</strong> and add your features, known bugs, backlog and roadmap items — by hand, from a CSV, or by connecting Linear or Jira. This stops Happy Morse from raising problems you are already working on.</li>
+              <li><b>Bring in what your team already tracks</b>Go to <strong>Product Backlog</strong> and add your features, known bugs, backlog and roadmap items — by hand, from a CSV, or by connecting Linear. This stops Happy Morse from raising problems you are already working on.</li>
               <li><b>Add customer feedback</b>Go to <strong>Customer Feedback → Add feedback</strong>. Import a CSV of past feedback to get an immediate picture, or start with one report.</li>
               <li><b>Wait a moment</b>Each report is analysed as it arrives, and grouping runs shortly after. The status line at the top of a screen reads <em>Organizing new feedback…</em> while this is happening and <em>Up to date</em> when it is finished.</li>
               <li><b>Open Home</b>Check workspace setup, customer-demand trends, product coverage, and decision health. Home explains what data is still needed when an analytic is not ready yet.</li>
               <li><b>Review the Decision Inbox</b>Work through the questions top to bottom; the most important is first. When it is empty, nothing needs your judgement.</li>
-              <li><b>Connect your tools</b>In <strong>Integrations</strong>, connect Slack, Intercom, or Notion so feedback flows in without anyone copying and pasting, and connect Linear or Jira so approved work can leave Happy Morse as tickets.</li>
+              <li><b>Connect your tools</b>In <strong>Integrations</strong>, connect Slack or Notion so feedback flows in without anyone copying and pasting, and connect Linear so approved work can leave Happy Morse as tickets.</li>
             </ol>
             <div className="doc-note">
               <p><b>How much feedback do you need?</b> A problem reaches your Decision Inbox once its impact score clears about 30 out of 100, or it is growing, or a customer reported something critical. In practice that usually means two or more companies, or one large account with a severe problem. Fifteen to twenty reports is enough to see the grouping work properly.</p>
@@ -191,8 +191,8 @@ export default function DocumentationPage() {
             </p>
             <h3>Finish the setup checklist first</h3>
             <ol className="doc-steps">
-              <li><b>Add your product context — required</b>Connect Linear or Jira, or add features, bugs, backlog items, and roadmap work manually or from a CSV. Happy Morse needs this before it can tell new demand from work you already know about.</li>
-              <li><b>Connect feedback sources — optional</b>Connect Intercom, Slack, or Notion if you want new customer evidence to arrive automatically.</li>
+              <li><b>Add your product context — required</b>Connect Linear, or add features, bugs, backlog items, and roadmap work manually or from a CSV. Happy Morse needs this before it can tell new demand from work you already know about.</li>
+              <li><b>Connect feedback sources — optional</b>Connect Slack or Notion if you want new customer evidence to arrive automatically.</li>
               <li><b>Import your first feedback — required</b>Add one report, paste a conversation, upload a CSV, or import from a connected source.</li>
             </ol>
             <p>
@@ -243,7 +243,7 @@ export default function DocumentationPage() {
                 [<><b>Customer Feedback</b></>, "Every individual report in the customer’s own words, with Happy Morse’s reading of it.", "When you want the raw evidence, or to add or correct a report."],
                 [<><b>Product Backlog</b></>, "Features, bugs, backlog items, roadmap items and delivery work your team already tracks.", "When you want to see how much customer demand sits behind planned work."],
                 [<><b>Decision History</b></>, "Every decision you have made, with the reason and the evidence at the time.", "When someone asks “why didn’t we build this?”"],
-                [<><b>Integrations</b></>, "Slack, Intercom, Notion, Linear and Jira connections.", "During setup, and whenever a connection needs attention."],
+                [<><b>Integrations</b></>, "Slack, Notion, and Linear connections.", "During setup, and whenever a connection needs attention."],
                 [<><b>Walkthrough</b></>, "Replayable guided tours inside each real workspace section.", "Whenever you want to learn or revisit how a section works."],
               ]}
             />
@@ -351,13 +351,13 @@ export default function DocumentationPage() {
               rows={[
                 [<><b>Commit · Not now · Decline</b></>, "The decision bar. Always visible at the top, because deciding is the point of the page. After you decide, it becomes Change decision."],
                 [<><b>Headline and problem statement</b></>, "What customers are struggling with, in one or two sentences."],
-                [<><b>Delivery</b></>, "Where the work stands in Linear or Jira: Not started, In progress, Done, or Cancelled, with a link to the ticket and how many child tickets are finished."],
+                [<><b>Delivery</b></>, "Where the work stands in Linear: Not started, In progress, Done, or Cancelled, with a link to the ticket and how many child tickets are finished."],
                 [<><b>Why now</b></>, "The reasons this deserves attention today — growing, new, quiet, a critical report, a gap between customer demand and the team’s plan, or a revisit condition you set. “Why is this ranked here?” opens the impact breakdown."],
                 [<><b>What customers said</b></>, "One quote per company, strongest first: biggest ARR, then most severe, then most recent. “See all N reports” shows every one."],
                 [<><b>Linked Product Backlog items</b></>, "Work your team already tracks that these customers are asking about, with the option to share the evidence to Linear."],
                 [<><b>Decision</b></>, "Once decided: what you chose, who decided, when, why, and any revisit condition."],
                 [<><b>Documents</b></>, "Briefs, PRDs and other documents written for this problem."],
-                [<><b>Send to your team’s tools</b></>, "Appears after you commit. Creates tickets in Linear or Jira, or a page in Notion."],
+                [<><b>Send to your team’s tools</b></>, "Appears after you commit. Creates tickets in Linear, or a page in Notion."],
               ]}
             />
 
@@ -365,7 +365,7 @@ export default function DocumentationPage() {
             <Table
               head={["Choice", "What happens"]}
               rows={[
-                [<><b>Commit</b></>, <>The decision is recorded with today’s evidence and a <strong>problem brief is drafted for you</strong>. A note for the team is optional. You can then send the work to Linear, Jira, or Notion.</>],
+                [<><b>Commit</b></>, <>The decision is recorded with today’s evidence and a <strong>problem brief is drafted for you</strong>. A note for the team is optional. You can then send the work to Linear or Notion.</>],
                 [<><b>Not now</b></>, <>A reason is required, and Happy Morse suggests a condition for bringing it back — for example <em>when 5 companies have reported it</em>. Leave the checkbox ticked and the problem returns to your Decision Inbox by itself when that happens.</>],
                 [<><b>Decline</b></>, <>A reason is required. It is saved to Decision History so the same idea does not quietly come back without new evidence.</>],
               ]}
@@ -516,8 +516,8 @@ export default function DocumentationPage() {
             <p>
               <strong>＋ Add work</strong> offers manual entry or CSV import (Type, Title and Description are required;
               status, product area, source, external ID, URL and dates are optional). Connecting <strong>Linear</strong>
-              or <strong>Jira</strong> fills this section automatically and keeps statuses current, which is the
-              easier route if you use either.
+              fills this section automatically and keeps statuses current, which is the
+              easier route if you use it.
             </p>
 
             <h3>The list and a work item</h3>
@@ -527,7 +527,7 @@ export default function DocumentationPage() {
               summary above the list counts your work items, how many have customer demand, and how many reports have
               been filed against them.
             </p>
-            <p>Opening an item shows the customer demand behind it, the planning information from Linear or Jira (priority, cycle or sprint, estimate), and a link to the original ticket. From here you can:</p>
+            <p>Opening an item shows the customer demand behind it, the planning information from Linear (priority, cycle, estimate), and a link to the original ticket. From here you can:</p>
             <ul>
               <li><strong>Share evidence to Linear</strong> — posts a summary of the customer reports as a comment on the issue, after you confirm. If evidence has changed since last time, the button becomes <strong>Update evidence in Linear</strong>.</li>
               <li>See a warning when reports arrived <strong>after</strong> the work was marked done — a possible regression, or a fix that did not cover what customers needed.</li>
@@ -550,7 +550,7 @@ export default function DocumentationPage() {
               rows={[
                 [<><b>Edit</b> / <b>Save revision</b></>, "Edit the text yourself. Each save becomes a new version."],
                 [<><b>Revise with AI</b></>, "Describe the change you want (“add a rollout plan”, “make the scope smaller”) and the document is rewritten as a new version."],
-                [<><b>Approve</b></>, "Marks the document as final. Only approved documents can be sent to Linear, Jira, or Notion."],
+                [<><b>Approve</b></>, "Marks the document as final. Only approved documents can be sent to Linear or Notion."],
                 [<><b>Version history</b></>, "Every version, who made it, when, and whether it was AI-generated, an AI revision, or your own edit."],
                 [<><b>Export PDF / Markdown / DOCX</b></>, "Downloads the document with its evidence list for sharing outside Happy Morse."],
               ]}
@@ -570,9 +570,9 @@ export default function DocumentationPage() {
               You always see exactly what will be created before anything leaves Happy Morse.
             </p>
             <ol className="doc-steps">
-              <li><b>Choose a tool</b>Only connected tools are offered. Linear and Jira create tickets; Notion publishes a page.</li>
-              <li><b>Review the plan</b>Happy Morse proposes a parent ticket (an epic in Jira) and child tickets, with a suggested priority and the reason for it. Edit any title, and untick any child ticket you do not want.</li>
-              <li><b>Pick the destination</b>A Linear team and optional project, a Jira project, or the Notion page to publish under.</li>
+              <li><b>Choose a tool</b>Only connected tools are offered. Linear creates tickets; Notion publishes a page.</li>
+              <li><b>Review the plan</b>Happy Morse proposes a parent ticket and child tickets, with a suggested priority and the reason for it. Edit any title, and untick any child ticket you do not want.</li>
+              <li><b>Pick the destination</b>A Linear team and optional project, or the Notion page to publish under.</li>
               <li><b>Create</b>The button names exactly what will happen, for example <em>Create 4 tickets in Linear</em>. The count changes as you tick and untick tickets, and it ignores anything already created.</li>
               <li><b>Check the result</b>You get a link to each ticket. Anything that failed can be retried by sending again — existing tickets are never duplicated.</li>
             </ol>
@@ -596,7 +596,7 @@ export default function DocumentationPage() {
                 [<><b>Cancelled</b></>, "The team stopped the work. Customers who reported the problem are still waiting, so this also appears in your Decision Inbox as a card."],
               ]}
             />
-            <p>Linear sends changes to Happy Morse as they happen. Jira does the same when its card says <em>Live updates on</em>, and otherwise syncs every hour. <strong>Sync now</strong> on the integration card fetches the latest at any time.</p>
+            <p>Linear sends changes to Happy Morse as they happen. <strong>Sync now</strong> on the integration card fetches the latest at any time.</p>
           </section>
 
           <section id="decision-history">
@@ -624,14 +624,11 @@ export default function DocumentationPage() {
             <Table
               head={["Tool", "What it brings in", "What it sends out"]}
               rows={[
-                [<><b>Intercom</b></>, "Closed conversations, split into one report per problem the customer raised.", "—"],
                 [<><b>Slack</b></>, "Messages from the channels you choose become customer feedback.", "A weekly digest of decisions, posted Monday morning to a channel you pick."],
                 [<><b>Notion</b></>, "Interview notes from a page you choose, imported as feedback.", "Approved briefs and PRDs, published as pages."],
                 [<><b>Linear</b></>, "Issues, their status and planning data, into Product Backlog.", "Tickets from approved work, and customer evidence as comments."],
-                [<><b>Jira</b></>, "Issues from the projects you choose, into Product Backlog.", "An epic with child tickets from approved work."],
               ]}
             />
-            <p>Zendesk, Gong, and GitHub are shown as <em>Coming later</em> and cannot be connected yet.</p>
 
             <h3>What each card shows</h3>
             <ul>
@@ -660,20 +657,12 @@ export default function DocumentationPage() {
               <strong> Import interview notes</strong> to bring a notes page in as feedback, naming who was interviewed
               and their company.
             </p>
-            <h4>Jira</h4>
-            <p>
-              Tick the <strong>projects to sync</strong> (leave all unticked to sync everything) and save. The card says
-              <em> Live updates on</em> when changes in Jira reach Happy Morse within about a minute; otherwise it syncs
-              hourly.
-            </p>
             <h4>Linear</h4>
             <p>
               After connecting, use <strong>Sync now</strong> for the first import. The card reports how many issues were
               found, created, updated, and made searchable. If the import fails, the connection itself is unaffected —
               try Sync now again.
             </p>
-            <h4>Intercom</h4>
-            <p>Closed conversations import continuously; the card shows how many conversations and feedback items have come in.</p>
 
             <h3>If a connection fails</h3>
             <Table
@@ -711,7 +700,7 @@ export default function DocumentationPage() {
             <ol>
               <li>Open the <strong>Decision Inbox</strong> and work top to bottom.</li>
               <li>Commit, choose Not now, or decline the problems; merge or keep separate the duplicates and misplaced reports.</li>
-              <li>For committed problems, review the drafted brief and send the tickets to Linear or Jira.</li>
+              <li>For committed problems, review the drafted brief and send the tickets to Linear.</li>
               <li>Stop when you reach <em>You’re done for now</em>.</li>
             </ol>
             <h3>After a customer call</h3>
@@ -772,7 +761,7 @@ export default function DocumentationPage() {
                 },
                 {
                   question: "Why is the setup checklist still visible?",
-                  answer: <p>The checklist remains on Home until the workspace has both product context and customer feedback. Add product context first through Linear, Jira, manual entry, or CSV; then import at least one feedback item. It disappears automatically when both required steps are complete.</p>,
+                  answer: <p>The checklist remains on Home until the workspace has both product context and customer feedback. Add product context first through Linear, manual entry, or CSV; then import at least one feedback item. It disappears automatically when both required steps are complete.</p>,
                 },
                 {
                   question: "Why did an analytics chart change when I changed the date range?",
@@ -817,7 +806,7 @@ export default function DocumentationPage() {
                   answer: <p>Use <strong>Undo</strong> in the message that appears after deleting. Deleting only removes a report from active evidence — decisions and documents keep what they recorded at the time.</p>,
                 },
                 {
-                  question: "Sending to Linear or Jira failed.",
+                  question: "Sending to Linear failed.",
                   answer: <p>The dialog shows the tool’s own explanation of what went wrong (for example a team that no longer exists). Fix that, then send again — tickets already created are never duplicated, and only the failed ones are retried.</p>,
                 },
                 {
@@ -830,7 +819,7 @@ export default function DocumentationPage() {
                 },
                 {
                   question: "What can Happy Morse send to another tool?",
-                  answer: <p>Happy Morse can create delivery tickets in Linear or Jira, publish approved documents to Notion, post customer-demand evidence to Linear, and post a Slack digest when you configure one. It shows the destination and asks for confirmation before an external write. Importing, analysing, reviewing, or making an internal product decision does not send anything outside Happy Morse.</p>,
+                  answer: <p>Happy Morse can create delivery tickets in Linear, publish approved documents to Notion, post customer-demand evidence to Linear, and post a Slack digest when you configure one. It shows the destination and asks for confirmation before an external write. Importing, analysing, reviewing, or making an internal product decision does not send anything outside Happy Morse.</p>,
                 },
                 {
                   question: "Where can I get help?",

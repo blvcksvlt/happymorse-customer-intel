@@ -30,7 +30,7 @@ export default function DashboardShell() {
   // The section lives in the URL, so Back and Forward move between sections and links can be shared.
   function readLocation() {
     const params = new URLSearchParams(window.location.search);
-    const callback = ["linear", "intercom", "slack", "jira", "notion"].some((provider) => params.has(provider));
+    const callback = ["linear", "slack", "notion"].some((provider) => params.has(provider));
     const section = resolveWorkspaceSection(params.get("section"), callback ? "Integrations" : "Home");
     setActive(section);
     setFocusId(params.get("id") ?? undefined);
@@ -49,7 +49,7 @@ export default function DashboardShell() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const callback = ["linear", "intercom", "slack", "jira", "notion"].some((provider) => params.has(provider));
+    const callback = ["linear", "slack", "notion"].some((provider) => params.has(provider));
     const section = resolveWorkspaceSection(params.get("section"), callback ? "Integrations" : "Home");
     document.title = `Happy Morse - ${section}`;
   }, [active]);

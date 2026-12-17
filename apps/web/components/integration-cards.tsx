@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge as Pill } from "@happymorse/design-system";
 import { send } from "./use-workspace";
 
-// Integration cards for Slack, Jira, and Notion. Connecting is one click through each tool's own consent
+// Integration cards for Slack and Notion. Connecting is one click through each tool's own consent
 // screen; the options here only decide what Happy Morse reads and where it posts.
 
 type Base = { connected: boolean; status: string; workspaceName: string | null; lastSyncAt: string | null; lastSyncStatus: string | null; lastSyncError: string | null; canManage?: boolean };
@@ -23,7 +23,7 @@ function DisconnectButton({ name, consequence, busy, onConfirm }: { name: string
   </div>;
 }
 
-function useIntegration<T extends Base>(provider: "slack" | "jira" | "notion") {
+function useIntegration<T extends Base>(provider: "slack" | "notion") {
   const [state, setState] = useState<T>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -74,7 +74,7 @@ function CardShell({ name, logo, state, error, notice, noticeVersion, callback, 
   return <article className="integration-card hm-integration">
     <div className="integration-card-head"><span className="integration-logo"><img src={logo} alt={`${name} logo`} onError={(event) => {
       // The icon CDN doesn't host every brand (Slack was removed); fall back to the site's own icon.
-      const fallback = `https://www.google.com/s2/favicons?domain=${name.toLowerCase() === "jira" ? "atlassian.com" : `${name.toLowerCase()}.com`}&sz=128`;
+      const fallback = `https://www.google.com/s2/favicons?domain=${`${name.toLowerCase()}.com`}&sz=128`;
       if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
     }} /></span><Pill tone={state?.connected ? "progress" : state?.status === "reauth_required" ? "coral" : "neutral"}>{statusLabel(state)}</Pill></div>
     <h3>{name}</h3>
@@ -123,32 +123,6 @@ export function SlackIntegrationCard() {
       <button type="button" disabled={!!busy || feedbackChannels.length === 0} onClick={() => act("sync", {}, "Importing new messages…")}>{busy === "sync" ? "Starting…" : "Sync now"}</button>
       <button type="button" disabled={!!busy || !state?.digestChannelId} onClick={() => act("send-digest", {}, "Digest queued — it will appear in Slack shortly.")}>{busy === "send-digest" ? "Sending…" : "Send digest now"}</button>
       {manage && <DisconnectButton name="Slack" consequence="Feedback channels stop importing and the weekly digest stops. Feedback already imported stays." busy={!!busy} onConfirm={() => act("disconnect", {}, "Slack disconnected.")} />}
-    </div>
-  </CardShell>;
-}
-
-type JiraState = Base & { siteUrl: string | null; projects: Array<{ id: string; key: string; name: string }>; syncProjectKeys: string[]; liveUpdates: boolean; liveUpdatesError: string | null };
-
-export function JiraIntegrationCard() {
-  const { state, error, busy, notice, noticeVersion, callback, act, reload } = useIntegration<JiraState>("jira");
-  const [keys, setKeys] = useState<string[]>([]);
-  useEffect(() => { if (state) setKeys(state.syncProjectKeys); }, [state?.syncProjectKeys.join(",")]);
-  const manage = state?.canManage !== false;
-  return <CardShell name="Jira" logo="https://cdn.simpleicons.org/jira?viewbox=auto" state={state} error={error} notice={notice} noticeVersion={noticeVersion} callback={callback} connectHref="/api/integrations/jira/connect" onRetry={reload}
-    description="Jira issues appear in Product Backlog, so customer reports can be linked to them. Approved problems and documents can be sent back as an epic with child tickets.">
-    <p className={state?.liveUpdates ? "integration-success" : "integration-note"}>{state?.liveUpdates ? "Live updates on — changes in Jira appear within a minute." : state?.liveUpdatesError ?? "Syncing hourly."}</p>
-    <div className="hm-integration-config">
-      <label>Projects to sync <span className="optional">{keys.length ? `${keys.length} selected` : "All projects"}</span>
-        <div className="hm-channel-list">{state?.projects.length ? state.projects.map((project) => <label key={project.id} className="hm-check">
-          <input type="checkbox" disabled={!manage} checked={keys.includes(project.key)} onChange={(event) => setKeys(event.target.checked ? [...keys, project.key] : keys.filter((key) => key !== project.key))} />
-          {project.name} ({project.key})
-        </label>) : <span className="pm-muted">No projects found.</span>}</div>
-      </label>
-    </div>
-    <div className="integration-actions">
-      {manage && <button type="button" disabled={!!busy} onClick={() => act("configure", { syncProjectKeys: keys }, "Saved. Syncing the selected projects…")}>{busy === "configure" ? "Saving…" : "Save"}</button>}
-      <button type="button" disabled={!!busy} onClick={() => act("sync", {}, "Sync started.")}>{busy === "sync" ? "Starting…" : "Sync now"}</button>
-      {manage && <DisconnectButton name="Jira" consequence="Jira issues stop syncing and you can’t send tickets to Jira. Work already imported stays." busy={!!busy} onConfirm={() => act("disconnect", {}, "Jira disconnected.")} />}
     </div>
   </CardShell>;
 }

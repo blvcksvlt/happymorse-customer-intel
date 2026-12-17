@@ -12,12 +12,12 @@ const steps = [
   {
     target: "integrations",
     title: "Connect product context first",
-    copy: "Connect Linear or Jira so Happy Morse knows what is shipped, in progress, or planned. Intercom, Slack, and Notion are optional signal sources.",
+    copy: "Connect Linear so Happy Morse knows what is shipped, in progress, or planned. Slack and Notion are optional signal sources.",
   },
   {
     target: "product-backlog",
     title: "Or add existing work yourself",
-    copy: "If you cannot connect Linear or Jira, add features, bugs, backlog, and roadmap items manually or import them from a CSV here.",
+    copy: "If you cannot connect Linear, add features, bugs, backlog, and roadmap items manually or import them from a CSV here.",
   },
   {
     target: "customer-feedback",

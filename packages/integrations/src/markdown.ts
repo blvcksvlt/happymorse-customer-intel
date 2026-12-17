@@ -1,70 +1,12 @@
 import { parseMarkdown, type MarkdownBlock, type MarkdownInline, type MarkdownList } from "@happymorse/product-intelligence/artifact-format";
 
-// Happy Morse documents are Markdown. Jira needs Atlassian Document Format and Notion needs blocks, so
-// the same parsed structure is rendered for each tool rather than pasting raw Markdown.
+// Happy Morse documents are Markdown. Notion needs blocks, so the parsed structure is rendered as
+// Notion blocks rather than pasting raw Markdown.
 
 const urlPattern = /(https?:\/\/[^\s)]+)/g;
 
 function splitUrls(text: string) {
   return text.split(urlPattern).filter(Boolean).map((part) => ({ text: part, url: /^https?:\/\//.test(part) ? part : null }));
-}
-
-// ---------- Atlassian Document Format (Jira) ----------
-
-type AdfNode = Record<string, unknown>;
-
-function adfText(parts: MarkdownInline[]): AdfNode[] {
-  return parts.flatMap((part) => splitUrls(part.type === "citation" ? `[${part.text}]` : part.text).map((segment) => {
-    const marks: AdfNode[] = [];
-    if (part.type === "strong") marks.push({ type: "strong" });
-    if (part.type === "em") marks.push({ type: "em" });
-    if (part.type === "code") marks.push({ type: "code" });
-    if (segment.url) marks.push({ type: "link", attrs: { href: segment.url } });
-    return { type: "text", text: segment.text, ...(marks.length ? { marks } : {}) };
-  })).filter((node) => (node.text as string).length > 0);
-}
-
-function adfParagraph(parts: MarkdownInline[]): AdfNode {
-  const content = adfText(parts);
-  return content.length ? { type: "paragraph", content } : { type: "paragraph" };
-}
-
-function adfList(list: MarkdownList): AdfNode {
-  return {
-    type: list.ordered ? "orderedList" : "bulletList",
-    content: list.items.map((item) => ({ type: "listItem", content: [adfParagraph(item.inline), ...(item.children ? [adfList(item.children)] : [])] })),
-  };
-}
-
-function adfBlock(block: MarkdownBlock): AdfNode[] {
-  switch (block.type) {
-    case "heading": return [{ type: "heading", attrs: { level: Math.min(Math.max(block.level, 1), 6) }, content: adfText(block.inline) }];
-    case "paragraph": return [adfParagraph(block.inline)];
-    case "quote": return [{ type: "blockquote", content: [adfParagraph(block.inline)] }];
-    case "rule": return [{ type: "rule" }];
-    case "code": return [{ type: "codeBlock", content: block.text ? [{ type: "text", text: block.text }] : [] }];
-    case "table": return [
-      { type: "table", content: [
-        { type: "tableRow", content: block.header.map((cell) => ({ type: "tableHeader", content: [adfParagraph(cell)] })) },
-        ...block.rows.map((row) => ({ type: "tableRow", content: row.map((cell) => ({ type: "tableCell", content: [adfParagraph(cell)] })) })),
-      ] },
-    ];
-    case "list": return [adfList(block)];
-  }
-}
-
-export function markdownToAdf(markdown: string) {
-  const content = parseMarkdown(markdown).flatMap(adfBlock);
-  return { type: "doc", version: 1, content: content.length ? content : [{ type: "paragraph" }] };
-}
-
-// Jira returns descriptions as ADF; reading them back only needs their text.
-export function adfToText(node: unknown): string {
-  if (!node || typeof node !== "object") return "";
-  const value = node as { type?: string; text?: string; content?: unknown[] };
-  if (value.type === "text") return value.text ?? "";
-  const inner = (value.content ?? []).map(adfToText).join(value.type === "doc" ? "\n" : "");
-  return ["paragraph", "heading", "listItem", "blockquote", "codeBlock"].includes(value.type ?? "") ? `${inner}\n` : inner;
 }
 
 // ---------- Notion blocks ----------

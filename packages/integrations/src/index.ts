@@ -18,36 +18,10 @@ export {
   syncLinearConnection,
   verifyLinearWebhook,
 } from "./linear";
-export {
-  completeIntercomAuthorization,
-  connectedIntercomOrganizations,
-  createIntercomAuthorization,
-  disconnectIntercom,
-  fetchIntercomConversations,
-  finishIntercomSync,
-  getIntercomConnection,
-  getIntercomConnectionSummary,
-  intercomConnectionsForApp,
-  verifyIntercomWebhook,
-} from "./intercom";
-export type { IntercomConversationDocument } from "./intercom";
-export { claimPublication, completePublication, failPublication, jiraStateType, linearStateType, linkWorkToOpportunity, listPublications, recordExternalIssueState } from "./publications";
+export { claimPublication, completePublication, failPublication, linearStateType, linkWorkToOpportunity, listPublications, recordExternalIssueState } from "./publications";
 export type { ExternalStateType } from "./publications";
 export { connectedOrganizations, disconnectConnection, getConnection } from "./oauth";
-export { adfToText, markdownToAdf, markdownToNotionBlocks } from "./markdown";
-export {
-  completeJiraAuthorization,
-  configureJira,
-  createJiraAuthorization,
-  getJiraConnectionSummary,
-  getJiraDestinations,
-  handleJiraWebhook,
-  jiraSyncIsDue,
-  publishPlanToJira,
-  refreshJiraWebhooksIfDue,
-  registerJiraWebhooks,
-  syncJiraConnection,
-} from "./jira";
+export { markdownToNotionBlocks } from "./markdown";
 export {
   completeNotionAuthorization,
   configureNotion,
