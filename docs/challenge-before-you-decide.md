@@ -30,7 +30,7 @@ flowchart LR
   Service -->|same evidence as last time?| Reuse{Reuse}
   Reuse -->|yes: 0 tokens| Panel
   Reuse -->|no| DIE[DIE runtime<br/>task decision.challenge]
-  DIE -->|1 call| LLM[Llama 3.3 70B<br/>on Groq free tier]
+  DIE -->|1 call| LLM[Gemma 4 31B, open-weight<br/>Gemini API free tier]
   LLM --> Guard[Citation guard<br/>drops risks citing unknown reports]
   Guard --> Store[(decision_challenges<br/>findings, tokens, model)]
   Store --> Panel
@@ -60,14 +60,22 @@ Why: committing a team to a problem costs weeks of work. Ranking tools make a pr
 
 | Model | Provider and plan | Role | Calls and tokens per run |
 | --- | --- | --- | --- |
-| Llama 3.3 70B (`llama-3.3-70b-versatile`), open-weight | Groq, free tier | `decision.challenge`: writes the counter-case | 1 call per Commit attempt, 0 when the evidence is unchanged. About 1,500 to 4,500 input tokens and 200 to 500 output tokens, bounded by the 25-report and 400-character caps. The exact counts are stored per run in `decision_challenges.input_tokens` and `output_tokens` and shown in the panel. |
+| Gemma 4 31B (`gemma-4-31b-it`), open-weight | Google AI Studio (Gemini API), free tier | `decision.challenge`: writes the counter-case | 1 call per Commit attempt, 0 when the evidence is unchanged. About 1,500 to 4,500 input tokens and 200 to 500 output tokens, bounded by the 25-report and 400-character caps. The exact counts are stored per run in `decision_challenges.input_tokens` and `output_tokens` and shown in the panel. |
 | Evidence-health rules | none | Rule checks | 0 calls, 0 tokens |
 
-The rest of Happy Morse (feedback analysis, matching, verification, synthesis, documents) runs through the same DIE runtime. In this deployment it is configured with Llama 3.3 70B on Groq's free tier for language tasks and a Gemini embedding model on Google AI Studio's free tier for `retrieval.embedding`, because Groq offers no embedding model. OpenRouter's free models are the fallback provider. DIE logs every call with its model and token counts in `die_runs`.
+The rest of Happy Morse runs through the same DIE runtime, with one free Google AI Studio key:
+
+| Model | Plan | Tasks | Calls per run |
+| --- | --- | --- | --- |
+| Gemma 4 31B (`gemma-4-31b-it`), open-weight | Gemini API, free tier | Feedback analysis and extraction, feedback / feature / work item matching, product memory interpretation, opportunity synthesis and recommendation, decision reconsideration, opportunity brief, PRD, user stories, acceptance criteria, bug report, artifact revision, delivery ticket plan | 1 to 2 per feedback report on import; 1 per document or decision action |
+| Gemma 4 26B A4B (`gemma-4-26b-a4b-it`), open-weight | Gemini API, free tier | The three verification tasks (feedback match, opportunity match, work item). A different model from the matcher, so the second check is independent | 1 per proposed match |
+| Gemini Embedding 2 (`gemini-embedding-2`), proprietary | Gemini API, free tier | `retrieval.embedding` (no open-weight embedding model is offered free by a provider the app supports) | 1 per feedback report and per backlog item |
+
+DIE logs every call with its model and token counts in `die_runs`. Identical inputs are reused at 0 tokens.
 
 Development tool: Claude Code (Claude Opus 5.5, Anthropic) was used as a coding assistant to write this feature. It is not part of the running agent.
 
-Free-tier limits change. See [Groq rate limits](https://console.groq.com/docs/rate-limits) and [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+Free-tier limits change. See [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits). Gemma's free tier allows about 16K tokens per minute per model, so the first import of the 60 demo reports takes around half an hour.
 
 ## Responsible AI
 

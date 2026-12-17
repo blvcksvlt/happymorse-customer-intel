@@ -8,8 +8,8 @@ This is how to run Happy Morse with **Challenge before you decide** for judges a
 | Web app (`apps/web`) | Vercel Hobby, root directory `apps/web` | the environment variables below |
 | Background pipeline | Inngest Cloud, free plan | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `INNGEST_DEV=0` |
 | Sign-in | Clerk, a new application with Organizations enabled | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET` |
-| Language model | Groq, free tier: `llama-3.3-70b-versatile` | a Groq API key |
-| Embeddings | Google AI Studio, free tier: a Gemini embedding model | a Gemini API key |
+| Language models | Google AI Studio (Gemini API), free tier: open-weight `gemma-4-31b-it` and `gemma-4-26b-a4b-it` | one AI Studio API key (aistudio.google.com, no card) |
+| Embeddings | Same key, free tier: `gemini-embedding-2` | the same key |
 
 ## 1. Database
 
@@ -20,9 +20,12 @@ This is how to run Happy Morse with **Challenge before you decide** for judges a
 
 The model keys live in the database, encrypted with `PROVIDER_CREDENTIALS_ENCRYPTION_KEY`, and are set in DIE Console. You don't need to deploy the console. Run it locally against the Neon database, using the same encryption key as the deployment.
 
-1. Fill the `DIE_OWNER_*` values in `.env` (`bun run die:hash-password`, `bun run die:generate-totp-secret`), then `bun run dev` and open `http://localhost:3001`.
-2. Under **Models**, add Groq with your key and the model `llama-3.3-70b-versatile`, and Google with your key and a Gemini embedding model.
-3. Assign Llama 3.3 70B to every language task, including `decision.challenge`, and the Gemini model to `retrieval.embedding`. For the three `*.verify` tasks, pick a different model if you can (another open model on Groq), so the second check is independent.
+1. Run `bun --env-file="$PWD/.env" run --cwd apps/die-console dev` and open `http://localhost:3001`. Under `next dev` on localhost the console needs no login.
+2. Under **Models**, add three Google configurations with your AI Studio key:
+   - `gemma-4-31b-it` (Language): every language task except the three verification tasks, including `decision.challenge`.
+   - `gemma-4-26b-a4b-it` (Language): `feedback_match.verify`, `opportunity_match.verify`, `work_item_match.verify`, so the second check uses a different model.
+   - `gemini-embedding-2` (Embedding): `retrieval.embedding`.
+3. Click **Test** on each configuration.
 
 Free tiers have per-minute and per-day limits. If a call is rate-limited, the challenge panel still shows the rule checks and says the AI part is unavailable.
 
