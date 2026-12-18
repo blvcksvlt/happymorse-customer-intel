@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, ButtonGroup, Checkbox, DynamicTable, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, Tabs, Text, TextArea, Textfield } from "@forge/react";
+import { Box, Button, ButtonGroup, Checkbox, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, Tabs, Text, TextArea, Textfield } from "@forge/react";
 import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
 import { Documents } from "./documents";
 import { PlanModal } from "./send-to-jira";
-import { Cell, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
+import { Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
 
 // Customer Problems: reports grouped into problems and ranked by business impact. A problem's page is
 // built from sections in reading order: the numbers, the decision, why it matters, what customers said,
@@ -206,7 +206,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
   ) : (
     <>
       <Button appearance="primary" onClick={() => setChoice("accepted")}>Commit</Button>
-      <Button onClick={() => setChoice("deferred")}>Not now</Button>
+      <Button appearance="warning" onClick={() => setChoice("deferred")}>Not now</Button>
       <Button onClick={() => setChoice("rejected")}>Decline</Button>
     </>
   )) : null;
@@ -298,7 +298,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         <Inline space="space.100">
           <MergeAction opportunity={opportunity} />
           {opportunity.status === "emerging" ? (
-            <Button appearance="subtle" onClick={async () => {
+            <Button appearance="discovery" onClick={async () => {
               try { await request({ action: "recommend-opportunity", opportunityId: opportunity.id }); await refresh(); notify("Happy Morse added its recommendation to the Decision Inbox."); }
               catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
             }}>Ask Happy Morse for a recommendation</Button>
@@ -354,7 +354,7 @@ export function ProblemsPage({ selectedId }: { selectedId?: string }) {
           <Toolbar count={plural(filtered.length, "problem")}>
             <Box xcss={searchBox}><Textfield placeholder="Search problems or companies" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
           </Toolbar>
-          <DynamicTable
+          <DataTable
             head={{ cells: [
               { key: "problem", content: "Problem", width: 46 },
               { key: "companies", content: "Companies", width: 11 },

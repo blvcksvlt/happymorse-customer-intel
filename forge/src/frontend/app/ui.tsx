@@ -9,43 +9,114 @@ import { formatDate } from "./format";
 
 // One look for every page, so the same thing always looks the same:
 //   - Page title: Heading large. Section title: Heading small. Labels: Text small, subtle.
-//   - Every block of content sits in a white Section with a border. No colored boxes: color is only used
-//     by status lozenges and by Atlassian section messages, and always means the same thing.
-//   - Status colors: blue = needs you, green = done or committed, yellow = not now or waiting,
-//     grey = neutral or no action, red = something failed.
+//   - Every block of content is a card: a tinted title bar over a white body. Tables have a tinted
+//     header row and a line under every row.
+//   - Color always means the same thing:
+//       blue   = needs you, and the one main action on a page (primary buttons, "Decide" cards)
+//       purple = Happy Morse does it for you (AI drafting, asking Happy Morse)
+//       green  = committed or done, yellow = not now or waiting, grey = neutral, red = failed or removes something
 //   - Back is always a button at the top left of a detail page, named after where it goes.
-export const panel = xcss({ padding: "space.300", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
-export const subtlePanel = xcss({ padding: "space.200", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle" });
-export const quoteBox = xcss({ paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle" });
+export const panel = xcss({ padding: "space.300", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised" });
+export const subtlePanel = xcss({ padding: "space.200", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.sunken" });
+export const quoteBox = xcss({
+  paddingBlock: "space.100", paddingInline: "space.200", borderRadius: "border.radius.100", backgroundColor: "elevation.surface.sunken",
+  borderLeftWidth: "3px", borderLeftStyle: "solid", borderLeftColor: "color.border.bold",
+});
 export const searchBox = xcss({ width: "320px" });
 export const filterBox = xcss({ width: "220px" });
+
+export type Tone = "neutral" | "decide" | "happyMorse";
+const card = {
+  neutral: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
+  decide: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.information", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
+  happyMorse: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.discovery", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
+};
+const cardHeader = {
+  neutral: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "elevation.surface.sunken", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border" }),
+  decide: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "color.background.information", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border.information" }),
+  happyMorse: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "color.background.discovery", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border.discovery" }),
+};
+const cardBody = xcss({ padding: "space.300" });
 const titleLink = xcss({
   padding: "space.0", backgroundColor: "color.background.neutral.subtle", textAlign: "left",
   ":hover": { textDecoration: "underline" },
 });
 
-let flagId = 0;
+// Confirmations show in a bar at the top center of the page, where the eye already is, not in Jira's
+// corner. A bar with Undo stays for 5 seconds with a line that shrinks as the time runs out.
+type Notice = { id: number; message: string; tone: "success" | "info" | "error" | "warning"; undo?: () => void };
+let noticeId = 0;
+const listeners = new Set<(notice: Notice | null) => void>();
+const NOTICE_MS = 5000;
 
-/** A short confirmation in Jira's corner, with Undo when the action can be reversed in one step. */
+/** A short confirmation at the top of the page, with Undo when the action can be reversed in one step. */
 export function notify(message: string, options: { tone?: "success" | "info" | "error" | "warning"; undo?: { body: WorkflowAction; done: string }; request?: Request; onRefresh?: () => Promise<void> } = {}) {
-  const id = `hm-${Date.now()}-${++flagId}`;
-  const flag = showFlag({
-    id,
-    title: message,
-    type: options.tone ?? "success",
-    isAutoDismiss: !options.undo,
-    ...(options.undo && options.request ? {
-      actions: [{
-        text: "Undo",
-        onClick: () => {
-          void flag.close();
-          options.request!(options.undo!.body)
-            .then(async () => { await options.onRefresh?.(); notify(options.undo!.done); })
-            .catch((error: unknown) => notify(error instanceof Error ? error.message : "That couldn’t be undone. Try again.", { tone: "error" }));
-        },
-      }],
-    } : {}),
-  });
+  const tone = options.tone ?? "success";
+  const undo = options.undo && options.request ? () => {
+    options.request!(options.undo!.body)
+      .then(async () => { await options.onRefresh?.(); notify(options.undo!.done); })
+      .catch((error: unknown) => notify(error instanceof Error ? error.message : "That couldn’t be undone. Try again.", { tone: "error" }));
+  } : undefined;
+  if (listeners.size === 0) {
+    // Pages without the bar (issue panel, project page) fall back to Jira's own flag.
+    void showFlag({ id: `hm-${Date.now()}`, title: message, type: tone, isAutoDismiss: true });
+    return;
+  }
+  const notice: Notice = { id: ++noticeId, message, tone, undo };
+  listeners.forEach((listener) => listener(notice));
+}
+
+const noticeRow = xcss({ width: "100%", marginBlockEnd: "space.200" });
+const noticeCard = {
+  success: xcss({ width: "560px", maxWidth: "100%", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.overlay", boxShadow: "elevation.shadow.overlay", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.success", overflow: "hidden" }),
+  info: xcss({ width: "560px", maxWidth: "100%", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.overlay", boxShadow: "elevation.shadow.overlay", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.information", overflow: "hidden" }),
+  warning: xcss({ width: "560px", maxWidth: "100%", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.overlay", boxShadow: "elevation.shadow.overlay", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.warning", overflow: "hidden" }),
+  error: xcss({ width: "560px", maxWidth: "100%", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.overlay", boxShadow: "elevation.shadow.overlay", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.danger", overflow: "hidden" }),
+};
+const noticeBody = xcss({ paddingBlock: "space.150", paddingInline: "space.200" });
+const toneLabel = { success: "Done", info: "Note", warning: "Check this", error: "Didn’t work" } as const;
+const toneLozenge = { success: "success", info: "inprogress", warning: "moved", error: "removed" } as const;
+
+/** The bar that shows confirmations at the top center of every Happy Morse page. */
+export function NoticeBar() {
+  const [notice, setNotice] = React.useState<Notice | null>(null);
+  const [left, setLeft] = React.useState(NOTICE_MS);
+  React.useEffect(() => {
+    const listener = (next: Notice | null) => { setNotice(next); setLeft(NOTICE_MS); };
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }, []);
+  React.useEffect(() => {
+    if (!notice) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const remaining = NOTICE_MS - (Date.now() - started);
+      if (remaining <= 0) { clearInterval(timer); setNotice(null); } else setLeft(remaining);
+    }, 100);
+    return () => clearInterval(timer);
+  }, [notice]);
+  if (!notice) return null;
+  return (
+    <Box xcss={noticeRow}>
+      <Inline alignInline="center">
+        <Box xcss={noticeCard[notice.tone]}>
+          <Box xcss={noticeBody}>
+            <Inline spread="space-between" alignBlock="center" space="space.200">
+              <Inline space="space.100" alignBlock="center">
+                <Lozenge appearance={toneLozenge[notice.tone]}>{toneLabel[notice.tone]}</Lozenge>
+                <Text weight="medium">{notice.message}</Text>
+              </Inline>
+              <Inline space="space.050" alignBlock="center">
+                {notice.undo ? <Button appearance="primary" spacing="compact" onClick={() => { const undo = notice.undo!; setNotice(null); undo(); }}>Undo</Button> : null}
+                <Button appearance="subtle" spacing="compact" onClick={() => setNotice(null)}>Dismiss</Button>
+              </Inline>
+            </Inline>
+          </Box>
+          <ProgressBar value={left / NOTICE_MS} appearance={notice.tone === "success" ? "success" : "default"} ariaLabel="Time left to undo" />
+        </Box>
+      </Inline>
+    </Box>
+  );
 }
 
 export function openUrl(url: string) {
@@ -71,22 +142,24 @@ export function PageHeader({ title, description, back, meta, actions }: {
   );
 }
 
-/** A titled block of content. Every page is built from these, in reading order. */
-export function Section({ title, description, actions, children }: { title?: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+/** A titled card. Every page is built from these, in reading order. The tone colors the title bar (see the rules above). */
+export function Section({ title, description, actions, tone = "neutral", children }: { title?: string; description?: string; actions?: React.ReactNode; tone?: Tone; children: React.ReactNode }) {
   return (
-    <Box xcss={panel}>
-      <Stack space="space.200">
-        {title ? (
+    <Box xcss={card[tone]}>
+      {title ? (
+        <Box xcss={cardHeader[tone]}>
           <Inline spread="space-between" alignBlock="center" space="space.200">
-            <Stack space="space.050">
+            <Stack space="space.025">
               <Heading size="small">{title}</Heading>
               {description ? <Text size="small" color="color.text.subtle">{description}</Text> : null}
             </Stack>
             {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
           </Inline>
-        ) : null}
-        {children}
-      </Stack>
+        </Box>
+      ) : null}
+      <Box xcss={cardBody}>
+        <Stack space="space.200">{children}</Stack>
+      </Box>
     </Box>
   );
 }
@@ -168,17 +241,21 @@ export function Quote({ text, who }: { text: string; who: string }) {
   );
 }
 
-/** Key numbers in a row: a subtle label over a bold value. */
+const factTile = xcss({ minWidth: "128px", paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.sunken" });
+
+/** Key numbers in a row of tiles: a subtle label over a bold value. */
 export function Facts({ items }: { items: Array<{ label: string; value: string }> }) {
   const shown = items.filter((item) => item.value);
   if (shown.length === 0) return null;
   return (
-    <Inline space="space.400" shouldWrap>
+    <Inline space="space.150" shouldWrap>
       {shown.map((item) => (
-        <Stack key={item.label} space="space.050">
-          <Text size="small" color="color.text.subtle">{item.label}</Text>
-          <Heading size="small">{item.value}</Heading>
-        </Stack>
+        <Box key={item.label} xcss={factTile}>
+          <Stack space="space.050">
+            <Text size="small" color="color.text.subtle">{item.label}</Text>
+            <Heading size="small">{item.value}</Heading>
+          </Stack>
+        </Box>
       ))}
     </Inline>
   );
@@ -213,4 +290,57 @@ export function DecisionLozenge({ decision }: { decision: string }) {
 /** "Growing" or "New" when it matters; nothing for steady or quiet problems. */
 export function trendWord(trend: string) {
   return trend === "growing" ? "Growing" : trend === "new" ? "New this month" : "";
+}
+
+// Tables: a tinted header row, a line under every row, a hover tint, and "Show more" instead of pages.
+// Same props as DynamicTable (widths are percentages), so every table in the app looks the same.
+type TableHead = { key: string; content: string; width?: number };
+type TableRow = { key: string; cells: Array<{ key: string; content: React.ReactNode }> };
+const tableFrame = xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", overflow: "hidden" });
+const tableHeadRow = xcss({ paddingBlock: "space.100", paddingInline: "space.100", backgroundColor: "color.background.neutral", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border" });
+const tableRow = xcss({
+  paddingBlock: "space.150", paddingInline: "space.100", backgroundColor: "elevation.surface",
+  borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border",
+  ":hover": { backgroundColor: "elevation.surface.hovered" },
+});
+const tableLastRow = xcss({ paddingBlock: "space.150", paddingInline: "space.100", backgroundColor: "elevation.surface", ":hover": { backgroundColor: "elevation.surface.hovered" } });
+const cellWidths = new Map<number, ReturnType<typeof xcss>>();
+function cellBox(width: number) {
+  if (!cellWidths.has(width)) cellWidths.set(width, xcss({ width: `${width}%`, minWidth: "0px", paddingInline: "space.100" }));
+  return cellWidths.get(width)!;
+}
+
+export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading = false }: { head: { cells: TableHead[] }; rows: TableRow[]; emptyView?: React.ReactNode; rowsPerPage?: number; isLoading?: boolean }) {
+  const [shown, setShown] = React.useState(rowsPerPage);
+  const fallback = Math.floor(100 / Math.max(1, head.cells.length));
+  const widths = head.cells.map((cell) => cell.width ?? fallback);
+  const visible = rows.slice(0, shown);
+  return (
+    <Stack space="space.150">
+      <Box xcss={tableFrame}>
+        <Box xcss={tableHeadRow}>
+          <Inline alignBlock="center">
+            {head.cells.map((cell, index) => (
+              <Box key={cell.key} xcss={cellBox(widths[index]!)}><Text size="small" weight="semibold" color="color.text.subtle">{cell.content}</Text></Box>
+            ))}
+          </Inline>
+        </Box>
+        {isLoading && visible.length === 0 ? <Box xcss={tableLastRow}><Box xcss={cellBox(100)}><Text color="color.text.subtle">Loading…</Text></Box></Box> : null}
+        {!isLoading && visible.length === 0 ? <Box xcss={tableLastRow}><Box xcss={cellBox(100)}>{emptyView ?? <Text color="color.text.subtle">Nothing here yet.</Text>}</Box></Box> : null}
+        {visible.map((row, rowIndex) => (
+          <Box key={row.key} xcss={rowIndex === visible.length - 1 ? tableLastRow : tableRow}>
+            <Inline alignBlock="center">
+              {row.cells.map((cell, index) => <Box key={cell.key} xcss={cellBox(widths[index] ?? fallback)}>{cell.content}</Box>)}
+            </Inline>
+          </Box>
+        ))}
+      </Box>
+      {rows.length > shown ? (
+        <Inline space="space.150" alignBlock="center">
+          <Button onClick={() => setShown(shown + rowsPerPage)}>{`Show ${Math.min(rowsPerPage, rows.length - shown)} more`}</Button>
+          <Text size="small" color="color.text.subtle">{`Showing ${shown} of ${rows.length}`}</Text>
+        </Inline>
+      ) : null}
+    </Stack>
+  );
 }

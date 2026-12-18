@@ -14,7 +14,8 @@ import { documentLabel } from "./documents";
 // Review shows what Happy Morse found, a Quick decision with two buttons the agent picks from a fixed
 // list of real actions, and a chat for digging in or asking for a different decision.
 
-const choiceButton = xcss({ width: "240px" });
+// Each option is one tile: its button with what it does right under it, so text and button can't be mixed up.
+const optionTile = xcss({ width: "calc(50% - 8px)", padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
 
 const categories: Array<{ id: DecisionCardCategory; label: string }> = [
   { id: "product_decision", label: "Product decisions" },
@@ -154,9 +155,9 @@ function useRunner(onFinished: () => void) {
 
 type Message = { role: "user" | "assistant"; content: string; actionId?: string | null };
 
-const starters = ["Who is asking for this, and how much revenue is behind it?", "What did customers actually say?", "What else could I do here instead?"];
+const starters = ["Who is asking, and how much revenue?", "What else could I do here?"];
 
-function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
+function AskHappyMorse({ card, opportunity, workFeedback, actions, shortcuts, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; shortcuts: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -176,10 +177,19 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
   }
 
   return (
-    <Section title="Ask Happy Morse" description="Ask about the customers and evidence, or tell Happy Morse what to do, for example “Write a PRD for this” or “Decline it, it’s out of scope”. It always asks you to confirm before acting.">
+    <Section tone="happyMorse" title="Ask Happy Morse" description="Ask a question or tell it what to do. It checks with you before changing anything.">
       <Stack space="space.200">
+        {shortcuts.length > 0 ? (
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text size="small" weight="semibold" color="color.text.subtle">Do</Text>
+            {shortcuts.map((action) => <Button key={action.id} spacing="compact" appearance={action.run.type === "document" ? "discovery" : "default"} isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? "Working…" : action.label}</Button>)}
+          </Inline>
+        ) : null}
         {messages.length === 0 ? (
-          <Inline space="space.100" shouldWrap>{starters.map((starter) => <Button key={starter} spacing="compact" onClick={() => { void send(starter); }}>{starter}</Button>)}</Inline>
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text size="small" weight="semibold" color="color.text.subtle">Ask</Text>
+            {starters.map((starter) => <Button key={starter} spacing="compact" appearance="subtle" onClick={() => { void send(starter); }}>{starter}</Button>)}
+          </Inline>
         ) : null}
         {messages.map((message, index) => {
           const action = message.actionId ? actions.find((item) => item.id === message.actionId) : null;
@@ -190,7 +200,7 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
                 {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
                 {action ? (
                   <Stack space="space.050">
-                    <Inline><Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Button></Inline>
+                    <Inline><Button appearance="discovery" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Button></Inline>
                     <Text size="small" color="color.text.subtle">{action.consequence}</Text>
                   </Stack>
                 ) : null}
@@ -200,9 +210,9 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
         })}
         {thinking ? <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Thinking" /><Text color="color.text.subtle">Happy Morse is reading the reports…</Text></Inline> : null}
         <Stack space="space.100">
-          <TextArea placeholder="Ask a question, or tell Happy Morse what to decide" value={draft} minimumRows={2} onChange={(event) => setDraft(event.target.value)} />
+          <TextArea placeholder="For example: “Write user stories for this” or “Decline it, it’s out of scope”" value={draft} minimumRows={2} onChange={(event) => setDraft(event.target.value)} />
           <Inline space="space.100">
-            <Button appearance="primary" isDisabled={thinking || !draft.trim()} onClick={() => { void send(draft); }}>Send</Button>
+            <Button appearance="discovery" iconBefore="send" isDisabled={thinking || !draft.trim()} onClick={() => { void send(draft); }}>Send</Button>
             {messages.length > 0 ? <Button appearance="subtle" isDisabled={thinking} onClick={() => setMessages([])}>Start over</Button> : null}
           </Inline>
         </Stack>
@@ -236,60 +246,59 @@ function Review({ card }: { card: DecisionCard }) {
 
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
   const link = card.secondary.find((action) => action.kind === "open_url");
+  const shortcuts = actions.filter((action) => !picks.some((pick) => pick.id === action.id)).slice(0, 4);
   return (
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
-        meta={<><Lozenge>{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></>}
+        meta={<><Lozenge appearance="inprogress">{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></>}
         title={card.question}
         description={card.summary}
-      />
-
-      <Section
-        title="Decide"
-        description={picking ? "Happy Morse is choosing the two best options…" : "The two options Happy Morse suggests. Want something else? Ask Happy Morse below."}
-      >
-        <Stack space="space.150">
-          {picks.map((pick, index) => {
-            const action = actions.find((item) => item.id === pick.id)!;
-            return (
-              <Inline key={pick.id} space="space.200" alignBlock="center">
-                <Box xcss={choiceButton}><Button shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Button></Box>
-                <Text color="color.text.subtle">{action.consequence}</Text>
-              </Inline>
-            );
-          })}
-        </Stack>
-      </Section>
-
-      <Section
-        title="What Happy Morse found"
         actions={<>
-          {opportunity ? <Button onClick={() => navigate("problems", opportunity.id)}>Open problem</Button> : null}
-          {work && work.kind === "open_work" ? <Button onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Button> : null}
+          {opportunity
+            ? <Button onClick={() => navigate("problems", opportunity.id)}>Open problem</Button>
+            : work && work.kind === "open_work" ? <Button onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Button> : null}
           {link && link.kind === "open_url" ? <Button iconBefore="shortcut" onClick={() => openUrl(link.url)}>{link.label}</Button> : null}
         </>}
-      >
+      />
+
+      <Section title="What Happy Morse found" description={card.view.text}>
         <Facts items={card.evidence} />
-        <Stack space="space.050">
-          <Text size="small" color="color.text.subtle">Happy Morse’s view</Text>
-          <Text>{card.view.text}</Text>
-        </Stack>
         {card.explanation.bullets.length > 0 ? (
           <Stack space="space.050">
-            <Text size="small" color="color.text.subtle">{card.explanation.title}</Text>
-            <List type="unordered">{card.explanation.bullets.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
+            <Text size="small" weight="semibold" color="color.text.subtle">{card.explanation.title}</Text>
+            <List type="unordered">{card.explanation.bullets.slice(0, 4).map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
           </Stack>
         ) : null}
         {card.quotes.length > 0 ? (
           <Stack space="space.100">
-            <Text size="small" color="color.text.subtle">What customers said</Text>
-            {card.quotes.slice(0, 3).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
+            <Text size="small" weight="semibold" color="color.text.subtle">What customers said</Text>
+            {card.quotes.slice(0, 2).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
           </Stack>
         ) : null}
       </Section>
 
-      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
+      <Section
+        tone="decide"
+        title="Decide"
+        description={picking ? "Happy Morse is choosing the two best options…" : "Happy Morse suggests these two. For anything else, use Ask Happy Morse below."}
+      >
+        <Inline space="space.200" alignBlock="stretch">
+          {picks.map((pick, index) => {
+            const action = actions.find((item) => item.id === pick.id)!;
+            return (
+              <Box key={pick.id} xcss={optionTile}>
+                <Stack space="space.100">
+                  <Button shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Button>
+                  <Text size="small" color="color.text.subtle">{action.consequence}</Text>
+                </Stack>
+              </Box>
+            );
+          })}
+        </Inline>
+      </Section>
+
+      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} shortcuts={shortcuts} onRun={(action) => { void run(action); }} busy={busy} />
       {modals}
     </Stack>
   );
@@ -343,7 +352,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
               <Inline spread="space-between" alignBlock="center" space="space.300">
                 <Stack space="space.100">
                   <Inline space="space.100" alignBlock="center">
-                    <Lozenge>{card.badge}</Lozenge>
+                    <Lozenge appearance="inprogress">{card.badge}</Lozenge>
                     <Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text>
                   </Inline>
                   <Heading size="small">{card.question}</Heading>

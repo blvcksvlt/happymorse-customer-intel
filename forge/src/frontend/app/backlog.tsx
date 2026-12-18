@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, Checkbox, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
+import { Box, Button, Checkbox, EmptyState, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 import type { ProductContextItemView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Cell, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 
 type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
 
@@ -173,7 +173,7 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
               <Box xcss={searchBox}><Textfield placeholder="Search by title or issue key" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
               <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === status)} onChange={(value: { value: string } | null) => setStatus(value?.value ?? "all")} /></Box>
             </Toolbar>
-            <DynamicTable
+            <DataTable
               head={{ cells: [
                 { key: "work", content: "Work item", width: 40 },
                 { key: "status", content: "Status", width: 12 },

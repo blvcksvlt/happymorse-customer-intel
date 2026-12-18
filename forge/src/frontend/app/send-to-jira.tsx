@@ -116,7 +116,7 @@ export function SendToJira({ entityType, entityId }: { entityType: "opportunity"
       <Stack space="space.100">
         <Heading size="small">Send to Jira</Heading>
         <Text>Creates a parent issue with child issues from this problem and its documents, including the customer evidence. You review everything first.</Text>
-        <Inline><Button appearance="primary" onClick={() => setOpen(true)}>Plan the Jira issues</Button></Inline>
+        <Inline><Button appearance="discovery" onClick={() => setOpen(true)}>Plan the Jira issues</Button></Inline>
       </Stack>
       <ModalTransition>
         {open ? <PlanModal entityType={entityType} entityId={entityId} onClose={(published) => {

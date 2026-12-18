@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { Box, Button, ButtonGroup, DynamicTable, EmptyState, FilePicker, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { Box, Button, ButtonGroup, EmptyState, FilePicker, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Cell, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
+import { Cell, DataTable, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 
 const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
 const mappingLabel = xcss({ width: "200px" });
@@ -291,7 +291,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
             <Box xcss={searchBox}><Textfield placeholder="Search customers, companies or what they said" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
             <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === source)} onChange={(value: { value: string } | null) => setSource(value?.value ?? "all")} /></Box>
           </Toolbar>
-          <DynamicTable
+          <DataTable
             head={{ cells: [
               { key: "customer", content: "Customer", width: 20 },
               { key: "report", content: "What they said", width: 44 },
