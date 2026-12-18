@@ -24,7 +24,19 @@ const documents: Array<{ id: string; type: ArtifactType; label: string; conseque
 
 const externalPushes = new Set(["push-jira-evidence", "push-linear-evidence"]);
 
-/** The problem a card is about, when it is about one. */
+const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
+
+/** The problem a card is about: named on the card, or the problem linked to the Jira work the card is about. */
+export function cardOpportunity(card: DecisionCard, opportunities: OpportunityView[]): OpportunityView | null {
+  const id = cardOpportunityId(card);
+  if (id) return opportunities.find((item) => item.id === id) ?? null;
+  const workIds = [card.primary, ...card.secondary].flatMap((action) => action.kind === "open_work" ? [action.contextItemId] : []);
+  if (workIds.length === 0) return null;
+  const linked = opportunities.filter((item) => item.status !== "merged" && item.linkedWork && workIds.includes(item.linkedWork.id));
+  return linked.sort((left, right) => right.feedbackCount - left.feedbackCount)[0] ?? null;
+}
+
+/** The problem id a card names directly. */
 export function cardOpportunityId(card: DecisionCard): string | null {
   for (const action of [card.primary, ...card.secondary]) {
     if (action.kind === "open_problem") return action.opportunityId;
@@ -44,7 +56,7 @@ function secondaryLabel(card: DecisionCard, action: DecisionCardAction) {
   }
   if (card.kind === "possible_misplaced") return "Yes, it belongs here";
   if (card.kind === "critical_report") return "No, not worth tracking";
-  if (card.kind === "work_demand" || card.kind === "shipped_work_demand") return "Nothing to do";
+  if (workKinds.has(card.kind)) return "Hide for now";
   return action.label;
 }
 
@@ -66,7 +78,9 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
     actions.push({
       id: `secondary-${index}`,
       label: secondaryLabel(card, action),
-      consequence: action.placement === "keep" ? "Records that these are different. Happy Morse won’t suggest it again." : "Clears this question from the inbox. Nothing else changes.",
+      consequence: action.placement === "keep" && (card.kind === "possible_duplicate" || card.kind === "confirm_match")
+        ? "Records that these are different. Happy Morse won’t suggest it again."
+        : workKinds.has(card.kind) ? "Hides this question until customer demand changes. Nothing else changes." : "Clears this question from the inbox. Nothing else changes.",
       run: { type: "request", body: action.body, done: action.done, undo: action.undo },
     });
   });
@@ -77,10 +91,17 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       actions.push({ id: "defer", label: "Not now", consequence: "Saves it as Not now. It comes back when more customers ask.", run: { type: "decide", opportunityId: opportunity.id, choice: "deferred" } });
       actions.push({ id: "decline", label: "Decline", consequence: "Records why it won’t be done, so it isn’t reopened without new evidence.", run: { type: "decide", opportunityId: opportunity.id, choice: "rejected" } });
     }
-    if (opportunity.status === "accepted") {
+    const accepted = opportunity.status === "accepted";
+    if (accepted) {
       actions.push({ id: "send_to_jira", label: "Create Jira work", consequence: "Plans a parent issue and child issues on your Jira board with the customer evidence. You review them before anything is created.", run: { type: "send_to_jira", opportunityId: opportunity.id } });
+    }
+    if (accepted || open) {
       for (const document of documents) {
-        actions.push({ id: document.id, label: document.label, consequence: document.consequence, run: { type: "document", opportunityId: opportunity.id, artifactType: document.type } });
+        actions.push({
+          id: document.id, label: document.label,
+          consequence: accepted ? document.consequence : `Commits to this problem first (you see the case against it), then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+          run: { type: "document", opportunityId: opportunity.id, artifactType: document.type },
+        });
       }
     }
   }
@@ -101,6 +122,11 @@ export function defaultPicks(card: DecisionCard, actions: QuickAction[]): string
   const has = (id: string) => ids.includes(id);
   if (problemKinds.has(card.kind) && has("commit")) return ["commit", "defer"];
   if (has("send_to_jira") && card.kind === "delivery_canceled") return ["send_to_jira", "defer"];
+  if (workKinds.has(card.kind)) {
+    const lead = has("commit") ? "commit" : has("doc-prd") ? "doc-prd" : null;
+    const hide = ids.find((id) => id.startsWith("secondary") || id === "dismiss");
+    if (lead && hide) return [lead, hide];
+  }
   const first = has("primary") ? "primary" : ids[0]!;
   const second = ids.find((id) => id !== first && (id.startsWith("secondary") || id === "dismiss")) ?? ids.find((id) => id !== first);
   return second ? [first, second] : [first];

@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonGroup, EmptyState, Heading, Inline, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
-import type { DecisionCard, DecisionCardCategory, OpportunityView } from "../../shared/contracts";
+import type { ArtifactType, DecisionCard, DecisionCardCategory, OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney } from "./format";
 import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox, subtlePanel } from "./ui";
-import { type QuickAction, acceptPicks, cardOpportunityId, defaultPicks, quickActionsFor } from "./quick-actions";
+import { type QuickAction, acceptPicks, cardOpportunity, defaultPicks, quickActionsFor } from "./quick-actions";
 import { DecisionPanel, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
 import { DocumentModal, documentLabel } from "./documents";
@@ -58,13 +58,37 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
 function useRunner(onFinished: () => void) {
   const { request, refresh, snapshot } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
-  const [deciding, setDeciding] = useState<{ opportunity: OpportunityView; choice: Choice } | null>(null);
+  // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
+  const [deciding, setDeciding] = useState<{ opportunity: OpportunityView; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
   const [planning, setPlanning] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const document = documentId ? snapshot.artifacts.find((item) => item.id === documentId) ?? null : null;
 
+  async function draft(actionId: string, opportunityId: string, artifactType: ArtifactType) {
+    setBusy(actionId);
+    try {
+      const created = await request({ action: "generate-artifact", opportunityId, artifactType }) as { artifactId?: string; id?: string };
+      await refresh();
+      const id = created.artifactId ?? created.id;
+      if (id) setDocumentId(String(id));
+      notify(`${documentLabel(artifactType)} drafted. It’s also on the problem’s page under Documents.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
+    } finally { setBusy(null); }
+  }
+
   async function run(action: QuickAction) {
     const step = action.run;
+    if (step.type === "document") {
+      const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
+      if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
+      if (opportunity.status !== "accepted") {
+        setDeciding({ opportunity, choice: "accepted", then: { actionId: action.id, artifactType: step.artifactType } });
+        return;
+      }
+      await draft(action.id, opportunity.id, step.artifactType);
+      return;
+    }
     if (step.type === "decide") {
       const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
       if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
@@ -73,18 +97,6 @@ function useRunner(onFinished: () => void) {
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
     setBusy(action.id);
-    if (step.type === "document") {
-      try {
-        const created = await request({ action: "generate-artifact", opportunityId: step.opportunityId, artifactType: step.artifactType }) as { artifactId?: string; id?: string };
-        await refresh();
-        const id = created.artifactId ?? created.id;
-        if (id) setDocumentId(String(id));
-        notify(`${documentLabel(step.artifactType)} drafted. It’s also on the problem’s page under Documents.`);
-      } catch (error) {
-        notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
-      } finally { setBusy(null); }
-      return;
-    }
     try {
       await request(step.body);
       await refresh();
@@ -104,9 +116,11 @@ function useRunner(onFinished: () => void) {
             <DecisionPanel opportunity={deciding.opportunity} choice={deciding.choice} onCancel={() => setDeciding(null)} onDecided={(message) => {
               const accepted = deciding.choice === "accepted";
               const id = deciding.opportunity.id;
+              const then = deciding.then;
               setDeciding(null);
               notify(message);
-              if (accepted) setPlanning(id);
+              if (accepted && then) void draft(then.actionId, id, then.artifactType);
+              else if (accepted) setPlanning(id);
               else onFinished();
             }} />
           </ModalBody>
@@ -162,7 +176,7 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
             <Box key={index} xcss={message.role === "user" ? userBubble : agentBubble}>
               <Stack space="space.100">
                 <Text size="small" weight="semibold" color="color.text.subtle">{message.role === "user" ? "You" : "Happy Morse"}</Text>
-                <Text>{message.content}</Text>
+                {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
                 {action ? (
                   <Stack space="space.050">
                     <Inline><Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Button></Inline>
@@ -188,8 +202,7 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
 
 function Review({ card }: { card: DecisionCard }) {
   const { snapshot, navigate } = useWorkspace();
-  const opportunityId = cardOpportunityId(card);
-  const opportunity = opportunityId ? snapshot.opportunities.find((item) => item.id === opportunityId) ?? null : null;
+  const opportunity = cardOpportunity(card, snapshot.opportunities);
   const actions = quickActionsFor(card, opportunity);
   const fallback = defaultPicks(card, actions).map((id) => ({ id, label: actions.find((action) => action.id === id)!.label }));
   const [picks, setPicks] = useState(fallback);

@@ -31,7 +31,7 @@ export function boundContext(raw: unknown): AgentContext {
         arr: typeof item?.arr === "number" ? item.arr : null, severity: item?.severity ? clip(item.severity, 20) : null, text: clip(item?.text, 400),
       })),
     } : null,
-    actions: (Array.isArray(input.actions) ? input.actions : []).slice(0, 12).map((item) => ({ id: clip(item?.id, 40), label: clip(item?.label, 80), consequence: clip(item?.consequence, 300) })),
+    actions: (Array.isArray(input.actions) ? input.actions : []).slice(0, 16).map((item) => ({ id: clip(item?.id, 40), label: clip(item?.label, 80), consequence: clip(item?.consequence, 300) })),
   };
 }
 

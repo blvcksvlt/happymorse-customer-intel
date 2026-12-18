@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionCard, OpportunityView } from "../src/shared/contracts";
-import { acceptPicks, cardOpportunityId, defaultPicks, quickActionsFor } from "../src/frontend/app/quick-actions";
+import { acceptPicks, cardOpportunity, cardOpportunityId, defaultPicks, quickActionsFor } from "../src/frontend/app/quick-actions";
 import { boundContext } from "../src/inbox-agent-rules";
 
 const opportunityId = "11111111-1111-4111-8111-111111111111";
@@ -23,7 +23,8 @@ describe("Decision Inbox quick decisions", () => {
     const value = card({});
     expect(cardOpportunityId(value)).toBe(opportunityId);
     const actions = quickActionsFor(value, problem);
-    expect(actions.map((action) => action.id)).toEqual(["commit", "defer", "decline", "dismiss"]);
+    expect(actions.map((action) => action.id)).toEqual(["commit", "defer", "decline", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug", "dismiss"]);
+    expect(actions.find((action) => action.id === "doc-prd")?.consequence).toStartWith("Commits to this problem first");
     expect(defaultPicks(value, actions)).toEqual(["commit", "defer"]);
   });
 
@@ -58,7 +59,24 @@ describe("Decision Inbox quick decisions", () => {
     const bounded = boundContext({ card: { question: "q".repeat(5_000), quotes: Array.from({ length: 20 }, () => ({ text: "t", who: "w" })) }, actions: Array.from({ length: 30 }, (_, index) => ({ id: String(index), label: "a", consequence: "c" })) });
     expect(bounded.card.question.length).toBe(400);
     expect(bounded.card.quotes.length).toBe(5);
-    expect(bounded.actions.length).toBe(12);
+    expect(bounded.actions.length).toBe(16);
     expect(bounded.problem).toBeNull();
+  });
+
+  test("Jira work questions find the problem linked to that work and can write a PRD", () => {
+    const value = card({
+      kind: "work_demand", category: "existing_work",
+      primary: { kind: "open_work", label: "Review work item", contextItemId: "work-1" },
+      secondary: [{ kind: "request", label: "Not now", placement: "keep", body: { action: "dismiss-decision-card", cardId: "card-1", fingerprint: "fp" }, done: "Hidden." }],
+    });
+    const linked = { ...problem, feedbackCount: 3, linkedWork: { id: "work-1" } } as OpportunityView;
+    const other = { ...problem, id: "other", linkedWork: null } as OpportunityView;
+    expect(cardOpportunity(value, [other, linked])).toBe(linked);
+    const actions = quickActionsFor(value, linked);
+    const hide = actions.find((action) => action.id === "secondary-0")!;
+    expect(hide.label).toBe("Hide for now");
+    expect(hide.consequence).not.toContain("different");
+    expect(actions.some((action) => action.id === "doc-prd")).toBe(true);
+    expect(defaultPicks(value, actions)).toEqual(["commit", "secondary-0"]);
   });
 });
