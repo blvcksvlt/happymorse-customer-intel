@@ -53,22 +53,22 @@ export function PlanModal({ entityType, entityId, onClose }: { entityType: "oppo
   const options = projects.map((project) => ({ label: `${project.name} (${project.key})`, value: project.key }));
   return (
     <Modal onClose={() => onClose()} width="x-large">
-      <ModalHeader><ModalTitle>Send to Jira</ModalTitle></ModalHeader>
+      <ModalHeader><ModalTitle>Create Jira work</ModalTitle></ModalHeader>
       <ModalBody>
         <Stack space="space.200">
           {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
           {!plan && !error ? (
             <Stack space="space.100">
-              <Text>Planning the issues from this problem and its documents…</Text>
+              <Text>{entityType === "artifact" ? "Happy Morse is planning the Jira issues from this document…" : "Happy Morse is planning the Jira issues from this problem and its documents…"}</Text>
               <ProgressBar isIndeterminate ariaLabel="Planning issues" />
             </Stack>
           ) : null}
           {plan ? (
             <Stack space="space.200">
-              <Text color="color.text.subtle">{`Priority: ${plan.priority}. ${plan.priorityReason}`}</Text>
+              <Text color="color.text.subtle">{`Suggested Jira priority: ${plan.priority.charAt(0).toUpperCase()}${plan.priority.slice(1)}. Review and edit the issues, then choose the project.`}</Text>
               <Box xcss={panel}>
                 <Stack space="space.100">
-                  <Inline space="space.100" alignBlock="center"><Lozenge appearance="inprogress">Parent issue</Lozenge></Inline>
+                  <Heading size="xsmall">Parent issue</Heading>
                   <Textfield value={plan.parent.title} onChange={(event) => setPlan({ ...plan, parent: { ...plan.parent, title: event.target.value } })} />
                   <TextArea value={plan.parent.description} minimumRows={6} onChange={(event) => setPlan({ ...plan, parent: { ...plan.parent, description: event.target.value } })} />
                 </Stack>
@@ -77,7 +77,7 @@ export function PlanModal({ entityType, entityId, onClose }: { entityType: "oppo
                 <Box key={ticket.key} xcss={panel}>
                   <Stack space="space.100">
                     <Inline spread="space-between" alignBlock="center">
-                      <Lozenge>{ticket.kind}</Lozenge>
+                      <Heading size="xsmall">{ticket.kind === "bug" ? "Bug" : ticket.kind === "task" ? "Task" : "Story"}</Heading>
                       <Button appearance="subtle" spacing="compact" onClick={() => setPlan({ ...plan, children: plan.children.filter((_, position) => position !== index) })}>Remove</Button>
                     </Inline>
                     <Textfield value={ticket.title} onChange={(event) => setPlan({ ...plan, children: plan.children.map((item, position) => position === index ? { ...item, title: event.target.value } : item) })} />

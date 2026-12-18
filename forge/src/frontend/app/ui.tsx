@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Heading, Inline, Lozenge, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import { Box, Button, Heading, Inline, Lozenge, Pressable, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
 import { showFlag, router } from "@forge/bridge";
 import type { WorkflowAction, WorkspaceSnapshot } from "../../shared/contracts";
 import type { Request } from "./workspace";
@@ -7,11 +7,22 @@ import { formatDate } from "./format";
 
 // Pieces every Happy Morse page in Jira uses. Atlassian components only.
 
-export const panel = xcss({ padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
-export const subtlePanel = xcss({ padding: "space.150", borderRadius: "border.radius", backgroundColor: "color.background.neutral.subtle" });
-export const quoteBox = xcss({ padding: "space.150", borderRadius: "border.radius", backgroundColor: "color.background.accent.gray.subtlest" });
+// One look for every page, so the same thing always looks the same:
+//   - Page title: Heading large. Section title: Heading small. Labels: Text small, subtle.
+//   - Every block of content sits in a white Section with a border. No colored boxes: color is only used
+//     by status lozenges and by Atlassian section messages, and always means the same thing.
+//   - Status colors: blue = needs you, green = done or committed, yellow = not now or waiting,
+//     grey = neutral or no action, red = something failed.
+//   - Back is always a button at the top left of a detail page, named after where it goes.
+export const panel = xcss({ padding: "space.300", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
+export const subtlePanel = xcss({ padding: "space.200", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle" });
+export const quoteBox = xcss({ paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle" });
 export const searchBox = xcss({ width: "320px" });
-export const filterBox = xcss({ width: "240px" });
+export const filterBox = xcss({ width: "220px" });
+const titleLink = xcss({
+  padding: "space.0", backgroundColor: "color.background.neutral.subtle", color: "color.link", textAlign: "left",
+  ":hover": { color: "color.link.pressed", textDecoration: "underline" },
+});
 
 let flagId = 0;
 
@@ -41,15 +52,66 @@ export function openUrl(url: string) {
   void router.open(url);
 }
 
-export function PageHeader({ kicker, title, description, children }: { kicker: string; title: string; description?: string; children?: React.ReactNode }) {
+/** The top of every page: an obvious Back button on detail pages, the title, one line of context, and the page's actions. */
+export function PageHeader({ title, description, back, meta, actions }: {
+  title: string; description?: string; back?: { label: string; onClick: () => void }; meta?: React.ReactNode; actions?: React.ReactNode;
+}) {
   return (
-    <Stack space="space.100">
-      <Text size="small" weight="medium" color="color.text.subtle">{kicker}</Text>
-      <Inline spread="space-between" alignBlock="center">
-        <Heading size="large">{title}</Heading>
-        {children}
+    <Stack space="space.200">
+      {back ? <Inline><Button iconBefore="arrow-left" onClick={back.onClick}>{back.label}</Button></Inline> : null}
+      <Inline spread="space-between" alignBlock="start" space="space.300">
+        <Stack space="space.100">
+          {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
+          <Heading size="large">{title}</Heading>
+          {description ? <Text color="color.text.subtle">{description}</Text> : null}
+        </Stack>
+        {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
       </Inline>
-      {description ? <Text color="color.text.subtle">{description}</Text> : null}
+    </Stack>
+  );
+}
+
+/** A titled block of content. Every page is built from these, in reading order. */
+export function Section({ title, description, actions, children }: { title?: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Box xcss={panel}>
+      <Stack space="space.200">
+        {title ? (
+          <Inline spread="space-between" alignBlock="center" space="space.200">
+            <Stack space="space.050">
+              <Heading size="small">{title}</Heading>
+              {description ? <Text size="small" color="color.text.subtle">{description}</Text> : null}
+            </Stack>
+            {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
+          </Inline>
+        ) : null}
+        {children}
+      </Stack>
+    </Box>
+  );
+}
+
+/** Search, filters and the result count above a table. */
+export function Toolbar({ children, count }: { children: React.ReactNode; count: string }) {
+  return (
+    <Inline space="space.150" alignBlock="center" shouldWrap>
+      {children}
+      <Text size="small" color="color.text.subtle">{count}</Text>
+    </Inline>
+  );
+}
+
+/** The name of a record in a table or list; opens it. Left-aligned and styled as a link. */
+export function TitleLink({ children, onClick }: { children: string; onClick: () => void }) {
+  return <Pressable xcss={titleLink} onClick={onClick}>{children}</Pressable>;
+}
+
+/** A table cell with a main line and an optional subtle second line. */
+export function Cell({ main, sub }: { main: React.ReactNode; sub?: string | null }) {
+  return (
+    <Stack space="space.025">
+      {typeof main === "string" ? <Text>{main}</Text> : main}
+      {sub ? <Text size="small" color="color.text.subtle" maxLines={2}>{sub}</Text> : null}
     </Stack>
   );
 }
@@ -97,36 +159,49 @@ export function Quote({ text, who }: { text: string; who: string }) {
   );
 }
 
+/** Key numbers in a row: a subtle label over a bold value. */
 export function Facts({ items }: { items: Array<{ label: string; value: string }> }) {
-  if (items.length === 0) return null;
+  const shown = items.filter((item) => item.value);
+  if (shown.length === 0) return null;
   return (
-    <Inline space="space.300" shouldWrap>
-      {items.map((item) => (
-        <Stack key={item.label} space="space.025">
+    <Inline space="space.400" shouldWrap>
+      {shown.map((item) => (
+        <Stack key={item.label} space="space.050">
           <Text size="small" color="color.text.subtle">{item.label}</Text>
-          <Text weight="semibold">{item.value}</Text>
+          <Heading size="small">{item.value}</Heading>
         </Stack>
       ))}
     </Inline>
   );
 }
 
+type Appearance = "default" | "inprogress" | "success" | "moved" | "removed" | "new";
+
+/** A problem's state in plain words, colored by what it means for the PM. */
+export function problemStatus(status: string): { label: string; appearance: Appearance } {
+  switch (status) {
+    case "accepted": return { label: "Committed", appearance: "success" };
+    case "deferred": return { label: "Not now", appearance: "moved" };
+    case "rejected": return { label: "Declined", appearance: "default" };
+    case "reconsider": return { label: "Revisit", appearance: "inprogress" };
+    case "needs_review": return { label: "Needs decision", appearance: "inprogress" };
+    case "emerging": return { label: "Gathering reports", appearance: "default" };
+    case "merged": return { label: "Combined", appearance: "default" };
+    default: return { label: status.replace(/_/g, " ").replace(/^./, (first) => first.toUpperCase()), appearance: "default" };
+  }
+}
+
 export function StatusLozenge({ status }: { status: string }) {
-  const appearance = status === "accepted" || status === "done" ? "success"
-    : status === "needs_review" || status === "reconsider" ? "removed"
-      : status === "rejected" ? "default"
-        : status === "deferred" ? "moved"
-          : status === "emerging" ? "new" : "inprogress";
-  return <Lozenge appearance={appearance}>{status.replace(/_/g, " ")}</Lozenge>;
+  const { label, appearance } = problemStatus(status);
+  return <Lozenge appearance={appearance}>{label}</Lozenge>;
 }
 
-export function ImpactLozenge({ score }: { score: number }) {
-  const value = Math.round(score);
-  const appearance = value >= 75 ? "removed" : value >= 50 ? "moved" : value >= 30 ? "inprogress" : "default";
-  return <Lozenge appearance={appearance} isBold>{`Impact ${value}`}</Lozenge>;
+/** The decision recorded on a problem, in the same words and colors as its status. */
+export function DecisionLozenge({ decision }: { decision: string }) {
+  return <StatusLozenge status={decision} />;
 }
 
-export function TrendLozenge({ trend }: { trend: string }) {
-  const appearance = trend === "growing" ? "moved" : trend === "new" ? "new" : trend === "cooling" ? "default" : "inprogress";
-  return <Lozenge appearance={appearance}>{trend}</Lozenge>;
+/** "Growing" or "New" when it matters; nothing for steady or quiet problems. */
+export function trendWord(trend: string) {
+  return trend === "growing" ? "Growing" : trend === "new" ? "New this month" : "";
 }

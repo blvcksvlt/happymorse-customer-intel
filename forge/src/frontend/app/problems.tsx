@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, ButtonGroup, Checkbox, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, Tabs, Text, TextArea, Textfield } from "@forge/react";
+import { Box, Button, ButtonGroup, Checkbox, DynamicTable, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, Tabs, Text, TextArea, Textfield } from "@forge/react";
 import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
-import { formatDate, formatMoney, plainLabel, plural } from "./format";
-import { ChallengePanel } from "./challenge";
+import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
 import { Documents } from "./documents";
-import { SendToJira } from "./send-to-jira";
-import { ImpactLozenge, PageHeader, Quote, StatusLozenge, TrendLozenge, WorkspaceStatusNotice, filterBox, notify, panel, searchBox, subtlePanel } from "./ui";
+import { PlanModal } from "./send-to-jira";
+import { Cell, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
 
-// Customer Problems: reports grouped into problems and ranked by business impact; each problem has its
-// evidence, the reasons it ranks where it does, the decision (with the challenge before Commit), its
-// documents and, once committed, the Jira issues that deliver it.
+// Customer Problems: reports grouped into problems and ranked by business impact. A problem's page is
+// built from sections in reading order: the numbers, the decision, why it matters, what customers said,
+// its documents, and its Jira work.
 
 const decidedStatuses = ["accepted", "rejected", "deferred"];
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
@@ -90,7 +89,6 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
   const [useRevisit, setUseRevisit] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [challengeId, setChallengeId] = useState<string | null>(null);
   useEffect(() => { setReason(""); setError(""); setUseRevisit(true); }, [choice, opportunity.id]);
   const chips = choice === "deferred"
     ? ["Not a priority this quarter", "Need more evidence first", "Too costly for the impact right now"]
@@ -99,11 +97,10 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
   async function submit() {
     setError("");
     if (choice !== "accepted" && !reason.trim()) { setError("Add a short reason. It’s saved to Decision History so the team knows why."); return; }
-    if (choice === "accepted" && !challengeId) { setError("Read the challenge above and confirm you’ve weighed it before committing."); return; }
     try {
       setBusy("decide");
       await request({
-        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(), challengeId: choice === "accepted" ? challengeId : null,
+        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(), challengeId: null,
         reconsideration: choice === "deferred" && useRevisit ? { type: revisit.type, threshold: revisit.threshold, date: null, condition: null } : { type: "none", threshold: null, date: null, condition: null },
       });
       let message = choice === "deferred"
@@ -112,7 +109,7 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
       if (choice === "accepted") {
         setBusy("brief");
         try { await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: "Opportunity Brief" }); }
-        catch { message = "Committed. The brief couldn’t be drafted. Use “Draft a document” to try again."; }
+        catch { message = "Committed. The brief couldn’t be drafted. Write it from the problem’s Documents section."; }
       }
       await refresh();
       onDecided(message);
@@ -122,12 +119,10 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
   }
 
   return (
-    <Box xcss={panel}>
-      <Stack space="space.200">
-        <Text>{choice === "accepted" ? "Commit records the decision with today’s evidence and drafts a problem brief with citations. You can then send it to Jira."
+    <Stack space="space.200">
+        <Text>{choice === "accepted" ? "Commit records the decision with today’s customer evidence and drafts a problem brief. You can then write a PRD and create the Jira work."
           : choice === "deferred" ? "Not now keeps the evidence and brings this back automatically when things change."
             : "Decline records why, so the team doesn’t reopen it without new evidence."}</Text>
-        {choice === "accepted" ? <ChallengePanel opportunity={opportunity} onChange={setChallengeId} /> : null}
         {chips.length > 0 ? <ButtonGroup>{chips.map((chip) => <Button key={chip} appearance={reason === chip ? "primary" : "default"} spacing="compact" onClick={() => setReason(chip)}>{chip}</Button>)}</ButtonGroup> : null}
         <Stack space="space.050">
           <Text weight="semibold">{choice === "accepted" ? "Note for the team (optional)" : "Reason (required)"}</Text>
@@ -135,14 +130,13 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
         </Stack>
         {choice === "deferred" ? <Checkbox label={`Bring it back ${revisit.label}`} isChecked={useRevisit} onChange={(event) => setUseRevisit(Boolean(event.target.checked))} /> : null}
         {error ? <Text color="color.text.danger">{error}</Text> : null}
-        <ButtonGroup>
+        <Inline space="space.100" alignInline="end">
           <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={onCancel}>Cancel</Button>
-          <Button appearance={choice === "accepted" ? "primary" : "default"} isDisabled={Boolean(busy) || (choice === "accepted" && !challengeId)} onClick={() => { void submit(); }}>
-            {busy === "brief" ? "Drafting the brief…" : busy ? "Saving…" : choice === "accepted" ? "Commit and draft brief" : choice === "deferred" ? "Save as not now" : "Decline"}
+          <Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => { void submit(); }}>
+            {busy === "brief" ? "Drafting the brief…" : busy ? "Saving…" : choice === "accepted" ? "Commit" : choice === "deferred" ? "Save as Not now" : "Decline"}
           </Button>
-        </ButtonGroup>
-      </Stack>
-    </Box>
+        </Inline>
+    </Stack>
   );
 }
 
@@ -187,123 +181,145 @@ function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
   );
 }
 
+export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
+
 function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
   const { snapshot, navigate, user, request, refresh } = useWorkspace();
   const [showAll, setShowAll] = useState(false);
-  const [showWhy, setShowWhy] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [changing, setChanging] = useState(false);
-  useEffect(() => { setShowAll(false); setChoice(null); setChanging(false); }, [opportunity.id]);
+  const [planning, setPlanning] = useState(false);
+  useEffect(() => { setShowAll(false); setChoice(null); setFixing(false); }, [opportunity.id]);
   const voices = useMemo(() => customerVoices(opportunity), [opportunity]);
   const visible = showAll ? voices : voices.slice(0, 3);
   const decided = decidedStatuses.includes(opportunity.status);
-  const deciding = !decided || changing;
   const reasons = whyNow(opportunity, snapshot);
   const decision = opportunity.latestDecision;
-  const segments = Object.entries(opportunity.impact.segments);
+  const committed = opportunity.status === "accepted";
+  const trend = trendWord(opportunity.trend);
+
+  const decisionButtons = user.admin ? (decided ? (
+    <>
+      {committed ? <Button appearance="primary" iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Button> : null}
+      <Button onClick={() => setChoice(committed ? "deferred" : "accepted")}>{committed ? "Move to Not now" : "Commit instead"}</Button>
+    </>
+  ) : (
+    <>
+      <Button appearance="primary" onClick={() => setChoice("accepted")}>Commit</Button>
+      <Button onClick={() => setChoice("deferred")}>Not now</Button>
+      <Button onClick={() => setChoice("rejected")}>Decline</Button>
+    </>
+  )) : null;
 
   return (
     <Stack space="space.300">
-      <Inline><Button appearance="subtle" onClick={() => navigate("problems")}>← Customer Problems</Button></Inline>
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">
-          <ImpactLozenge score={opportunity.impactScore} />
-          <TrendLozenge trend={opportunity.trend} />
-          <StatusLozenge status={opportunity.status} />
-        </Inline>
-        <Inline spread="space-between" alignBlock="center">
-          <Heading size="large">{opportunity.title}</Heading>
-          <MergeAction opportunity={opportunity} />
-        </Inline>
-        <Text weight="semibold">{opportunity.headline}</Text>
-        <Text>{opportunity.problemStatement}</Text>
-      </Stack>
+      <PageHeader
+        back={{ label: "Back to Customer Problems", onClick: () => navigate("problems") }}
+        meta={<><StatusLozenge status={opportunity.status} />{trend ? <Lozenge>{trend}</Lozenge> : null}</>}
+        title={opportunity.title}
+        description={opportunity.problemStatement || opportunity.headline}
+        actions={decisionButtons}
+      />
 
-      {user.admin ? (
-        deciding && choice ? <DecisionPanel opportunity={opportunity} choice={choice} onCancel={() => { setChoice(null); setChanging(false); }} onDecided={(message) => { setChoice(null); setChanging(false); notify(message); }} />
-          : deciding ? (
-            <ButtonGroup>
-              <Button appearance="primary" onClick={() => setChoice("accepted")}>Commit</Button>
-              <Button onClick={() => setChoice("deferred")}>Not now</Button>
-              <Button onClick={() => setChoice("rejected")}>Decline</Button>
-              {changing ? <Button appearance="subtle" onClick={() => setChanging(false)}>Keep current decision</Button> : null}
-            </ButtonGroup>
-          ) : <Inline><Button onClick={() => setChanging(true)}>Change decision</Button></Inline>
-      ) : <Text color="color.text.subtle">A Jira administrator can commit, defer or decline this problem.</Text>}
+      <Section title="At a glance">
+        <Facts items={[
+          { label: "Companies", value: String(opportunity.affectedAccounts.length) },
+          { label: "ARR affected", value: formatMoney(opportunity.totalArr, opportunity.currency) || "Not known" },
+          { label: "Reports", value: String(opportunity.feedbackCount) },
+          { label: "Last report", value: formatAgo(opportunity.lastSeenAt) },
+          { label: "First reported", value: formatDate(opportunity.firstSeenAt) },
+        ]} />
+      </Section>
 
-      {opportunity.delivery.length > 0 ? (
-        <Box xcss={subtlePanel}>
-          <Stack space="space.050">
-            <Heading size="xsmall">Delivery</Heading>
-            {opportunity.delivery.map((delivery) => (
-              <Text key={delivery.provider}>{`${delivery.parent?.key ?? delivery.parent?.title ?? "Work"}: ${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
-            ))}
-          </Stack>
-        </Box>
+      {decision ? (
+        <Section title="Decision">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <StatusLozenge status={decision.decision} />
+            <Text>{`by ${decision.decisionMakerName} on ${formatDate(decision.createdAt)}`}</Text>
+          </Inline>
+          {decision.rationale ? <Text>{decision.rationale}</Text> : null}
+          {revisitText(decision.reconsiderationCondition) ? <Text color="color.text.subtle">{`Revisit: ${revisitText(decision.reconsiderationCondition)}`}</Text> : null}
+        </Section>
+      ) : !user.admin ? (
+        <Section title="Decision"><Text color="color.text.subtle">No decision yet. A Jira administrator can commit, defer or decline this problem.</Text></Section>
       ) : null}
 
       {reasons.length > 0 ? (
-        <Stack space="space.100">
-          <Heading size="small">Why now</Heading>
-          {reasons.map((line) => <Text key={line}>{`• ${line}`}</Text>)}
-          <Inline><Button appearance="subtle" spacing="compact" onClick={() => setShowWhy(!showWhy)}>{showWhy ? "Hide ranking" : "Why is this ranked here?"}</Button></Inline>
-          {showWhy ? (
-            <Stack space="space.050">
-              {opportunity.impact.explanation.map((line) => <Text key={line} size="small">{`• ${line}`}</Text>)}
-              {segments.length ? <Text size="small">{`Segments: ${segments.map(([segment, count]) => `${segment} ${count}`).join(" · ")}`}</Text> : null}
-            </Stack>
-          ) : null}
-        </Stack>
+        <Section title="Why it matters">
+          <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
+        </Section>
       ) : null}
 
-      <Stack space="space.150">
-        <Heading size="small">What customers said</Heading>
-        {visible.map(({ best, reports, arr }) => (
-          <Stack key={best.id} space="space.050">
-            <Quote text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
-            <ReportActions opportunity={opportunity} feedbackId={best.id} />
-          </Stack>
-        ))}
-        {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
-          <Stack key={item.id} space="space.050">
-            <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
-            <ReportActions opportunity={opportunity} feedbackId={item.id} />
-          </Stack>
-        )) : null}
-        {opportunity.feedbackCount > visible.length ? <Inline><Button appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `See all ${opportunity.feedbackCount} reports`}</Button></Inline> : null}
-      </Stack>
+      <Section
+        title="What customers said"
+        description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}
+        actions={user.admin ? <Button appearance="subtle" onClick={() => setFixing(!fixing)}>{fixing ? "Done" : "Fix grouping"}</Button> : null}
+      >
+        <Stack space="space.150">
+          {visible.map(({ best, reports, arr }) => (
+            <Stack key={best.id} space="space.075">
+              <Quote text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
+              {fixing ? <ReportActions opportunity={opportunity} feedbackId={best.id} /> : null}
+            </Stack>
+          ))}
+          {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
+            <Stack key={item.id} space="space.075">
+              <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
+              {fixing ? <ReportActions opportunity={opportunity} feedbackId={item.id} /> : null}
+            </Stack>
+          )) : null}
+          {opportunity.feedbackCount > visible.length || showAll ? <Inline><Button appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Button></Inline> : null}
+        </Stack>
+      </Section>
 
-      {opportunity.linkedWork ? (
-        <Box xcss={subtlePanel}>
-          <Stack space="space.050">
-            <Heading size="xsmall">Existing work</Heading>
-            <Inline space="space.100" alignBlock="center">
+      <Documents opportunity={opportunity} />
+
+      <Section
+        title="Jira work"
+        description={committed ? "Create a parent issue with child issues from this problem and its documents. You review them before anything is created." : "Once committed, Happy Morse plans the Jira issues for this problem."}
+        actions={committed && user.admin ? <Button iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Button> : null}
+      >
+        {opportunity.linkedWork ? (
+          <Stack space="space.075">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
               {opportunity.linkedWork.url ? <Link href={opportunity.linkedWork.url} openNewTab>{`${opportunity.linkedWork.identifier ?? ""} ${opportunity.linkedWork.title}`.trim()}</Link> : <Text>{opportunity.linkedWork.title}</Text>}
               <Lozenge>{opportunity.linkedWork.status}</Lozenge>
             </Inline>
             {opportunity.linkedWork.planningSummary ? <Text size="small" color="color.text.subtle">{opportunity.linkedWork.planningSummary}</Text> : null}
-            <Inline><Button appearance="subtle" spacing="compact" onClick={() => navigate("backlog", opportunity.linkedWork!.id)}>View demand on this work</Button></Inline>
+            <Inline><Button appearance="subtle" onClick={() => navigate("backlog", opportunity.linkedWork!.id)}>See the customer demand on this work</Button></Inline>
           </Stack>
-        </Box>
+        ) : <Text color="color.text.subtle">No Jira issue is linked to this problem yet.</Text>}
+        {opportunity.delivery.map((delivery) => (
+          <Text key={delivery.provider}>{`${delivery.parent?.key ?? delivery.parent?.title ?? "Work"}: ${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
+        ))}
+      </Section>
+
+      {user.admin ? (
+        <Inline space="space.100">
+          <MergeAction opportunity={opportunity} />
+          {opportunity.status === "emerging" ? (
+            <Button appearance="subtle" onClick={async () => {
+              try { await request({ action: "recommend-opportunity", opportunityId: opportunity.id }); await refresh(); notify("Happy Morse added its recommendation to the Decision Inbox."); }
+              catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
+            }}>Ask Happy Morse for a recommendation</Button>
+          ) : null}
+        </Inline>
       ) : null}
 
-      {decision && !deciding ? (
-        <Stack space="space.050">
-          <Heading size="small">Decision</Heading>
-          <Text>{`${plainLabel(decision.decision)} by ${decision.decisionMakerName} on ${formatDate(decision.createdAt)}${decision.rationale ? `: ${decision.rationale}` : ""}`}</Text>
-          {decision.reconsiderationCondition ? <Text color="color.text.subtle">{decision.reconsiderationCondition}</Text> : null}
-        </Stack>
-      ) : null}
-
-      <Documents opportunity={opportunity} />
-      {opportunity.status === "accepted" && user.admin ? <SendToJira entityType="opportunity" entityId={opportunity.id} /> : null}
-      {opportunity.status !== "accepted" && opportunity.inboxState === false && opportunity.surfacedReason ? <Text size="small" color="color.text.subtle">{opportunity.surfacedReason}</Text> : null}
-      {opportunity.status === "emerging" && user.admin ? (
-        <Inline><Button appearance="subtle" onClick={async () => {
-          try { await request({ action: "recommend-opportunity", opportunityId: opportunity.id }); await refresh(); notify("Happy Morse added its recommendation to the Decision Inbox."); }
-          catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-        }}>Ask Happy Morse for a recommendation</Button></Inline>
-      ) : null}
+      <ModalTransition>
+        {choice ? (
+          <Modal onClose={() => setChoice(null)} width="medium">
+            <ModalHeader><ModalTitle>{choiceTitle(choice, opportunity.title)}</ModalTitle></ModalHeader>
+            <ModalBody>
+              <DecisionPanel opportunity={opportunity} choice={choice} onCancel={() => setChoice(null)} onDecided={(message) => { setChoice(null); notify(message); }} />
+            </ModalBody>
+          </Modal>
+        ) : null}
+        {planning ? <PlanModal entityType="opportunity" entityId={opportunity.id} onClose={(published) => {
+          setPlanning(false);
+          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
+        }} /> : null}
+      </ModalTransition>
     </Stack>
   );
 }
@@ -312,63 +328,54 @@ export function ProblemsPage({ selectedId }: { selectedId?: string }) {
   const { snapshot, request, refresh, navigate } = useWorkspace();
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState("");
-  const [trend, setTrend] = useState<string>("all");
   const selected = snapshot.opportunities.find((item) => item.id === selectedId);
   if (selected) return <ProblemDetail opportunity={selected} />;
 
-  const open = snapshot.opportunities.filter((item) => !decidedStatuses.includes(item.status));
+  const open = snapshot.opportunities.filter((item) => !decidedStatuses.includes(item.status) && item.status !== "merged");
   const decided = snapshot.opportunities.filter((item) => decidedStatuses.includes(item.status));
   const list = tab === 0 ? open : decided;
   const search = query.trim().toLowerCase();
-  const filtered = list.filter((item) => (trend === "all" || item.trend === trend)
-    && (!search || [item.title, item.headline, item.problemStatement, ...item.affectedAccounts].some((value) => value.toLowerCase().includes(search))));
-  const trendOptions = [{ label: "All trends", value: "all" }, { label: "New", value: "new" }, { label: "Growing", value: "growing" }, { label: "Steady", value: "steady" }, { label: "Cooling", value: "cooling" }];
+  const filtered = list.filter((item) => !search || [item.title, item.headline, item.problemStatement, ...item.affectedAccounts].some((value) => value.toLowerCase().includes(search)));
 
   return (
     <Stack space="space.300">
-      <PageHeader kicker="Customer Problems" title="Customer Problems" description="Customer problems ranked by impact: companies affected, ARR, severity, recency, and trend." />
+      <PageHeader title="Customer Problems" description="Customer reports grouped into problems. The ones affecting the most customers and revenue are at the top." />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
-      <Tabs id="problem-tabs" selected={tab} onChange={(index) => setTab(index)}>
-        <TabList>
-          <Tab>{`Open (${open.length})`}</Tab>
-          <Tab>{`Decided (${decided.length})`}</Tab>
-        </TabList>
-      </Tabs>
       {snapshot.opportunities.length === 0 ? (
         <EmptyState header="No customer problems yet" description="Customer reports from Jira Service Management, Customer feedback issues and CSV imports are grouped into problems automatically." />
       ) : (
-        <Stack space="space.200">
-          <Inline space="space.150" alignBlock="center" shouldWrap>
-            <Box xcss={searchBox}><Textfield placeholder="Problem, customer, or outcome" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
-            <Box xcss={filterBox}><Select options={trendOptions} value={trendOptions.find((item) => item.value === trend)} onChange={(value: { value: string } | null) => setTrend(value?.value ?? "all")} /></Box>
-            <Text color="color.text.subtle">{plural(filtered.length, "problem")}</Text>
-          </Inline>
+        <Section>
+          <Tabs id="problem-tabs" selected={tab} onChange={(index) => setTab(index)}>
+            <TabList>
+              <Tab>{`Needs a decision (${open.length})`}</Tab>
+              <Tab>{`Decided (${decided.length})`}</Tab>
+            </TabList>
+          </Tabs>
+          <Toolbar count={plural(filtered.length, "problem")}>
+            <Box xcss={searchBox}><Textfield placeholder="Search problems or companies" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+          </Toolbar>
           <DynamicTable
             head={{ cells: [
-              { key: "problem", content: "Problem" },
-              { key: "impact", content: "Impact" },
-              { key: "customers", content: "Customers" },
-              { key: "status", content: "Status" },
+              { key: "problem", content: "Problem", width: 46 },
+              { key: "companies", content: "Companies", width: 11 },
+              { key: "arr", content: "ARR affected", width: 12 },
+              { key: "last", content: "Last report", width: 14 },
+              { key: "status", content: "Status", width: 17 },
             ] }}
             rows={filtered.map((item) => ({
               key: item.id,
               cells: [
-                { key: "problem", content: (
-                  <Stack space="space.025">
-                    <Button appearance="subtle" spacing="none" onClick={() => navigate("problems", item.id)}>{item.title}</Button>
-                    <Text size="small" color="color.text.subtle">{item.headline}</Text>
-                    {item.delivery.map((delivery) => <Text key={delivery.provider} size="small">{`Jira: ${plainLabel(delivery.overall)}`}</Text>)}
-                  </Stack>
-                ) },
-                { key: "impact", content: <Inline space="space.050"><ImpactLozenge score={item.impactScore} /><TrendLozenge trend={item.trend} /></Inline> },
-                { key: "customers", content: <Text>{`${plural(item.affectedAccounts.length, "company")}${item.totalArr ? ` · ${formatMoney(item.totalArr, item.currency)} ARR` : ` · ${plural(item.feedbackCount, "report")}`}`}</Text> },
-                { key: "status", content: <StatusLozenge status={item.status} /> },
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.id)}>{item.title}</TitleLink>} sub={item.affectedAccounts.slice(0, 3).join(", ") + (item.affectedAccounts.length > 3 ? ` and ${item.affectedAccounts.length - 3} more` : "")} /> },
+                { key: "companies", content: <Text>{String(item.affectedAccounts.length)}</Text> },
+                { key: "arr", content: <Text>{formatMoney(item.totalArr, item.currency) || "–"}</Text> },
+                { key: "last", content: <Text>{formatAgo(item.lastSeenAt)}</Text> },
+                { key: "status", content: <Inline space="space.050" shouldWrap><StatusLozenge status={item.status} />{trendWord(item.trend) && tab === 0 ? <Lozenge>{trendWord(item.trend)}</Lozenge> : null}</Inline> },
               ],
             }))}
-            emptyView={<Text>{tab === 0 ? "Every customer problem has a decision." : "Decisions you make appear here."}</Text>}
+            emptyView={<Text color="color.text.subtle">{search ? "No problems match your search." : tab === 0 ? "Every customer problem has a decision." : "Decisions you make appear here."}</Text>}
             rowsPerPage={25}
           />
-        </Stack>
+        </Section>
       )}
     </Stack>
   );

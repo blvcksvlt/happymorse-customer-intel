@@ -26,3 +26,21 @@ export function shorten(text: string, length = 220) {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > length ? `${clean.slice(0, length - 1)}…` : clean;
 }
+
+/** "Today", "Yesterday", "8 days ago", or the date once it's more than a month old. */
+export function formatAgo(value: string | null | undefined, now = Date.now()) {
+  if (!value) return "";
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return "";
+  const days = Math.floor((now - time) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 31) return `${days} days ago`;
+  return formatDate(value);
+}
+
+/** "Reconsider if Reconsider after 3 enterprise customers" → "After 3 enterprise customers". */
+export function revisitText(condition: string | null | undefined) {
+  const rest = (condition ?? "").replace(/^(\s*reconsider\s+(if|after|when)\s+)+/i, "").trim();
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : "";
+}

@@ -97,7 +97,7 @@ export function shortTitle(title: string, length = 40) {
 
 export function impactRows(opportunities: OpportunityView[]) {
   return [...opportunities].sort((a, b) => b.impactScore - a.impactScore).slice(0, 6)
-    .map((item) => ({ problem: shortTitle(item.title), impact: Math.round(item.impactScore), id: item.id }));
+    .map((item) => ({ problem: shortTitle(item.title), impact: Math.round(item.impactScore), companies: item.affectedAccounts.length, id: item.id }));
 }
 
 export function workStage(item: ProductContextItemView) {

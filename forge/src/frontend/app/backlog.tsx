@@ -3,8 +3,8 @@ import { Box, Button, Checkbox, DynamicTable, EmptyState, Heading, Inline, Link,
 import type { ProductContextItemView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
-import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, searchBox, subtlePanel } from "./ui";
+import { formatAgo, formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
+import { Cell, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 
 type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
 
@@ -81,6 +81,8 @@ function SyncButton({ appearance = "default" }: { appearance?: "default" | "prim
 
 // Product Backlog: the Jira work Happy Morse knows about, with the customer demand behind each item.
 
+const typeLabel = (type: string) => type === "known_bug" ? "Bug" : type === "backlog_item" ? "Backlog item" : plainLabel(type);
+
 function WorkDetail({ item }: { item: ProductContextItemView }) {
   const { snapshot, navigate, request, refresh, user } = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -88,53 +90,51 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
   const problems = snapshot.opportunities.filter((problem) => problem.linkedWork?.id === item.id || problem.relatedContext.some((context) => context.id === item.id));
   const issueKey = item.demand.identifier ?? item.externalId ?? "";
   const shareable = item.source === "jira" && linked.length > 0 && user.admin;
+  async function share() {
+    setBusy(true);
+    try {
+      const quotes = linked.slice(0, 5).map((feedback) => `> ${feedback.feedbackText.replace(/\s+/g, " ").slice(0, 280)}\n> — ${feedback.customerName}, ${feedback.company}`).join("\n\n");
+      const comment = `## Customer evidence (Happy Morse)\n\n**${plural(linked.length, "customer request")} from ${plural(item.demand.accountCount, "account")}${item.demand.totalArr ? ` totalling ${formatMoney(item.demand.totalArr, item.demand.currency)} ARR` : ""}.**\n\n${quotes}`;
+      await request({ action: "push-jira-evidence", contextItemId: item.id, approvalConfirmed: true }, { issueKey, comment });
+      await refresh();
+      notify(`Shared on ${issueKey}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The comment could not be posted.", { tone: "error" });
+    } finally { setBusy(false); }
+  }
   return (
     <Stack space="space.300">
-      <Inline><Button appearance="subtle" onClick={() => navigate("backlog")}>← Product Backlog</Button></Inline>
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center"><Lozenge>{plainLabel(item.type)}</Lozenge><Lozenge appearance="inprogress">{item.status}</Lozenge></Inline>
-        <Heading size="large">{`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}</Heading>
-        {item.url ? <Link href={item.url} openNewTab>Open in Jira</Link> : null}
-      </Stack>
-      <Facts items={[
-        { label: "Customer reports", value: String(item.feedbackCount) },
-        { label: "Companies", value: String(item.demand.accountCount) },
-        ...(item.demand.totalArr ? [{ label: "ARR asking", value: formatMoney(item.demand.totalArr, item.demand.currency) }] : []),
-        ...(item.demand.lastEvidenceAt ? [{ label: "Last report", value: formatDate(item.demand.lastEvidenceAt) }] : []),
-        ...(item.demand.pushedAt ? [{ label: "Shared on the issue", value: formatDate(item.demand.pushedAt) }] : []),
-      ]} />
-      {item.description ? <Text>{shorten(item.description, 800)}</Text> : null}
+      <PageHeader
+        back={{ label: "Back to Product Backlog", onClick: () => navigate("backlog") }}
+        meta={<><Lozenge>{typeLabel(item.type)}</Lozenge><Lozenge>{item.status}</Lozenge></>}
+        title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
+        actions={<>
+          {item.url ? <Button iconBefore="shortcut" onClick={() => openUrl(item.url!)}>Open in Jira</Button> : null}
+          {shareable ? <Button appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update evidence comment" : "Share evidence on the issue"}</Button> : null}
+        </>}
+      />
+      <Section title="Customer demand">
+        <Facts items={[
+          { label: "Customer reports", value: String(item.feedbackCount) },
+          { label: "Companies", value: String(item.demand.accountCount) },
+          { label: "ARR asking", value: formatMoney(item.demand.totalArr, item.demand.currency) },
+          { label: "Last report", value: formatAgo(item.demand.lastEvidenceAt) },
+          { label: "Shared on the issue", value: formatDate(item.demand.pushedAt) },
+        ]} />
+      </Section>
+      {item.description ? <Section title="Description"><Text>{shorten(item.description, 800)}</Text></Section> : null}
       {problems.length > 0 ? (
-        <Stack space="space.100">
-          <Heading size="small">Customer problems behind it</Heading>
-          {problems.map((problem) => <Inline key={problem.id}><Button appearance="subtle" onClick={() => navigate("problems", problem.id)}>{problem.title}</Button></Inline>)}
-        </Stack>
+        <Section title="Customer problems behind it">
+          <Stack space="space.100">
+            {problems.map((problem) => <Inline key={problem.id} space="space.100" alignBlock="center"><TitleLink onClick={() => navigate("problems", problem.id)}>{problem.title}</TitleLink><StatusLozenge status={problem.status} /></Inline>)}
+          </Stack>
+        </Section>
       ) : null}
-      <Stack space="space.100">
-        <Heading size="small">What customers said</Heading>
+      <Section title="What customers said" description={shareable ? "Share evidence on the issue posts a summary of these reports as a Jira comment, so the team sees who is asking." : undefined}>
         {linked.length === 0 ? <Text color="color.text.subtle">No customer reports are linked to this work yet.</Text> : null}
         {linked.slice(0, 10).map((feedback) => <Quote key={feedback.id} text={shorten(feedback.feedbackText, 400)} who={`${feedback.customerName} · ${feedback.company} · ${formatDate(feedback.occurredAt)}`} />)}
         {linked.length > 10 ? <Text color="color.text.subtle">{`And ${linked.length - 10} more.`}</Text> : null}
-      </Stack>
-      {shareable ? (
-        <Box xcss={subtlePanel}>
-          <Stack space="space.100">
-            <Text>Post a summary of this customer evidence as a comment on the Jira issue, so the team sees who is asking.</Text>
-            <Inline><Button isDisabled={busy || !issueKey} onClick={async () => {
-              setBusy(true);
-              try {
-                const quotes = linked.slice(0, 5).map((feedback) => `> ${feedback.feedbackText.replace(/\s+/g, " ").slice(0, 280)}\n> — ${feedback.customerName}, ${feedback.company}`).join("\n\n");
-                const comment = `## Customer evidence (Happy Morse)\n\n**${plural(linked.length, "customer request")} from ${plural(item.demand.accountCount, "account")}${item.demand.totalArr ? ` totalling ${formatMoney(item.demand.totalArr, item.demand.currency)} ARR` : ""}.**\n\n${quotes}`;
-                await request({ action: "push-jira-evidence", contextItemId: item.id, approvalConfirmed: true }, { issueKey, comment });
-                await refresh();
-                notify(`Shared on ${issueKey}.`);
-              } catch (error) {
-                notify(error instanceof Error ? error.message : "The comment could not be posted.", { tone: "error" });
-              } finally { setBusy(false); }
-            }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update the evidence comment" : "Share evidence on the issue"}</Button></Inline>
-          </Stack>
-        </Box>
-      ) : null}
+      </Section>
     </Stack>
   );
 }
@@ -152,46 +152,52 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
   const search = query.trim().toLowerCase();
   const filtered = items.filter((item) => (status === "all" || item.status === status)
     && (!search || [item.title, item.description, item.demand.identifier ?? ""].some((value) => value.toLowerCase().includes(search))));
+  const withDemand = items.filter((item) => item.feedbackCount > 0).length;
   return (
     <Stack space="space.300">
-      <PageHeader kicker="Product Backlog" title="Product Backlog" description="Your Jira work, with the customer demand behind each item. Customer reports are filed here instead of creating duplicate problems." />
+      <PageHeader title="Product Backlog" description="Your Jira work, with the customer demand behind each item." actions={items.length > 0 ? <SyncButton /> : null} />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
-      {items.length > 0 ? <Inline alignInline="end"><SyncButton /></Inline> : null}
-      <Inline space="space.400">
-        <Stack space="space.025"><Heading size="medium">{String(items.length)}</Heading><Text size="small" color="color.text.subtle">Work items</Text></Stack>
-        <Stack space="space.025"><Heading size="medium">{String(items.filter((item) => item.feedbackCount > 0).length)}</Heading><Text size="small" color="color.text.subtle">With customer demand</Text></Stack>
-        <Stack space="space.025"><Heading size="medium">{String(items.reduce((sum, item) => sum + item.feedbackCount, 0))}</Heading><Text size="small" color="color.text.subtle">Customer reports filed</Text></Stack>
-      </Inline>
       {items.length === 0 ? (
         <EmptyState header="Your Jira backlog hasn’t synced yet" description={user.admin ? "Choose the Jira projects Happy Morse should read, and their issues appear here." : "Ask a Jira administrator to sync the projects Happy Morse should read."} primaryAction={<SyncButton appearance="primary" />} />
       ) : (
-        <Stack space="space.200">
-          <Inline space="space.150" alignBlock="center" shouldWrap>
-            <Box xcss={searchBox}><Textfield placeholder="Title or issue key" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
-            <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === status)} onChange={(value: { value: string } | null) => setStatus(value?.value ?? "all")} /></Box>
-            <Text color="color.text.subtle">{`${filtered.length} of ${items.length}`}</Text>
-          </Inline>
-          <DynamicTable
-            head={{ cells: [
-              { key: "work", content: "Work item" },
-              { key: "type", content: "Type" },
-              { key: "status", content: "Status" },
-              { key: "demand", content: "Customer demand" },
-              { key: "last", content: "Last report" },
-            ] }}
-            rows={filtered.map((item) => ({
-              key: item.id,
-              cells: [
-                { key: "work", content: <Button appearance="subtle" spacing="none" onClick={() => navigate("backlog", item.id)}>{`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${shorten(item.title, 70)}`}</Button> },
-                { key: "type", content: <Lozenge>{plainLabel(item.type)}</Lozenge> },
-                { key: "status", content: <Text>{item.status}</Text> },
-                { key: "demand", content: <Text>{item.feedbackCount ? `${plural(item.feedbackCount, "report")} · ${plural(item.affectedAccounts.length, "company")}${item.demand.totalArr ? ` · ${formatMoney(item.demand.totalArr, item.demand.currency)} ARR` : ""}` : "–"}</Text> },
-                { key: "last", content: <Text>{item.demand.lastEvidenceAt ? formatDate(item.demand.lastEvidenceAt) : "–"}</Text> },
-              ],
-            }))}
-            rowsPerPage={25}
-          />
-        </Stack>
+        <>
+          <Section>
+            <Facts items={[
+              { label: "Work items", value: String(items.length) },
+              { label: "With customer demand", value: String(withDemand) },
+              { label: "Customer reports filed", value: String(items.reduce((sum, item) => sum + item.feedbackCount, 0)) },
+            ]} />
+          </Section>
+          <Section>
+            <Toolbar count={`${filtered.length} of ${items.length}`}>
+              <Box xcss={searchBox}><Textfield placeholder="Search by title or issue key" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+              <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === status)} onChange={(value: { value: string } | null) => setStatus(value?.value ?? "all")} /></Box>
+            </Toolbar>
+            <DynamicTable
+              head={{ cells: [
+                { key: "work", content: "Work item", width: 40 },
+                { key: "status", content: "Status", width: 12 },
+                { key: "companies", content: "Companies", width: 11 },
+                { key: "arr", content: "ARR asking", width: 12 },
+                { key: "reports", content: "Reports", width: 10 },
+                { key: "last", content: "Last report", width: 15 },
+              ] }}
+              rows={filtered.map((item) => ({
+                key: item.id,
+                cells: [
+                  { key: "work", content: <Cell main={<TitleLink onClick={() => navigate("backlog", item.id)}>{`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}</TitleLink>} sub={typeLabel(item.type)} /> },
+                  { key: "status", content: <Lozenge>{item.status}</Lozenge> },
+                  { key: "companies", content: <Text>{item.feedbackCount ? String(item.demand.accountCount) : "–"}</Text> },
+                  { key: "arr", content: <Text>{formatMoney(item.demand.totalArr, item.demand.currency) || "–"}</Text> },
+                  { key: "reports", content: <Text>{item.feedbackCount ? String(item.feedbackCount) : "–"}</Text> },
+                  { key: "last", content: <Text>{formatAgo(item.demand.lastEvidenceAt) || "–"}</Text> },
+                ],
+              }))}
+              emptyView={<Text color="color.text.subtle">No work items match your search.</Text>}
+              rowsPerPage={25}
+            />
+          </Section>
+        </>
       )}
     </Stack>
   );

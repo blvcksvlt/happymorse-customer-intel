@@ -12,6 +12,7 @@ export const sections = [
   { route: "feedback", label: "Customer Feedback" },
   { route: "problems", label: "Customer Problems" },
   { route: "backlog", label: "Product Backlog" },
+  { route: "artifacts", label: "Artifacts" },
   { route: "history", label: "Decision History" },
 ] as const;
 

@@ -3,7 +3,7 @@ import { BarChart, Box, Button, DonutChart, EmptyState, Heading, HorizontalBarCh
 import { useWorkspace } from "./workspace";
 import { coverageRows, dateRange, decisionFlow, impactRows, postShipRows, problemTrendRows, rangeOptions, snapshotForRange, type RangeKey } from "./analytics";
 import { plural } from "./format";
-import { PageHeader, WorkspaceStatusNotice, filterBox, panel } from "./ui";
+import { PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
 
 // Home: customer-demand analytics, product coverage and decision health, drawn with Atlassian charts.
 
@@ -16,17 +16,7 @@ function greeting() {
 }
 
 function Card({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  return (
-    <Box xcss={panel}>
-      <Stack space="space.150">
-        <Stack space="space.050">
-          <Heading size="small">{title}</Heading>
-          <Text size="small" color="color.text.subtle">{description}</Text>
-        </Stack>
-        {children}
-      </Stack>
-    </Box>
-  );
+  return <Section title={title} description={description}>{children}</Section>;
 }
 
 function Empty({ message, action, onAction }: { message: string; action?: string; onAction?: () => void }) {
@@ -61,7 +51,7 @@ export function HomePage() {
 
   return (
     <Stack space="space.300">
-      <PageHeader kicker="Home" title={`${greeting()}, ${user.name.split(" ")[0]}.`} description="Your customer-demand picture, product coverage, and decision health in one place." />
+      <PageHeader title="Home" description={`${greeting()}, ${user.name.split(" ")[0]}. Your customer demand, product coverage and decisions in one place.`} />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {setupNeeded ? (
         <SectionMessage appearance="discovery" title="Finish setting up Happy Morse">
@@ -77,16 +67,15 @@ export function HomePage() {
             <Stack space="space.050">
               <Text size="small" color="color.text.subtle">{item.label}</Text>
               <Heading size="large">{String(item.value)}</Heading>
-              <Text size="small">{item.note}</Text>
+              <Text size="small" color="color.text.subtle">{item.note}</Text>
             </Stack>
           </Pressable>
         ))}
       </Inline>
       <Inline spread="space-between" alignBlock="end">
         <Stack space="space.050">
-          <Text size="small" weight="medium" color="color.text.subtle">CUSTOMER DEMAND</Text>
           <Heading size="medium">What needs attention</Heading>
-          <Text size="small" color="color.text.subtle">Charts use customer evidence and decisions from the selected period. Product-work stages show their current status.</Text>
+          <Text size="small" color="color.text.subtle">Charts use customer reports and decisions from the selected period.</Text>
         </Stack>
         <Box xcss={filterBox}>
           <Select options={rangeOptions} value={rangeOptions.find((item) => item.value === rangeKey)} onChange={(value: { value: RangeKey } | null) => setRangeKey(value?.value ?? "all")} />
@@ -101,17 +90,17 @@ export function HomePage() {
 
       <Inline space="space.200" shouldWrap alignBlock="start">
         <Box xcss={chartColumn}>
-          <Card title="Problem-impact ranking" description="The highest-impact problems using companies, ARR, severity, recency, and trend.">
+          <Card title="Biggest customer problems" description="Ranked by companies affected, revenue, severity and how recent the reports are. Bars show companies affected.">
             {impact.length === 0
               ? <Empty message="Impact rankings will appear once customer feedback has been grouped into customer problems." action="View feedback" onAction={() => navigate("feedback")} />
               : <Stack space="space.100">
-                <HorizontalBarChart data={impact} xAccessor="impact" yAccessor="problem" height={260} />
-                {impact.slice(0, 3).map((item) => <Button key={item.id} appearance="subtle" spacing="compact" onClick={() => navigate("problems", item.id)}>{`Open: ${item.problem}`}</Button>)}
+                <HorizontalBarChart data={impact} xAccessor="companies" yAccessor="problem" height={260} />
+                {impact.slice(0, 3).map((item) => <TitleLink key={item.id} onClick={() => navigate("problems", item.id)}>{item.problem}</TitleLink>)}
               </Stack>}
           </Card>
         </Box>
         <Box xcss={chartColumn}>
-          <Card title="Demand-to-plan coverage" description="Where customer demand sits across your Jira work: uncovered, backlog, planned, in progress, or shipped.">
+          <Card title="Is the demand planned?" description="Where customer demand sits in your Jira work: not planned, backlog, planned, in progress or shipped.">
             {coverageTotal === 0
               ? <Empty message="Plan coverage will appear once customer feedback is linked to Jira work." action="View backlog" onAction={() => navigate("backlog")} />
               : <DonutChart data={coverage.filter((item) => item.value > 0)} colorAccessor="stage" valueAccessor="value" labelAccessor="stage" height={260} />}
@@ -121,7 +110,7 @@ export function HomePage() {
 
       <Inline space="space.200" shouldWrap alignBlock="start">
         <Box xcss={chartColumn}>
-          <Card title="Decision flow and ageing" description="Decisions made in the period, their cycle time, and problems still waiting for one.">
+          <Card title="Decisions" description="Decisions made in the period, how long they took, and problems still waiting for one.">
             {ranged.decisions.length === 0
               ? <Empty message="Decision analytics will appear after you commit, defer, or decline your first customer problem." action="Review Decision Inbox" onAction={() => navigate("inbox")} />
               : <Stack space="space.150">
@@ -135,7 +124,7 @@ export function HomePage() {
           </Card>
         </Box>
         <Box xcss={chartColumn}>
-          <Card title="Post-ship demand" description="New feedback in the period linked to work that is currently done.">
+          <Card title="Reports after shipping" description="New customer reports about work that is already done.">
             {postShip.length === 0
               ? <Empty message="No new feedback for shipped work was recorded in this period." action="View backlog" onAction={() => navigate("backlog")} />
               : <HorizontalBarChart data={postShip} xAccessor="reports" yAccessor="work" height={220} />}

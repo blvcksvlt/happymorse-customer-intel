@@ -4,7 +4,7 @@ import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, panel, searchBox, subtlePanel } from "./ui";
+import { Cell, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 
 const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
 const mappingLabel = xcss({ width: "200px" });
@@ -13,12 +13,15 @@ const mappingSelect = xcss({ width: "320px" });
 // Customer Feedback: every report, wherever it came from in Jira (Service Management requests,
 // Customer feedback issues, CSV imports, notes added here), with Happy Morse's analysis.
 
+/** Shown only when a report is not simply filed: still being read, failed, stopped, or not about the product. */
 function statusLozenge(item: FeedbackView) {
   if (item.analysisStatus === "failed") return <Lozenge appearance="removed">Needs attention</Lozenge>;
   if (item.analysisStatus === "cancelled") return <Lozenge appearance="default">Stopped</Lozenge>;
-  if (!item.analysis) return <Lozenge appearance="inprogress">Analyzing</Lozenge>;
-  return item.analysis.productRelevant ? <Lozenge appearance="success">Analyzed</Lozenge> : <Lozenge appearance="default">Not product relevant</Lozenge>;
+  if (!item.analysis) return <Lozenge appearance="inprogress">Reading</Lozenge>;
+  return item.analysis.productRelevant ? null : <Lozenge appearance="default">Not about the product</Lozenge>;
 }
+
+const sourceLabel = (source: string) => source.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function sourceUrl(item: FeedbackView) {
   const match = /(https:\/\/\S+\/browse\/[A-Z][A-Z0-9_]+-\d+)/.exec(item.notes ?? "");
@@ -39,63 +42,46 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
   const problems = snapshot.opportunities.filter((problem) => problem.id !== item.opportunity?.id).map((problem) => ({ label: problem.title, value: problem.id }));
   return (
     <Stack space="space.300">
-      <Inline><Button appearance="subtle" onClick={() => navigate("feedback")}>← Customer Feedback</Button></Inline>
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">{statusLozenge(item)}<Lozenge>{item.source}</Lozenge></Inline>
-        <Heading size="large">{`${item.customerName} · ${item.company}`}</Heading>
-      </Stack>
-      <Facts items={[
-        { label: "Company", value: item.company },
-        { label: "ARR", value: item.account?.arr ? formatMoney(item.account.arr, item.account.currency) : item.customerValue || "Not provided" },
-        ...(item.account?.segment ? [{ label: "Segment", value: item.account.segment }] : []),
-        { label: "Source", value: item.source },
-        { label: "Received", value: formatDate(item.occurredAt) },
-      ]} />
-      <Box xcss={panel}>
-        <Stack space="space.100">
-          <Heading size="small">Customer report</Heading>
-          <Text>{item.feedbackText}</Text>
-          {link ? <Link href={link} openNewTab>Open in Jira</Link> : null}
-        </Stack>
-      </Box>
+      <PageHeader
+        back={{ label: "Back to Customer Feedback", onClick: () => navigate("feedback") }}
+        meta={<><Lozenge>{sourceLabel(item.source)}</Lozenge>{statusLozenge(item)}</>}
+        title={`${item.customerName} · ${item.company}`}
+        description={`Received ${formatDate(item.occurredAt)}`}
+        actions={link ? <Button iconBefore="shortcut" onClick={() => openUrl(link)}>Open in Jira</Button> : null}
+      />
+      <Section title="What they said">
+        <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
+        <Facts items={[
+          { label: "ARR", value: item.account?.arr ? formatMoney(item.account.arr, item.account.currency) : item.customerValue || "Not provided" },
+          { label: "Segment", value: item.account?.segment ?? "" },
+          { label: "Plan", value: item.account?.plan ?? "" },
+        ]} />
+      </Section>
       {item.analysis ? (
-        <Box xcss={panel}>
-          <Stack space="space.150">
-            <Inline space="space.100" alignBlock="center">
-              <Heading size="small">Happy Morse analysis</Heading>
-              <Lozenge appearance={item.analysis.productRelevant ? "success" : "default"}>{item.analysis.productRelevant ? "Product relevant" : "Not product relevant"}</Lozenge>
-            </Inline>
-            <Text>{item.analysis.pmExplanation}</Text>
-            <Facts items={[
-              { label: "Type", value: plainLabel(item.analysis.feedbackType) },
-              { label: "Sentiment", value: plainLabel(item.analysis.sentiment) },
-              { label: "Severity", value: plainLabel(item.analysis.severity) },
-              { label: "Urgency", value: plainLabel(item.analysis.urgency) },
-              { label: "Product area", value: item.analysis.productArea },
-            ]} />
-            <Stack space="space.025"><Text size="small" color="color.text.subtle">Underlying problem</Text><Text>{item.analysis.underlyingProblem}</Text></Stack>
-            <Stack space="space.025"><Text size="small" color="color.text.subtle">Requested outcome</Text><Text>{item.analysis.requestedOutcome}</Text></Stack>
-          </Stack>
-        </Box>
+        <Section title="What Happy Morse understood">
+          <Text>{item.analysis.pmExplanation}</Text>
+          <Facts items={[
+            { label: "Type", value: plainLabel(item.analysis.feedbackType) },
+            { label: "Severity", value: plainLabel(item.analysis.severity) },
+            { label: "Urgency", value: plainLabel(item.analysis.urgency) },
+            { label: "Sentiment", value: plainLabel(item.analysis.sentiment) },
+            { label: "Product area", value: item.analysis.productArea },
+          ]} />
+          <Stack space="space.050"><Text size="small" color="color.text.subtle">Underlying problem</Text><Text>{item.analysis.underlyingProblem}</Text></Stack>
+          <Stack space="space.050"><Text size="small" color="color.text.subtle">What they want</Text><Text>{item.analysis.requestedOutcome}</Text></Stack>
+        </Section>
       ) : (
-        <Box xcss={subtlePanel}>
-          <Stack space="space.100">
-            <Text weight="semibold">{item.analysisStatus === "failed" ? "Analysis needs attention" : item.analysisStatus === "cancelled" ? "Analysis stopped" : "Analysis in progress"}</Text>
-            <Text>{item.analysisError || "Happy Morse is interpreting the customer problem."}</Text>
-          </Stack>
-        </Box>
+        <Section title={item.analysisStatus === "failed" ? "Happy Morse couldn’t read this report" : item.analysisStatus === "cancelled" ? "Reading was stopped" : "Happy Morse is reading this report"}
+          actions={["failed", "cancelled"].includes(item.analysisStatus) ? <Button isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Reading again."); }}>{busy === "retry" ? "Restarting…" : "Try again"}</Button> : null}>
+          <Text color="color.text.subtle">{item.analysisError || "It will be filed under a customer problem or a work item when it’s done."}</Text>
+        </Section>
       )}
-      {["failed", "cancelled"].includes(item.analysisStatus) ? (
-        <Inline><Button isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Analysis restarted."); }}>{busy === "retry" ? "Restarting…" : "Retry analysis"}</Button></Inline>
-      ) : null}
-      <Stack space="space.100">
-        <Heading size="small">Where this report lives</Heading>
-        {item.opportunity ? <Inline space="space.100" alignBlock="center"><Text>Customer problem:</Text><Button appearance="subtle" onClick={() => navigate("problems", item.opportunity!.id)}>{item.opportunity.title}</Button></Inline> : null}
+      <Section title="Filed under">
+        {item.opportunity ? <Inline space="space.100" alignBlock="center"><Text color="color.text.subtle">Customer problem</Text><TitleLink onClick={() => navigate("problems", item.opportunity!.id)}>{item.opportunity.title}</TitleLink></Inline> : null}
         {item.matchedContext.map((context) => (
           <Inline key={context.id} space="space.100" alignBlock="center">
-            <Text>Existing work:</Text>
-            <Button appearance="subtle" onClick={() => navigate("backlog", context.id)}>{`${context.identifier ? `${context.identifier} ` : ""}${context.title}`}</Button>
-            <Text size="small" color="color.text.subtle">{context.matchReason}</Text>
+            <Text color="color.text.subtle">Jira work</Text>
+            <TitleLink onClick={() => navigate("backlog", context.id)}>{`${context.identifier ? `${context.identifier} ` : ""}${context.title}`}</TitleLink>
           </Inline>
         ))}
         {!item.opportunity && item.matchedContext.length === 0 ? <Text color="color.text.subtle">Not filed under a problem or work item yet.</Text> : null}
@@ -105,12 +91,11 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
             <Button isDisabled={!target || Boolean(busy)} onClick={() => { void run("move", { action: "move-feedback", feedbackIds: [item.id], fromOpportunityId: item.opportunity?.id ?? null, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Button>
           </Inline>
         ) : null}
-      </Stack>
+      </Section>
       {item.relevantMemory.length > 0 ? (
-        <Stack space="space.100">
-          <Heading size="small">Earlier decisions on this</Heading>
+        <Section title="Earlier decisions on this">
           {item.relevantMemory.map((memory) => <Text key={memory.id}>{`${plainLabel(memory.decision)}: ${memory.opportunityTitle} (${formatDate(memory.createdAt)}). ${memory.rationale}`}</Text>)}
-        </Stack>
+        </Section>
       ) : null}
       {user.admin ? (
         <Inline>
@@ -284,52 +269,54 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
   const selected = snapshot.feedback.find((item) => item.id === selectedId);
   if (selected) return <FeedbackDetail item={selected} />;
   const sources = [...new Set(snapshot.feedback.map((item) => item.source))].sort();
-  const options = [{ label: "All sources", value: "all" }, ...sources.map((value) => ({ label: value, value }))];
+  const options = [{ label: "All sources", value: "all" }, ...sources.map((value) => ({ label: sourceLabel(value), value }))];
   const search = query.trim().toLowerCase();
   const items = [...snapshot.feedback].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).filter((item) => (source === "all" || item.source === source)
     && (!search || [item.feedbackText, item.customerName, item.company, item.analysis?.underlyingProblem ?? "", item.opportunity?.title ?? ""].some((value) => value.toLowerCase().includes(search))));
   const companies = new Set(snapshot.feedback.map((item) => item.company)).size;
   return (
     <Stack space="space.300">
-      <PageHeader kicker="Customer Feedback" title="Customer Feedback" description={`${plural(snapshot.feedback.length, "report")} from ${plural(companies, "company")}. Service Management requests and Customer feedback issues arrive here on their own.`}>
-        <Button appearance="primary" onClick={() => setAdding(true)}>Add feedback</Button>
-      </PageHeader>
+      <PageHeader
+        title="Customer Feedback"
+        description={`${plural(snapshot.feedback.length, "report")} from ${plural(companies, "company", "companies")}. Service Management requests and Customer feedback issues arrive here on their own.`}
+        actions={<Button appearance="primary" iconBefore="add" onClick={() => setAdding(true)}>Add feedback</Button>}
+      />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
-      {snapshot.unassignedFeedbackCount > 0 ? <Text color="color.text.subtle">{`${plural(snapshot.unassignedFeedbackCount, "report")} not filed under a problem or work item yet.`}</Text> : null}
       {snapshot.feedback.length === 0 ? (
         <EmptyState header="No customer feedback yet"
           description="Choose your Jira Service Management projects in Jira settings → Apps → Happy Morse, create issues of the Customer feedback type (or label them customer-feedback), or use Add feedback to upload a CSV." />
       ) : (
-        <Stack space="space.200">
-          <Inline space="space.150" alignBlock="center" shouldWrap>
-            <Box xcss={searchBox}><Textfield placeholder="Customer, company, or what they said" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+        <Section>
+          <Toolbar count={`${items.length} of ${snapshot.feedback.length}${snapshot.unassignedFeedbackCount ? ` · ${snapshot.unassignedFeedbackCount} not filed yet` : ""}`}>
+            <Box xcss={searchBox}><Textfield placeholder="Search customers, companies or what they said" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
             <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === source)} onChange={(value: { value: string } | null) => setSource(value?.value ?? "all")} /></Box>
-            <Text color="color.text.subtle">{`${items.length} of ${snapshot.feedback.length}`}</Text>
-          </Inline>
+          </Toolbar>
           <DynamicTable
             head={{ cells: [
-              { key: "report", content: "Report" },
-              { key: "customer", content: "Customer" },
-              { key: "problem", content: "Customer problem" },
-              { key: "status", content: "Analysis" },
-              { key: "date", content: "Received" },
+              { key: "customer", content: "Customer", width: 20 },
+              { key: "report", content: "What they said", width: 44 },
+              { key: "filed", content: "Filed under", width: 24 },
+              { key: "date", content: "Received", width: 12 },
             ] }}
             rows={items.map((item) => ({
               key: item.id,
               cells: [
-                { key: "report", content: <Stack space="space.025"><Button appearance="subtle" spacing="none" onClick={() => navigate("feedback", item.id)}>{shorten(item.feedbackText, 90)}</Button><Text size="small" color="color.text.subtle">{item.source}</Text></Stack> },
-                { key: "customer", content: <Text>{`${item.customerName} · ${item.company}`}</Text> },
-                { key: "problem", content: item.opportunity ? <Button appearance="subtle" spacing="none" onClick={() => navigate("problems", item.opportunity!.id)}>{shorten(item.opportunity.title, 50)}</Button> : <Text color="color.text.subtle">–</Text> },
-                { key: "status", content: statusLozenge(item) },
+                { key: "customer", content: <Cell main={<TitleLink onClick={() => navigate("feedback", item.id)}>{item.customerName}</TitleLink>} sub={item.company} /> },
+                { key: "report", content: <Stack space="space.050"><Text maxLines={2}>{item.feedbackText}</Text><Inline space="space.100" alignBlock="center"><Text size="small" color="color.text.subtle">{sourceLabel(item.source)}</Text>{statusLozenge(item)}</Inline></Stack> },
+                { key: "filed", content: item.opportunity
+                  ? <TitleLink onClick={() => navigate("problems", item.opportunity!.id)}>{shorten(item.opportunity.title, 60)}</TitleLink>
+                  : item.matchedContext[0]
+                    ? <TitleLink onClick={() => navigate("backlog", item.matchedContext[0]!.id)}>{shorten(`${item.matchedContext[0].identifier ? `${item.matchedContext[0].identifier} ` : ""}${item.matchedContext[0].title}`, 60)}</TitleLink>
+                    : <Text color="color.text.subtle">Not filed yet</Text> },
                 { key: "date", content: <Text>{formatDate(item.occurredAt)}</Text> },
               ],
             }))}
+            emptyView={<Text color="color.text.subtle">No reports match your search.</Text>}
             rowsPerPage={25}
           />
-        </Stack>
+        </Section>
       )}
       <ModalTransition>{adding ? <AddFeedback onClose={() => setAdding(false)} /> : null}</ModalTransition>
     </Stack>
   );
 }
-
