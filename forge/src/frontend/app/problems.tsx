@@ -14,7 +14,7 @@ import { ImpactLozenge, PageHeader, Quote, StatusLozenge, TrendLozenge, Workspac
 
 const decidedStatuses = ["accepted", "rejected", "deferred"];
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
-type Choice = "accepted" | "deferred" | "rejected";
+export type Choice = "accepted" | "deferred" | "rejected";
 
 function whyNow(opportunity: OpportunityView, snapshot: WorkspaceSnapshot) {
   const reasons: string[] = [];
@@ -83,7 +83,7 @@ function ReportActions({ opportunity, feedbackId }: { opportunity: OpportunityVi
   );
 }
 
-function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { opportunity: OpportunityView; choice: Choice; onCancel: () => void; onDecided: (message: string) => void }) {
+export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { opportunity: OpportunityView; choice: Choice; onCancel: () => void; onDecided: (message: string) => void }) {
   const { request, refresh } = useWorkspace();
   const revisit = suggestedRevisit(opportunity);
   const [reason, setReason] = useState("");

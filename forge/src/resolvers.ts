@@ -10,6 +10,7 @@ import { commentChallengeOnIssue, createIssueForProblem, problemSubject, problem
 import { getSettings, saveSettings } from "./sync";
 import { workspace } from "./backend";
 import { actingUser } from "./people";
+import { boundContext, inboxChat, pickQuickDecisions, type ChatTurn } from "./inbox-agent";
 import { addComment, markdownToAdf } from "./jira";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
 import { publishPlanToJira, type ReviewedPlan } from "./delivery";
@@ -257,6 +258,28 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
 resolver.define("getProjects", async () => {
   try {
     return { projects: await listProjects("user") };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+// ── Decision Inbox agent (app page) ──
+
+resolver.define("pickQuickDecisions", async ({ payload }) => {
+  try {
+    return await pickQuickDecisions(boundContext(payload.context));
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("inboxChat", async ({ payload }) => {
+  try {
+    const message = String(payload.message ?? "").trim();
+    if (!message) throw new Error("Type a question first.");
+    const history = (Array.isArray(payload.history) ? payload.history : [])
+      .filter((turn: ChatTurn) => turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string") as ChatTurn[];
+    return await inboxChat(boundContext(payload.context), history, message);
   } catch (error) {
     return errorResult(error);
   }

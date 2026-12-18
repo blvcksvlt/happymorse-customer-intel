@@ -68,7 +68,7 @@ function App() {
   return (
     <WorkspaceContext.Provider value={workspace}>
       <Box xcss={page}>
-        {route === "inbox" ? <InboxPage />
+        {route === "inbox" ? <InboxPage selectedId={id} />
           : route === "feedback" ? <FeedbackPage selectedId={id} />
             : route === "problems" ? <ProblemsPage selectedId={id} />
               : route === "backlog" ? <BacklogPage selectedId={id} />
