@@ -4,7 +4,7 @@ import type { ProductContextItemView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
 type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
 
@@ -95,9 +95,9 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
     try {
       const quotes = linked.slice(0, 5).map((feedback) => `> ${feedback.feedbackText.replace(/\s+/g, " ").slice(0, 280)}\n> — ${feedback.customerName}, ${feedback.company}`).join("\n\n");
       const comment = `## Customer evidence (Happy Morse)\n\n**${plural(linked.length, "customer request")} from ${plural(item.demand.accountCount, "account")}${item.demand.totalArr ? ` totalling ${formatMoney(item.demand.totalArr, item.demand.currency)} ARR` : ""}.**\n\n${quotes}`;
-      await request({ action: "push-jira-evidence", contextItemId: item.id, approvalConfirmed: true }, { issueKey, comment });
+      const result = await request({ action: "push-jira-evidence", contextItemId: item.id, approvalConfirmed: true }, { issueKey, comment }) as { updated?: boolean };
       await refresh();
-      notify(`Shared on ${issueKey}.`);
+      notify(result?.updated ? `Updated the evidence comment on ${issueKey}.` : `Posted the evidence comment on ${issueKey}.`);
     } catch (error) {
       notify(error instanceof Error ? error.message : "The comment could not be posted.", { tone: "error" });
     } finally { setBusy(false); }
@@ -109,8 +109,8 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
         meta={<><Lozenge>{typeLabel(item.type)}</Lozenge><Lozenge>{item.status}</Lozenge></>}
         title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
         actions={<>
-          {item.url ? <Btn iconBefore="shortcut" onClick={() => openUrl(item.url!)}>Open in Jira</Btn> : null}
-          {shareable ? <Btn appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update evidence comment" : "Share evidence on the issue"}</Btn> : null}
+          {issueKey || item.url ? <Btn iconBefore="shortcut" onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>Open in Jira</Btn> : null}
+          {shareable ? <Btn appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update comment on issue" : "Post evidence to issue"}</Btn> : null}
         </>}
       />
       <Section title="Customer demand">
@@ -130,7 +130,7 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
           </Stack>
         </Section>
       ) : null}
-      <Section title="What customers said" description={shareable ? "Share evidence on the issue posts a summary of these reports as a Jira comment, so the team sees who is asking." : undefined}>
+      <Section title="What customers said" description={shareable ? "Post these reports as a comment on the Jira issue, so whoever works on it sees which customers are asking and why. Updating edits that same comment." : undefined}>
         {linked.length === 0 ? <Text color="color.text.subtle">No customer reports are linked to this work yet.</Text> : null}
         {linked.slice(0, 10).map((feedback) => <Quote key={feedback.id} text={shorten(feedback.feedbackText, 400)} who={`${feedback.customerName} · ${feedback.company} · ${formatDate(feedback.occurredAt)}`} />)}
         {linked.length > 10 ? <Text color="color.text.subtle">{`And ${linked.length - 10} more.`}</Text> : null}

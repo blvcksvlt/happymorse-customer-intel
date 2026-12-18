@@ -139,6 +139,21 @@ export async function createIssue(as: Caller, input: { projectKey: string; summa
   return getIssue(as, created.id);
 }
 
+/**
+ * Keeps one Happy Morse comment per issue: finds the earlier comment whose text contains `marker` and
+ * edits it, so "Update" doesn't pile up comments. Posts a new one when there is none, or when the
+ * earlier one can't be edited (for example, someone else posted it).
+ */
+export async function upsertComment(as: Caller, issueIdOrKey: string, body: AdfDoc, marker: string) {
+  const page = await jira<{ comments?: Array<{ id: string; body?: unknown }> }>(as, route`/rest/api/3/issue/${issueIdOrKey}/comment?orderBy=-created&maxResults=100`).catch(() => null);
+  const earlier = page?.comments?.find((comment) => JSON.stringify(comment.body ?? "").includes(marker));
+  if (earlier) {
+    const updated = await jira<{ id?: string }>(as, route`/rest/api/3/issue/${issueIdOrKey}/comment/${earlier.id}`, { method: "PUT", body: { body } }).catch(() => null);
+    if (updated) return { id: updated.id ?? earlier.id, updated: true };
+  }
+  return { id: await addComment(as, issueIdOrKey, body), updated: false };
+}
+
 export async function addComment(as: Caller, issueIdOrKey: string, body: AdfDoc) {
   const created = await jira<{ id?: string }>(as, route`/rest/api/3/issue/${issueIdOrKey}/comment`, { method: "POST", body: { body } });
   return created?.id ?? null;

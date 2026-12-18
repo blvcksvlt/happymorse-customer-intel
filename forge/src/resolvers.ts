@@ -11,7 +11,7 @@ import { getSettings, saveSettings } from "./sync";
 import { workspace } from "./backend";
 import { actingUser } from "./people";
 import { boundContext, inboxChat, pickQuickDecisions, type ChatTurn } from "./inbox-agent";
-import { addComment, markdownToAdf } from "./jira";
+import { markdownToAdf, upsertComment } from "./jira";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
 import { publishPlanToJira, type ReviewedPlan } from "./delivery";
 import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
@@ -195,8 +195,8 @@ resolver.define("runAction", async ({ payload, context }) => {
       const comment = String(payload.comment ?? "").trim();
       if (!issueKey || !comment) throw new Error("This Jira issue could not be found.");
       if (!user.admin) throw new Error("Only a Jira administrator can share evidence on issues.");
-      const commentId = await addComment("user", issueKey, markdownToAdf(comment));
-      return { result: await workspace.action({ ...body, commentId }, user) };
+      const posted = await upsertComment("user", issueKey, markdownToAdf(comment), "Customer evidence (Happy Morse)");
+      return { result: { ...(await workspace.action({ ...body, commentId: posted.id }, user) as object), updated: posted.updated } };
     }
     if (slowActions.has(body.action)) return await startJob({ type: "action", action: body, user });
     return { result: await workspace.action(body, user) };

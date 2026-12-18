@@ -119,8 +119,23 @@ export function NoticeBar() {
   );
 }
 
+/**
+ * Opens a link in a new tab. Jira issue links go through Jira's own issue target, which is the reliable
+ * way for an app page to open an issue; anything else opens as a URL. If the new tab is blocked, the
+ * link opens in this tab instead, so the click is never lost.
+ */
 export function openUrl(url: string) {
-  void router.open(url);
+  const issueKey = /\/browse\/([A-Z][A-Z0-9_]+-\d+)/.exec(url)?.[1];
+  const open = issueKey ? router.open({ target: "issue", issueKey }) : router.open(url);
+  void open
+    .catch(() => router.navigate(url))
+    .catch(() => notify("That link couldn’t be opened.", { tone: "error" }));
+}
+
+export function openIssue(issueKey: string, url?: string | null) {
+  void router.open({ target: "issue", issueKey })
+    .catch(() => (url ? router.navigate(url) : Promise.reject(new Error("no url"))))
+    .catch(() => notify(`${issueKey} couldn’t be opened.`, { tone: "error" }));
 }
 
 /** The top of every page: an obvious Back button on detail pages, the title, one line of context, and the page's actions. */
