@@ -8,6 +8,8 @@ describe("CSV upload", () => {
     const encoded = `data:text/csv;base64,${Buffer.from("text\nCafé").toString("base64")}`;
     expect(decodeFileData(encoded)).toBe("text\nCafé");
     expect(decodeFileData("plain,text")).toBe("plain,text");
+    expect(decodeFileData(Buffer.from("a,b\nCafé,2").toString("base64"))).toBe("a,b\nCafé,2");
+    expect(decodeFileData("feedback\nhello")).toBe("feedback\nhello");
   });
 
   test("guesses columns like the web app", () => {

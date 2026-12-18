@@ -37,15 +37,31 @@ const synonyms: Record<FeedbackField, string[]> = {
 export type CsvFile = { headers: string[]; rows: string[][] };
 export type Mapping = Partial<Record<FeedbackField, string>>;
 
-/** The file picker hands over a data URL (base64) or plain text. */
-export function decodeFileData(data: string): string {
-  const match = /^data:[^,]*?(;base64)?,/.exec(data);
-  if (!match) return data;
-  const payload = data.slice(match[0].length);
-  if (!match[1]) return decodeURIComponent(payload);
-  const binary = atob(payload);
+function base64Text(payload: string) {
+  const binary = atob(payload.replace(/\s+/g, ""));
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   return new TextDecoder("utf-8").decode(bytes);
+}
+
+/**
+ * The file picker hands over the file as a data URL, as bare base64, or as plain text, depending on
+ * the Atlassian host, so all three are accepted.
+ */
+export function decodeFileData(data: string): string {
+  const dataUrl = /^data:[^,]*?(;base64)?,/.exec(data);
+  if (dataUrl) {
+    const payload = data.slice(dataUrl[0].length);
+    return dataUrl[1] ? base64Text(payload) : decodeURIComponent(payload);
+  }
+  const compact = data.replace(/\s+/g, "");
+  // CSV text always has a comma or line break; base64 never has a comma.
+  if (compact.length >= 8 && compact.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
+    try {
+      const text = base64Text(compact);
+      if (!text.includes("\uFFFD") && /[,\n]/.test(text)) return text;
+    } catch { /* not base64 after all */ }
+  }
+  return data;
 }
 
 export function readCsv(text: string): CsvFile {
