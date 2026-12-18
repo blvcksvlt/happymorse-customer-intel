@@ -5,7 +5,7 @@ Happy Morse for Jira turns customer feedback into decisions inside Jira. Feedbac
 ## Where it lives in Jira
 
 - **Apps → Happy Morse** (a full app page with its own navigation):
-  - **Home**: trends over 12 weeks, 6 or 12 months: customer demand, growing problems, whether planning keeps up with demand, and time to decide.
+  - **Home**: what needs a decision, and trends for a chosen date range (last 3 days, this week, last week, last 30 days or custom) against the period before: customer demand and growing problems.
   - **Decision Inbox**: the to-do list. The next decisions to make, each with a preview and confirmation before anything changes.
   - **Customer Feedback**: every report and conversation with its analysis and where it was placed. Move, retry or delete a report, or add one by hand.
   - **Customer Problems**: every problem with a status filter; evidence, customer voices (move, split, remove), Happy Morse's recommendation, commit / not now / decline, merge, documents and **Create Jira work**, which creates an epic with child work items.
@@ -85,4 +85,4 @@ forge tunnel        # run functions locally against your site
 | --- | --- | --- |
 | Claude Sonnet 5.5 (`claude-sonnet-5-5`) via Forge LLMs, hosted by Atlassian | Forge (`src/inbox-agent.ts`) | Ask Happy Morse in the Decision Inbox: picks the two quick decisions from a fixed list of real actions and answers questions about the customer reports. Override the model with the Forge variable `HM_LLM_MODEL`. |
 | Rovo | Atlassian | The agent's conversation. It calls the actions above and uses only what they return. |
-| Gemma 4 and Gemini Embedding 2 (Gemini API) | Happy Morse server | The existing feedback pipeline: analysis, embeddings and matching documents and recommendations. |
+| OpenAI models chosen in DIE Console (today `gpt-6.2-sol`, `gpt-6-luna`, `gpt-6.1-terra` and `text-embedding-3-small`) | Happy Morse server | Reading and matching feedback, grouping it into problems, recommendations, decision reconsideration, documents and Jira work plans. |

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToAdf } from "../src/markdown";
 import { feedbackChannel } from "../src/intake-rules";
-import { allReports, compareWindows, decisionSpeed, decisionSpeedRows, demandRows, growingProblems, periods, planningRows } from "../src/frontend/app/analytics";
+import { allReports, buckets, compareCompanies, compareRange, demandRows, growingProblems, growthRows, previousRange, rangeFor } from "../src/frontend/app/analytics";
 import { withoutRepeatedFacts } from "../src/frontend/app/format";
 import type { WorkspaceSnapshot } from "../src/shared/contracts";
 
@@ -58,34 +58,50 @@ function snapshot(): WorkspaceSnapshot {
 }
 
 describe("home trends", () => {
-  const now = new Date("2026-12-18T12:00:00Z");
-  test("periods end today, weekly or monthly", () => {
-    const weeks = periods("12w", now);
-    expect(weeks).toHaveLength(12);
-    expect(weeks.at(-1)!.end).toBeGreaterThanOrEqual(now.getTime());
-    expect(periods("6m", now)).toHaveLength(6);
+  const now = new Date(2026, 11, 18, 12); // Friday, Dec 18 2026, local time
+  const day = (d: number, month = 11) => new Date(2026, month, d, 10).toISOString();
+  test("preset ranges", () => {
+    const three = rangeFor("3d", now)!;
+    expect(new Date(three.start).getDate()).toBe(16);
+    expect(buckets(three)).toHaveLength(3);
+    const week = rangeFor("thisWeek", now)!;
+    expect(new Date(week.start).getDay()).toBe(1);
+    expect(buckets(week)).toHaveLength(5);
+    const last = rangeFor("lastWeek", now)!;
+    expect([new Date(last.start).getDate(), new Date(last.end).getDate()]).toEqual([7, 13]);
+    expect(buckets(rangeFor("30d", now)!)).toHaveLength(30);
   });
-  test("demand counts reports and distinct companies per period", () => {
-    const rows = demandRows(allReports(snapshot()), periods("6m", now));
-    const december = rows.filter((row) => row.period === periods("6m", now).at(-1)!.label);
-    expect(december.find((row) => row.series === "Reports")!.value).toBe(2);
-    expect(december.find((row) => row.series === "Companies reporting")!.value).toBe(2);
+  test("custom ranges need both days in order, and long ones are grouped", () => {
+    expect(rangeFor("custom", now, { from: "2026-12-10", to: "2026-12-01" })).toBeNull();
+    expect(rangeFor("custom", now, { from: "2026-12-10" })).toBeNull();
+    const custom = rangeFor("custom", now, { from: "2026-12-01", to: "2026-12-31" })!;
+    expect(new Date(custom.end).getDate()).toBe(18);
+    expect(buckets(rangeFor("custom", now, { from: "2026-09-01", to: "2026-12-18" })!).length).toBe(16);
+    expect(buckets(rangeFor("custom", now, { from: "2026-01-01", to: "2026-12-18" })!).length).toBe(12);
   });
-  test("compares the last 28 days with the 28 before", () => {
-    const result = compareWindows(["2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z", "2026-11-02T00:00:00Z"], now.getTime());
-    expect(result).toEqual({ recent: 2, previous: 1, change: 100 });
+  test("the period before has the same length", () => {
+    const range = rangeFor("lastWeek", now)!;
+    const before = previousRange(range);
+    expect(before.end + 1).toBe(range.start);
+    expect(range.end - range.start).toBe(before.end - before.start);
   });
-  test("growing problems and planning split", () => {
-    const grown = growingProblems(snapshot().opportunities, now.getTime());
+  test("demand counts reports and distinct companies per day", () => {
+    const rows = demandRows(allReports(snapshot()), buckets(rangeFor("30d", now)!));
+    expect(rows.filter((row) => row.series === "Reports").reduce((sum, row) => sum + row.value, 0)).toBe(2);
+  });
+  test("compares the range with the period before", () => {
+    const range = rangeFor("thisWeek", now)!;
+    expect(compareRange([day(14), day(16), day(10), day(1)], range)).toEqual({ recent: 2, previous: 1, change: 100 });
+    const reports = [{ id: "1", company: "Acme", occurredAt: day(15) }, { id: "2", company: "acme ", occurredAt: day(16) }, { id: "3", company: "Beta", occurredAt: day(9) }];
+    expect(compareCompanies(reports, range)).toEqual({ recent: 1, previous: 1, change: 0 });
+  });
+  test("growing problems split new companies from returning ones", () => {
+    const grown = growingProblems(snapshot().opportunities, rangeFor("30d", now)!);
     expect(grown.map((item) => item.id)).toEqual(["b"]);
-    const planning = planningRows(snapshot().opportunities, periods("6m", now));
-    const last = planning.filter((row) => row.period === periods("6m", now).at(-1)!.label);
-    expect(last.find((row) => row.status === "Not planned")!.reports).toBe(1);
-    expect(last.find((row) => row.status === "Committed or in Jira")!.reports).toBe(1);
-  });
-  test("time to decide", () => {
-    expect(Math.round(decisionSpeed(snapshot(), now.getTime()).recent!)).toBe(10);
-    expect(decisionSpeedRows(snapshot(), periods("6m", now))).toEqual([{ period: periods("6m", now)[4]!.label, days: 10 }]);
+    const rows = growthRows(grown);
+    expect(rows.find((row) => row.kind === "New companies" && row.problem === "Problem b")!.companies).toBe(1);
+    const nothing = growingProblems(snapshot().opportunities, rangeFor("3d", now)!);
+    expect(nothing).toEqual([]);
   });
 });
 
