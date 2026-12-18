@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AdfRenderer, Box, Button, EmptyState, Inline, Lozenge, ModalTransition, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { AdfRenderer, Box, Button, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { call } from "../call";
@@ -36,7 +36,27 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(false);
+  const [revising, setRevising] = useState("");
+  const [reviseResult, setReviseResult] = useState<{ ok: true; version: number; instruction: string } | { ok: false; error: string } | null>(null);
   useEffect(() => { setContent(artifact.content); setEditing(false); }, [artifact.id, artifact.currentVersion]);
+  useEffect(() => { setReviseResult(null); }, [artifact.id]);
+
+  // The result shows right here, next to the request, not only in the notice at the top of the page.
+  async function revise() {
+    const asked = instruction.trim();
+    setRevising(asked);
+    setReviseResult(null);
+    setBusy("revise");
+    try {
+      await request({ action: "revise-artifact", artifactId: artifact.id, instruction: asked });
+      await refresh();
+      setReviseResult({ ok: true, version: artifact.currentVersion + 1, instruction: asked });
+      setInstruction("");
+      notify("Happy Morse wrote a new version.");
+    } catch (error) {
+      setReviseResult({ ok: false, error: error instanceof Error ? error.message : "That didn’t work. Try again." });
+    } finally { setBusy(""); }
+  }
 
   async function act(body: Parameters<typeof request>[0], label: string, done: string) {
     setBusy(label);
@@ -77,6 +97,27 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         </Inline>
       </Section>
 
+      <Section tone="happyMorse" title="Ask Happy Morse to change it" description="Say what to change. Happy Morse writes a new version below from the same customer reports. Documents are text, so ask for sections or tables rather than charts.">
+        <Inline space="space.100" alignBlock="center">
+          <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics as a table" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
+          <Btn appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={() => { void revise(); }}>{busy === "revise" ? "Writing…" : "Ask Happy Morse"}</Btn>
+        </Inline>
+        {busy === "revise" ? (
+          <SectionMessage appearance="information" title={`Writing version ${artifact.currentVersion + 1}`}>
+            <Text>{`“${revising}”. This takes up to a minute. You can keep reading.`}</Text>
+            <ProgressBar isIndeterminate ariaLabel="Writing a new version" />
+          </SectionMessage>
+        ) : reviseResult?.ok ? (
+          <SectionMessage appearance="success" title={`Version ${reviseResult.version} is ready`}>
+            <Text>{`Happy Morse applied “${reviseResult.instruction}”. The document below now shows the new version. Earlier versions are listed at the bottom.`}</Text>
+          </SectionMessage>
+        ) : reviseResult ? (
+          <SectionMessage appearance="error" title="Happy Morse couldn’t change the document">
+            <Text>{reviseResult.error}</Text>
+          </SectionMessage>
+        ) : null}
+      </Section>
+
       <Section
         title="Document"
         description="Every claim cites the customer reports it came from."
@@ -95,14 +136,6 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
           : <AdfRenderer document={markdownToAdf(artifact.content) as never} />}
       </Section>
 
-      <Section title="Ask Happy Morse to change it" description="Describe the change. Happy Morse writes a new version from the same customer reports.">
-        <Inline space="space.100" alignBlock="center">
-          <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics, shorten the summary" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
-          <Btn appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
-            if (await act({ action: "revise-artifact", artifactId: artifact.id, instruction }, "revise", "Happy Morse wrote a new version.")) setInstruction("");
-          }}>{busy === "revise" ? "Writing… (up to a minute)" : "Ask Happy Morse"}</Btn>
-        </Inline>
-      </Section>
 
       <Section title="Versions">
         <DataTable
