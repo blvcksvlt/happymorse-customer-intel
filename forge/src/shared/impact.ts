@@ -16,6 +16,14 @@ type OpportunityTrend = "new" | "growing" | "steady" | "cooling";
 
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 const urgencyRank: Record<string, number> = { low: 0, medium: 1, high: 2, immediate: 3 };
+
+/** The worst severity and urgency among the reports, in plain words. */
+export function seriousnessText(maxSeverity: number, maxUrgency: number) {
+  if (maxSeverity < 2 && maxUrgency < 2) return "No customer says it is serious or urgent";
+  const hurt = maxSeverity >= 2 ? `At least one customer finds it ${maxSeverity === 3 ? "critical" : "serious"}` : "No customer finds it serious";
+  const soon = maxUrgency >= 2 ? `at least one needs it ${maxUrgency === 3 ? "right away" : "soon"}` : "no one needs it urgently";
+  return `${hurt}${(maxSeverity >= 2) === (maxUrgency >= 2) ? ", and " : ", but "}${soon}`;
+}
 const dayMs = 86_400_000;
 export const trendWindowDays = 14;
 
@@ -72,7 +80,7 @@ export function computeImpact(evidence: ImpactEvidence[], now = new Date()) {
   const explanation = [
     `${accounts.size} ${accounts.size === 1 ? "company" : "companies"} affected`,
     totalArr > 0 ? `${formatArr(totalArr, currency)} ARR across ${arrKnownAccounts} ${arrKnownAccounts === 1 ? "company" : "companies"} with known ARR` : "No ARR recorded for these companies",
-    maxSeverity >= 2 || maxUrgency >= 2 ? `Highest severity ${severityLabel}, urgency ${urgencyLabel}` : "No high-severity or urgent reports",
+    seriousnessText(maxSeverity, maxUrgency),
     trend === "growing" ? `Growing: ${recentEvidence} reports in the last ${trendWindowDays} days vs ${previousEvidence} before`
       : trend === "new" ? `New in the last ${trendWindowDays} days`
         : trend === "cooling" ? `Quiet for ${daysSinceLastEvidence} days` : `Last report ${daysSinceLastEvidence === 0 ? "today" : `${daysSinceLastEvidence} days ago`}`,

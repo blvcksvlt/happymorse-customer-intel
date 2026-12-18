@@ -3,6 +3,7 @@ import { parseCsvRows } from "../src/csv";
 import { adfToText } from "../src/issue-record";
 import { fingerprintOf, healthOf, quotesFrom, scoreEvidence } from "../src/scoring";
 import type { BackendEvidence } from "../src/types";
+import { seriousnessText } from "../src/shared/impact";
 
 const now = new Date("2026-12-18T12:00:00Z");
 function report(id: string, company: string, daysAgo: number, extra: Partial<BackendEvidence> = {}): BackendEvidence {
@@ -61,4 +62,11 @@ describe("helpers", () => {
     expect(adfToText(doc)).toContain("Hello world");
     expect(adfToText(doc)).toContain("one");
   });
+});
+
+test("severity and urgency read as plain words", () => {
+  expect(seriousnessText(2, 0)).toBe("At least one customer finds it serious, but no one needs it urgently");
+  expect(seriousnessText(3, 3)).toBe("At least one customer finds it critical, and at least one needs it right away");
+  expect(seriousnessText(0, 2)).toBe("No customer finds it serious, but at least one needs it soon");
+  expect(seriousnessText(1, 1)).toBe("No customer says it is serious or urgent");
 });

@@ -249,7 +249,7 @@ function Review({ card }: { card: DecisionCard }) {
         back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
         meta={<><Lozenge appearance="inprogress">{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></>}
         title={card.question}
-        description={card.summary}
+        description={card.kind === "revisit" ? card.summary : undefined}
         actions={<>
           {opportunity
             ? <Btn onClick={() => navigate("problems", opportunity.id)}>Open problem</Btn>
