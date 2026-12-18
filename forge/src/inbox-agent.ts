@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { chat } from "@forge/llm";
 import { kvs } from "@forge/kvs";
+import { samplingFor } from "./llm-options";
 
 // The Decision Inbox agent, on Forge LLMs (Claude hosted by Atlassian). It does two things, both only
 // from the evidence the page sends and only with the actions the page lists:
@@ -53,7 +54,7 @@ export async function pickQuickDecisions(context: AgentContext): Promise<{ choic
   const cached = await kvs.get<{ choices: unknown }>(key);
   if (cached) return { choices: cached.choices, cached: true };
   const response = await chat({
-    model, temperature: 0, max_completion_tokens: 300,
+    model, ...samplingFor(model, 0), max_completion_tokens: 300,
     tools: [pickTool], tool_choice: { type: "function", function: { name: pickTool.function.name } },
     messages: [
       { role: "system", content: pickInstructions },
@@ -91,7 +92,7 @@ They confirm it with a button; you never claim an action is done. If no action i
 export async function inboxChat(context: AgentContext, history: ChatTurn[], message: string) {
   const turns = history.slice(-10).map((turn) => ({ role: turn.role, content: clip(turn.content, 2_000) }));
   const response = await chat({
-    model, temperature: 0.2, max_completion_tokens: 700,
+    model, ...samplingFor(model, 0.2), max_completion_tokens: 700,
     tools: [replyTool], tool_choice: { type: "function", function: { name: replyTool.function.name } },
     messages: [
       { role: "system", content: chatInstructions },
