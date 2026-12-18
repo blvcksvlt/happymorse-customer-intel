@@ -16,6 +16,8 @@ export type JobState = { state: "running" | "done" | "failed"; result: unknown; 
 /** Workflow actions that call an AI model or touch many records, so they run as jobs. */
 export const slowActions = new Set<WorkflowAction["action"]>([
   "generate-artifact", "revise-artifact", "recommend-opportunity", "retry-failed-processing", "add-conversation", "import-feedback",
+  // Creating a problem from reports writes its title and summary with AI.
+  "move-feedback", "split-opportunity",
 ]);
 
 export function newJobId() {

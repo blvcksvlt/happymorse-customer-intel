@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, ButtonGroup, EmptyState, Heading, Inline, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
-import type { ArtifactType, DecisionCard, DecisionCardCategory, OpportunityView } from "../../shared/contracts";
+import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney } from "./format";
 import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox, subtlePanel } from "./ui";
-import { type QuickAction, acceptPicks, cardOpportunity, defaultPicks, quickActionsFor } from "./quick-actions";
+import { type QuickAction, acceptPicks, cardOpportunity, cardWorkFeedback, defaultPicks, quickActionsFor } from "./quick-actions";
 import { DecisionPanel, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
 import { DocumentModal, documentLabel } from "./documents";
@@ -38,7 +38,7 @@ function reasonLine(card: DecisionCard) {
   return card.evidence.slice(0, 4).map((item) => `${item.label}: ${item.value}`).join(" · ");
 }
 
-function agentContext(card: DecisionCard, opportunity: OpportunityView | null, actions: QuickAction[]) {
+function agentContext(card: DecisionCard, opportunity: OpportunityView | null, actions: QuickAction[], workFeedback: FeedbackView[] = []) {
   return {
     card: {
       id: card.id, fingerprint: card.fingerprint, kind: card.kind, question: card.question, summary: card.summary, view: card.view.text,
@@ -49,6 +49,12 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
       companies: opportunity.affectedAccounts.length, totalArr: opportunity.totalArr,
       linkedWork: opportunity.linkedWork ? `${opportunity.linkedWork.identifier ?? ""} ${opportunity.linkedWork.title}`.trim() : null,
       reports: opportunity.supportingFeedback.slice(0, 25).map((item) => ({ company: item.company, customer: item.customerName, date: item.occurredAt.slice(0, 10), arr: item.arr, severity: item.severity, text: item.feedbackText })),
+    } : workFeedback.length ? {
+      // Jira work with customer reports but no Customer Problem yet: the reports are still the evidence.
+      title: card.subject, summary: card.summary, status: "not tracked as a problem yet",
+      companies: new Set(workFeedback.map((item) => item.company)).size, totalArr: workFeedback.reduce((sum, item) => sum + (item.account?.arr ?? 0), 0),
+      linkedWork: card.subject,
+      reports: workFeedback.slice(0, 25).map((item) => ({ company: item.company, customer: item.customerName, date: item.occurredAt.slice(0, 10), arr: item.account?.arr ?? null, severity: item.analysis?.severity ?? null, text: item.feedbackText })),
     } : null,
     actions: actions.map(({ id, label, consequence }) => ({ id, label, consequence })),
   };
@@ -59,7 +65,9 @@ function useRunner(onFinished: () => void) {
   const { request, refresh, snapshot } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
   // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
-  const [deciding, setDeciding] = useState<{ opportunity: OpportunityView; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
+  // Kept by id and read from the snapshot, so a problem created a moment ago is found after the refresh.
+  const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
+  const decidingOpportunity = deciding ? snapshot.opportunities.find((item) => item.id === deciding.opportunityId) ?? null : null;
   const [planning, setPlanning] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const document = documentId ? snapshot.artifacts.find((item) => item.id === documentId) ?? null : null;
@@ -80,19 +88,31 @@ function useRunner(onFinished: () => void) {
   async function run(action: QuickAction) {
     const step = action.run;
     if (step.type === "document") {
-      const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
-      if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
-      if (opportunity.status !== "accepted") {
-        setDeciding({ opportunity, choice: "accepted", then: { actionId: action.id, artifactType: step.artifactType } });
+      const then = { actionId: action.id, artifactType: step.artifactType };
+      if (!step.opportunityId) {
+        // No problem yet: turn the work's customer reports into one, then commit to it as usual.
+        setBusy(action.id);
+        try {
+          const created = await request({ action: "move-feedback", feedbackIds: step.feedbackIds ?? [], to: { type: "new_opportunity" }, reason: "Tracked from customer demand on Jira work." }) as { opportunityId?: string | null };
+          if (!created.opportunityId) throw new Error("The problem could not be created. Try again.");
+          await refresh();
+          notify("Now tracked as a Customer Problem.");
+          setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
+        } catch (error) {
+          notify(error instanceof Error ? error.message : "The problem could not be created. Try again.", { tone: "error" });
+        } finally { setBusy(null); }
         return;
       }
+      const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
+      if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
+      if (opportunity.status !== "accepted") { setDeciding({ opportunityId: opportunity.id, choice: "accepted", then }); return; }
       await draft(action.id, opportunity.id, step.artifactType);
       return;
     }
     if (step.type === "decide") {
       const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
       if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
-      setDeciding({ opportunity, choice: step.choice });
+      setDeciding({ opportunityId: opportunity.id, choice: step.choice });
       return;
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
@@ -109,13 +129,13 @@ function useRunner(onFinished: () => void) {
 
   const modals = (
     <ModalTransition>
-      {deciding ? (
+      {deciding && decidingOpportunity ? (
         <Modal onClose={() => setDeciding(null)} width="large">
-          <ModalHeader><ModalTitle>{deciding.choice === "accepted" ? `Work on “${deciding.opportunity.title}”` : deciding.choice === "deferred" ? "Not now" : "Decline"}</ModalTitle></ModalHeader>
+          <ModalHeader><ModalTitle>{deciding.choice === "accepted" ? `Work on “${decidingOpportunity.title}”` : deciding.choice === "deferred" ? "Not now" : "Decline"}</ModalTitle></ModalHeader>
           <ModalBody>
-            <DecisionPanel opportunity={deciding.opportunity} choice={deciding.choice} onCancel={() => setDeciding(null)} onDecided={(message) => {
+            <DecisionPanel opportunity={decidingOpportunity} choice={deciding.choice} onCancel={() => setDeciding(null)} onDecided={(message) => {
               const accepted = deciding.choice === "accepted";
-              const id = deciding.opportunity.id;
+              const id = decidingOpportunity.id;
               const then = deciding.then;
               setDeciding(null);
               notify(message);
@@ -141,7 +161,7 @@ type Message = { role: "user" | "assistant"; content: string; actionId?: string 
 
 const starters = ["Who is asking for this, and how much revenue is behind it?", "What did customers actually say?", "What else could I do here instead?"];
 
-function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
+function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -154,7 +174,7 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
     setDraft("");
     setThinking(true);
     type Reply = { answer?: string; actionId?: string | null; error?: string };
-    const result: Reply = await call<Reply>("inboxChat", { context: agentContext(card, opportunity, actions), history, message })
+    const result: Reply = await call<Reply>("inboxChat", { context: agentContext(card, opportunity, actions, workFeedback), history, message })
       .catch((): Reply => ({ error: "Happy Morse couldn’t answer. Try again." }));
     setThinking(false);
     setMessages((current) => [...current, result.error ? { role: "assistant", content: result.error } : { role: "assistant", content: result.answer ?? "", actionId: result.actionId ?? null }]);
@@ -202,8 +222,9 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
 
 function Review({ card }: { card: DecisionCard }) {
   const { snapshot, navigate } = useWorkspace();
-  const opportunity = cardOpportunity(card, snapshot.opportunities);
-  const actions = quickActionsFor(card, opportunity);
+  const opportunity = cardOpportunity(card, snapshot.opportunities, snapshot.feedback);
+  const workFeedback = opportunity ? [] : cardWorkFeedback(card, snapshot.feedback);
+  const actions = quickActionsFor(card, opportunity, workFeedback.map((item) => item.id));
   const fallback = defaultPicks(card, actions).map((id) => ({ id, label: actions.find((action) => action.id === id)!.label }));
   const [picks, setPicks] = useState(fallback);
   const [picking, setPicking] = useState(true);
@@ -216,7 +237,7 @@ function Review({ card }: { card: DecisionCard }) {
     loaded.current = key;
     setPicks(fallback);
     setPicking(true);
-    call<{ choices?: unknown; error?: string }>("pickQuickDecisions", { context: agentContext(card, opportunity, actions) })
+    call<{ choices?: unknown; error?: string }>("pickQuickDecisions", { context: agentContext(card, opportunity, actions, workFeedback) })
       .then((result) => { const accepted = acceptPicks(result.choices, actions); if (accepted) setPicks(accepted); })
       .catch(() => undefined)
       .finally(() => setPicking(false));
@@ -279,7 +300,7 @@ function Review({ card }: { card: DecisionCard }) {
         </Stack>
       </Box>
 
-      <AskHappyMorse card={card} opportunity={opportunity} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
+      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
       {modals}
     </Stack>
   );

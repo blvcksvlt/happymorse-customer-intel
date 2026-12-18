@@ -1,4 +1,4 @@
-import type { ArtifactType, DecisionCard, DecisionCardAction, OpportunityView, WorkflowAction } from "../../shared/contracts";
+import type { ArtifactType, DecisionCard, DecisionCardAction, FeedbackView, OpportunityView, WorkflowAction } from "../../shared/contracts";
 
 // The fixed set of real actions a Decision Inbox card can lead to. The agent only ever picks from this
 // list (for the two Quick decision buttons, or when asked in the chat), so it can never invent an action.
@@ -7,7 +7,8 @@ export type QuickRun =
   | { type: "request"; body: WorkflowAction; done: string; undo?: { body: WorkflowAction; done: string } }
   | { type: "decide"; opportunityId: string; choice: "accepted" | "deferred" | "rejected" }
   | { type: "send_to_jira"; opportunityId: string }
-  | { type: "document"; opportunityId: string; artifactType: ArtifactType };
+  // With no problem yet, `feedbackIds` are the customer reports to turn into one before committing and drafting.
+  | { type: "document"; opportunityId: string | null; feedbackIds?: string[]; artifactType: ArtifactType };
 
 export type QuickAction = { id: string; label: string; consequence: string; run: QuickRun };
 
@@ -26,14 +27,33 @@ const externalPushes = new Set(["push-jira-evidence", "push-linear-evidence"]);
 
 const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
 
-/** The problem a card is about: named on the card, or the problem linked to the Jira work the card is about. */
-export function cardOpportunity(card: DecisionCard, opportunities: OpportunityView[]): OpportunityView | null {
+function cardWorkIds(card: DecisionCard) {
+  return [card.primary, ...card.secondary].flatMap((action) => action.kind === "open_work" ? [action.contextItemId] : []);
+}
+
+/** The customer reports matched to the Jira work a card is about. */
+export function cardWorkFeedback(card: DecisionCard, feedback: FeedbackView[]): FeedbackView[] {
+  const workIds = cardWorkIds(card);
+  if (workIds.length === 0) return [];
+  return feedback.filter((item) => item.matchedContext.some((match) => workIds.includes(match.id)));
+}
+
+/**
+ * The problem a card is about: named on the card, or for a Jira work question, the problem linked to
+ * that work, or failing that the problem most of the work's customer reports belong to.
+ */
+export function cardOpportunity(card: DecisionCard, opportunities: OpportunityView[], feedback: FeedbackView[] = []): OpportunityView | null {
   const id = cardOpportunityId(card);
   if (id) return opportunities.find((item) => item.id === id) ?? null;
-  const workIds = [card.primary, ...card.secondary].flatMap((action) => action.kind === "open_work" ? [action.contextItemId] : []);
+  const workIds = cardWorkIds(card);
   if (workIds.length === 0) return null;
-  const linked = opportunities.filter((item) => item.status !== "merged" && item.linkedWork && workIds.includes(item.linkedWork.id));
-  return linked.sort((left, right) => right.feedbackCount - left.feedbackCount)[0] ?? null;
+  const live = opportunities.filter((item) => item.status !== "merged");
+  const linked = live.filter((item) => (item.linkedWork && workIds.includes(item.linkedWork.id)) || item.relatedContext?.some((context) => workIds.includes(context.id)));
+  if (linked.length) return [...linked].sort((left, right) => right.feedbackCount - left.feedbackCount)[0]!;
+  const counts = new Map<string, number>();
+  for (const item of cardWorkFeedback(card, feedback)) if (item.opportunity) counts.set(item.opportunity.id, (counts.get(item.opportunity.id) ?? 0) + 1);
+  const best = [...counts].sort((left, right) => right[1] - left[1])[0];
+  return best ? live.find((item) => item.id === best[0]) ?? null : null;
 }
 
 /** The problem id a card names directly. */
@@ -68,7 +88,7 @@ function primaryLabel(card: DecisionCard, action: DecisionCardAction) {
   return action.label;
 }
 
-export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView | null): QuickAction[] {
+export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView | null, workFeedbackIds: string[] = []): QuickAction[] {
   const actions: QuickAction[] = [];
   if (card.primary.kind === "request" && !externalPushes.has(card.primary.body.action)) {
     actions.push({ id: "primary", label: primaryLabel(card, card.primary), consequence: card.consequence, run: { type: "request", body: card.primary.body, done: card.primary.done, undo: card.primary.undo } });
@@ -105,6 +125,21 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       }
     }
   }
+  if (!opportunity && workFeedbackIds.length > 0) {
+    const feedbackIds = workFeedbackIds.slice(0, 500);
+    actions.push({
+      id: "track", label: "Track as a problem",
+      consequence: "Turns these customer reports into a Customer Problem you can decide on. The Jira work stays as it is.",
+      run: { type: "request", body: { action: "move-feedback", feedbackIds, to: { type: "new_opportunity" }, reason: "Tracked from customer demand on Jira work." }, done: "Now tracked as a Customer Problem." },
+    });
+    for (const document of documents) {
+      actions.push({
+        id: document.id, label: document.label,
+        consequence: `Turns these customer reports into a problem and commits to it (you see the case against it first), then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+        run: { type: "document", opportunityId: null, feedbackIds, artifactType: document.type },
+      });
+    }
+  }
   if (!actions.some((action) => action.run.type === "request" && action.run.body.action === "dismiss-decision-card")) {
     actions.push({
       id: "dismiss",
@@ -123,7 +158,7 @@ export function defaultPicks(card: DecisionCard, actions: QuickAction[]): string
   if (problemKinds.has(card.kind) && has("commit")) return ["commit", "defer"];
   if (has("send_to_jira") && card.kind === "delivery_canceled") return ["send_to_jira", "defer"];
   if (workKinds.has(card.kind)) {
-    const lead = has("commit") ? "commit" : has("doc-prd") ? "doc-prd" : null;
+    const lead = has("commit") ? "commit" : has("track") ? "track" : has("doc-prd") ? "doc-prd" : null;
     const hide = ids.find((id) => id.startsWith("secondary") || id === "dismiss");
     if (lead && hide) return [lead, hide];
   }
