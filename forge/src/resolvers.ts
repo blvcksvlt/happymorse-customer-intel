@@ -262,6 +262,30 @@ resolver.define("getProjects", async () => {
   }
 });
 
+// ── Backlog sync (app page) ──
+
+resolver.define("getBacklogSync", async () => {
+  try {
+    const [settings, projects, status] = await Promise.all([getSettings(), listProjects("user"), api.status()]);
+    return { settings, projects: projects.filter((project) => project.projectTypeKey !== "service_desk"), lastSyncAt: status.lastBacklogSyncAt ?? null };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("syncBacklog", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only Jira administrators can change which projects Happy Morse reads.");
+    const projectKeys = Array.isArray(payload.projectKeys) ? payload.projectKeys.map(String) : [];
+    const settings = await saveSettings({ projectKeys });
+    await jobs.push({ body: { kind: "full-sync" } });
+    return { settings };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 // ── Customer feedback sources (admin page) ──
 
 resolver.define("getIntake", async () => {
