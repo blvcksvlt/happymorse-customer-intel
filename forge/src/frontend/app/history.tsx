@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Box, Button, DynamicTable, EmptyState, Inline, Lozenge, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 import { useWorkspace } from "./workspace";
 import { formatDate, plainLabel, plural, revisitText } from "./format";
-import { Cell, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
+import { Cell, CellTags, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
 
 // Decision History: every product decision, why it was made, and the evidence available at the time.
 
@@ -46,8 +46,8 @@ export function HistoryPage() {
               key: item.id,
               cells: [
                 { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.mergedInto?.id ?? item.opportunityId)}>{item.opportunityTitle}</TitleLink>} sub={item.mergedInto ? `Combined into ${item.mergedInto.title}` : null} /> },
-                { key: "decision", content: <Stack space="space.050"><StatusLozenge status={item.decision} />{item.needsReview ? <Lozenge appearance="inprogress">Revisit</Lozenge> : null}</Stack> },
-                { key: "why", content: <Cell main={<Text maxLines={3}>{item.rationale || "No reason given"}</Text>} sub={revisitText(item.reconsiderationCondition) ? `Revisit: ${revisitText(item.reconsiderationCondition)}` : null} /> },
+                { key: "decision", content: <CellTags><StatusLozenge status={item.decision} />{item.needsReview ? <Lozenge appearance="inprogress">Revisit</Lozenge> : null}</CellTags> },
+                { key: "why", content: <Cell main={item.rationale || "No reason given"} lines={3} sub={revisitText(item.reconsiderationCondition) ? `Revisit: ${revisitText(item.reconsiderationCondition)}` : null} /> },
                 { key: "by", content: <Cell main={item.decisionMakerName} sub={formatDate(item.createdAt)} /> },
                 { key: "evidence", content: <Cell main={plural(item.evidenceSnapshot.feedbackCount, "report")} sub={plural(item.evidenceSnapshot.affectedAccounts.length, "company", "companies")} /> },
               ],
