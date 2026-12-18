@@ -1,0 +1,27 @@
+{
+  "name": "happymorse-forge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Happy Morse for Jira: ranks Jira work by customer evidence and challenges it before the team commits.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/bridge": "^7.5.1",
+    "@forge/events": "^3.0.13",
+    "@forge/kvs": "^2.1.5",
+    "@forge/llm": "^1.1.2",
+    "@forge/react": "^12.6.2",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.0",
+    "typescript": "^5.9.0"
+  }
+}

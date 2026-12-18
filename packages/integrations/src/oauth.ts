@@ -6,7 +6,7 @@ import { decryptIntegrationSecret, encryptIntegrationSecret } from "./crypto";
 // Shared plumbing for OAuth integrations: one-time state, encrypted tokens, and one connection per
 // workspace and provider. Each customer workspace authorizes Happy Morse's app; no customer enters keys.
 
-export type IntegrationProvider = "linear" | "slack" | "notion";
+export type IntegrationProvider = "linear" | "slack" | "notion" | "jira";
 export type Connection = typeof schema.integrationConnections.$inferSelect;
 
 function hash(value: string) {

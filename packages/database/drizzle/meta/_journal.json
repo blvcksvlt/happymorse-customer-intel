@@ -176,6 +176,13 @@
       "when": 1792281600000,
       "tag": "0024_decision_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792454400000,
+      "tag": "0025_atlassian_sites",
+      "breakpoints": true
     }
   ]
 }

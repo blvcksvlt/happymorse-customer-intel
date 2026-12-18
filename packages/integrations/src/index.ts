@@ -45,3 +45,20 @@ export {
 } from "./slack";
 export type { SlackFeedbackDocument } from "./slack";
 export { beginIntegrationWebhook, completeIntegrationWebhook, webhookFingerprint } from "./webhooks";
+export {
+  attachBacklogToJira,
+  demoBacklogWithoutIssues,
+  existingJiraIssueForProblem,
+  getJiraIssueEvidence,
+  getProblemWithEvidence,
+  jiraIssueSchema,
+  jiraStateType,
+  listUnplannedProblems,
+  markAtlassianSite,
+  markJiraIssuesDeleted,
+  organizationIdForCloud,
+  recordJiraIssueForProblem,
+  registerAtlassianSite,
+  syncJiraIssues,
+} from "./jira";
+export type { ForgeActor, ForgeEvidence, ForgeProblem, JiraIssue } from "./jira";
