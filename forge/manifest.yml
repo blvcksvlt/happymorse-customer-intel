@@ -8,6 +8,29 @@ app:
     architecture: arm64
 
 modules:
+  # The full Happy Morse product inside Jira, in Jira's own sidebar.
+  jira:globalPage:
+    - key: happymorse-app
+      resource: app
+      resolver:
+        function: resolver
+      render: native
+      title: Happy Morse
+      icon: resource:static;icon.svg
+      pages:
+        - title: Home
+          route: home
+        - title: Decision Inbox
+          route: inbox
+        - title: Customer Feedback
+          route: feedback
+        - title: Customer Problems
+          route: problems
+        - title: Product Backlog
+          route: backlog
+        - title: Decision History
+          route: history
+
   jira:issuePanel:
     - key: happymorse-issue-panel
       resource: issue-panel
@@ -201,6 +224,8 @@ modules:
       handler: index.createIssueForProblemAction
 
 resources:
+  - key: app
+    path: src/frontend/app/index.tsx
   - key: issue-panel
     path: src/frontend/issue-panel.tsx
   - key: project-page

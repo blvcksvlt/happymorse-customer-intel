@@ -1,5 +1,6 @@
 import { invokeRemote } from "@forge/api";
 import type { BackendEvidence, BackendProblem, JiraIssueRecord } from "./types";
+import type { DeliveryPlan, WorkflowAction, WorkspaceSnapshot } from "./shared/contracts";
 
 // Calls the Happy Morse API through Forge Remote. Forge signs every call with a Forge invocation
 // token, which the API verifies before it picks this site's workspace (apps/web/lib/forge-auth.ts).
@@ -40,6 +41,42 @@ export type WorkspaceStatus = {
 };
 
 export type IssueEvidence = { issueId: string; contextItemId: string | null; evidence: BackendEvidence[]; problems: BackendProblem[] };
+
+/** The person using the app, as Happy Morse records them on decisions and challenges. */
+export type ActingUser = { name: string; admin: boolean };
+
+export type JiraFeedbackItem = {
+  issueId: string;
+  key: string;
+  channel: "service_management" | "feedback_issue";
+  summary: string;
+  description: string;
+  reporterName: string;
+  reporterEmail: string;
+  company: string;
+  created: string;
+  url: string;
+};
+
+export type ChallengeResult = {
+  id: string;
+  health: { strength: "solid" | "mixed" | "thin"; summary: string; findings: Array<{ id: string; level: "caution" | "note"; title: string; detail: string }> };
+  counterCase: null | { caseAgainst: string; risks: Array<{ point: string; citations: string[] }>; questions: string[]; whatWouldChangeIt: string; evidenceIsStrong: boolean };
+  ai: { status: "ok" | "unavailable" | "skipped"; model: string | null; provider: string | null; inputTokens: number | null; outputTokens: number | null; reused: boolean };
+  droppedCitations: number;
+  acknowledgedAt: string | null;
+};
+
+export const workspace = {
+  snapshot: () => backend<WorkspaceSnapshot>("snapshot"),
+  action: (action: WorkflowAction, user: ActingUser) => backend<Record<string, unknown>>("action", { action, user }),
+  runChallenge: (opportunityId: string, user: ActingUser) => backend<ChallengeResult>("challenge", { challenge: { action: "run", opportunityId }, user }),
+  acknowledgeChallenge: (challengeId: string, user: ActingUser) => backend<ChallengeResult>("challenge", { challenge: { action: "acknowledge", challengeId }, user }),
+  deliveryPlan: (entityType: "opportunity" | "artifact", entityId: string, user: ActingUser) => backend<DeliveryPlan>("delivery-plan", { entityType, entityId, user }),
+  deliveryPublished: (input: { siteUrl: string; entityType: "opportunity" | "artifact"; entityId: string; parent: JiraIssueRecord; children: JiraIssueRecord[] }, user: ActingUser) =>
+    backend<{ contextItemId: string }>("delivery-published", { ...input, user }),
+  feedbackIntake: (items: JiraFeedbackItem[]) => backend<{ outcome: string; results: unknown[] }>("feedback-intake", { items }),
+};
 
 export const api = {
   install: (siteUrl: string) => backend<WorkspaceStatus>("install", { siteUrl }),

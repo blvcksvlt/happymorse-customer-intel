@@ -8,6 +8,13 @@ import { getIssue, listProjects, siteUrl } from "./jira";
 import { insightFor, rankedBacklog } from "./insights";
 import { commentChallengeOnIssue, createIssueForProblem, problemSubject, problemView, unplannedProblems } from "./problems";
 import { getSettings, saveSettings } from "./sync";
+import { workspace } from "./backend";
+import { actingUser } from "./people";
+import { addComment, markdownToAdf } from "./jira";
+import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
+import { publishPlanToJira, type ReviewedPlan } from "./delivery";
+import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
+import type { WorkflowAction } from "./shared/contracts";
 
 // Functions behind the issue panel, the ranked backlog page and the admin page (src/frontend).
 export const jobs = new Queue({ key: "happymorse-jobs" });
@@ -153,6 +160,125 @@ resolver.define("importFeedback", async ({ payload }) => {
     if (rows.length === 0) throw new Error("No rows found. The first line must name the columns, for example feedbackText,customerName,company,source,date.");
     if (rows.length > 500) throw new Error("Import at most 500 rows at a time.");
     return await api.importFeedback(rows);
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+// ── The Happy Morse app page (src/frontend/app): the full workspace, as in the web app ──
+
+async function startJob(task: RemoteTask) {
+  const jobId = newJobId();
+  await setJob(jobId, { state: "running", result: null, error: null });
+  await jobs.push({ body: { kind: "remote", jobId, task } });
+  return { jobId };
+}
+
+resolver.define("getWorkspace", async ({ context }) => {
+  try {
+    const [snapshot, site, user] = await Promise.all([workspace.snapshot(), siteUrl(), actingUser((context as Context).accountId)]);
+    return { snapshot, siteUrl: site, user };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("runAction", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    const body = payload.body as WorkflowAction;
+    if (!body || typeof body !== "object" || typeof body.action !== "string") throw new Error("Nothing to do.");
+    if (body.action === "push-jira-evidence") {
+      // Posted as the person, so Jira shows who shared it and checks they may comment.
+      const issueKey = String(payload.issueKey ?? "").trim();
+      const comment = String(payload.comment ?? "").trim();
+      if (!issueKey || !comment) throw new Error("This Jira issue could not be found.");
+      if (!user.admin) throw new Error("Only a Jira administrator can share evidence on issues.");
+      const commentId = await addComment("user", issueKey, markdownToAdf(comment));
+      return { result: await workspace.action({ ...body, commentId }, user) };
+    }
+    if (slowActions.has(body.action)) return await startJob({ type: "action", action: body, user });
+    return { result: await workspace.action(body, user) };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("getJob", async ({ payload }) => {
+  const job = await getJob(String(payload.jobId ?? ""));
+  return job ? { job } : { error: "This task was not found. Try again." };
+});
+
+resolver.define("startChallenge", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only a Jira administrator can decide on customer problems.");
+    return await startJob({ type: "challenge", opportunityId: String(payload.opportunityId ?? ""), user });
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("acknowledgeProblemChallengeV2", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    return { challenge: await workspace.acknowledgeChallenge(String(payload.challengeId ?? ""), user) };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("startDeliveryPlan", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only a Jira administrator can send work to Jira.");
+    const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
+    return await startJob({ type: "delivery-plan", entityType, entityId: String(payload.entityId ?? ""), user });
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("publishDelivery", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only a Jira administrator can send work to Jira.");
+    const projectKey = String(payload.projectKey ?? "").trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{0,49}$/.test(projectKey)) throw new Error("Choose the Jira project for this work.");
+    const plan = payload.plan as ReviewedPlan;
+    if (!plan?.parent?.title || !Array.isArray(plan.children)) throw new Error("Review the plan first.");
+    const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
+    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan });
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("getProjects", async () => {
+  try {
+    return { projects: await listProjects("user") };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+// ── Customer feedback sources (admin page) ──
+
+resolver.define("getIntake", async () => {
+  try {
+    const [settings, status, projects] = await Promise.all([getIntakeSettings(), intakeStatus(), listProjects("user")]);
+    return { settings, status, serviceProjects: projects.filter((project) => project.projectTypeKey === "service_desk") };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("saveIntake", async ({ payload }) => {
+  try {
+    const serviceProjects = Array.isArray(payload.serviceProjects) ? payload.serviceProjects.map(String) : [];
+    const settings = await saveIntakeSettings({ serviceProjects });
+    await jobs.push({ body: { kind: "intake-backfill" } });
+    return { settings, status: { ...(await intakeStatus()), state: "running" } };
   } catch (error) {
     return errorResult(error);
   }

@@ -1,6 +1,7 @@
 import { kvs } from "@forge/kvs";
 import { api } from "./backend";
 import { getIssue, searchIssues, siteUrl } from "./jira";
+import { getIntakeSettings, intakeIssue, isFeedbackRecord } from "./intake";
 import type { JiraIssueRecord } from "./types";
 
 // Keeps Happy Morse's copy of the Jira backlog current, so customer feedback is matched to real Jira
@@ -27,7 +28,10 @@ function inScope(issue: JiraIssueRecord, settings: Settings) {
   return settings.projectKeys.length === 0 || settings.projectKeys.includes(issue.projectKey.toUpperCase());
 }
 
-async function send(issues: JiraIssueRecord[], deletedIssueIds: string[] = []) {
+async function send(all: JiraIssueRecord[], deletedIssueIds: string[] = []) {
+  // Customer reports filed in Jira are feedback, not work: they go through intake instead.
+  const intake = await getIntakeSettings();
+  const issues = all.filter((issue) => !isFeedbackRecord(issue, intake));
   const base = await siteUrl();
   let saved = 0;
   let failed = 0;
@@ -77,6 +81,7 @@ export async function handleIssueEvent(event: IssueEvent) {
     await send([], [id]);
     return;
   }
+  if (await intakeIssue(id)) return;
   const issue = await getIssue("app", id);
   if (!inScope(issue, await getSettings())) return;
   await send([issue]);

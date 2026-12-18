@@ -120,6 +120,8 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("run-clustering") }),
   z.object({ action: z.literal("push-linear-evidence"), contextItemId: z.string().uuid(), approvalConfirmed: z.literal(true) }),
+  // Posted from the Jira app, which holds the Jira credentials; the server records what was shared.
+  z.object({ action: z.literal("push-jira-evidence"), contextItemId: z.string().uuid(), approvalConfirmed: z.literal(true), commentId: z.string().trim().max(100).nullable().optional() }),
   z.object({
     action: z.literal("import-feedback"),
     inputs: z.array(feedbackInputSchema).min(1).max(250),
