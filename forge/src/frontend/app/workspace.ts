@@ -14,6 +14,7 @@ export const sections = [
   { route: "backlog", label: "Product Backlog" },
   { route: "artifacts", label: "Artifacts" },
   { route: "history", label: "Decision History" },
+  { route: "settings", label: "Settings" },
 ] as const;
 
 export type Route = (typeof sections)[number]["route"];
@@ -42,7 +43,7 @@ export function useWorkspace() {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Waits for a queued job (AI documents, challenges, plans) and returns its result. */
+/** Waits for a queued job (AI documents, plans) and returns its result. */
 export async function waitForJob<T>(jobId: string, timeoutMs = 6 * 60_000): Promise<T> {
   const started = Date.now();
   let delay = 1_500;

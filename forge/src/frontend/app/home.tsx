@@ -1,22 +1,19 @@
 import React, { useMemo, useState } from "react";
-import { BarChart, Box, Button, DonutChart, EmptyState, Heading, HorizontalBarChart, Inline, LineChart, Pressable, Select, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import { Box, EmptyState, Heading, Inline, LineChart, Pressable, Select, SectionMessage, Stack, StackBarChart, Text, xcss } from "@forge/react";
 import { useWorkspace } from "./workspace";
-import { coverageRows, dateRange, decisionFlow, impactRows, postShipRows, problemTrendRows, rangeOptions, snapshotForRange, type RangeKey } from "./analytics";
+import { allReports, changeText, compareWindows, decisionSpeed, decisionSpeedRows, demandRows, growingProblems, periods, planningRows, problemLines, windowOptions, type WindowKey } from "./analytics";
 import { plural } from "./format";
 import { Btn, PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
 
-// Home: customer-demand analytics, product coverage and decision health, drawn with Atlassian charts.
+// Home: is customer demand rising, which problems are growing, is planning keeping up, and how fast
+// the team decides. Every chart is a trend over time, drawn with Atlassian charts.
 
 const chartColumn = xcss({ flexGrow: 1, minWidth: "360px" });
-const kpi = xcss({ padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", minWidth: "200px" });
+const kpi = xcss({ padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", minWidth: "220px", flexGrow: 1 });
 
 function greeting() {
   const hour = new Date().getHours();
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-}
-
-function Card({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  return <Section title={title} description={description}>{children}</Section>;
 }
 
 function Empty({ message, action, onAction }: { message: string; action?: string; onAction?: () => void }) {
@@ -28,36 +25,45 @@ function Empty({ message, action, onAction }: { message: string; action?: string
   );
 }
 
+const days = (value: number | null) => value === null ? "–" : value < 1 ? "Under a day" : plural(Math.round(value), "day");
+
 export function HomePage() {
   const { snapshot, request, refresh, navigate, user } = useWorkspace();
-  const [rangeKey, setRangeKey] = useState<RangeKey>("all");
-  const range = useMemo(() => dateRange(rangeKey), [rangeKey]);
-  const ranged = useMemo(() => snapshotForRange(snapshot, range), [snapshot, range]);
-  const companies = new Set(snapshot.feedback.map((item) => item.company).filter(Boolean)).size;
-  const trends = problemTrendRows(ranged.opportunities, range);
-  const impact = impactRows(ranged.opportunities);
-  const coverage = coverageRows(ranged);
-  const coverageTotal = coverage.reduce((sum, item) => sum + item.value, 0);
-  const flow = decisionFlow(ranged);
-  const postShip = postShipRows(ranged.productContext);
+  const [windowKey, setWindowKey] = useState<WindowKey>("12w");
+  const buckets = useMemo(() => periods(windowKey), [windowKey]);
+  const reports = useMemo(() => allReports(snapshot), [snapshot]);
+  const demand = useMemo(() => demandRows(reports, buckets), [reports, buckets]);
+  const growing = useMemo(() => growingProblems(snapshot.opportunities), [snapshot]);
+  const lines = useMemo(() => problemLines(snapshot.opportunities, growing.slice(0, 4).map((item) => item.id), buckets), [snapshot, growing, buckets]);
+  const planning = useMemo(() => planningRows(snapshot.opportunities, buckets), [snapshot, buckets]);
+  const speedRows = useMemo(() => decisionSpeedRows(snapshot, buckets), [snapshot, buckets]);
+  const speed = useMemo(() => decisionSpeed(snapshot), [snapshot]);
+  const recentReports = compareWindows(reports.map((item) => item.occurredAt));
+  const hasDemand = demand.some((row) => row.value > 0);
+  const hasPlanning = planning.some((row) => row.reports > 0);
   const setupNeeded = snapshot.feedback.length === 0 || snapshot.productContext.length === 0;
+  const period = windowOptions.find((item) => item.value === windowKey)!.label.toLowerCase();
 
   const kpis = [
-    { label: "Needs your decision", value: snapshot.decisionCards.length, note: snapshot.decisionCards.length === 0 ? "Nothing waiting" : "Open ranked questions", route: "inbox" as const },
-    { label: "Customer feedback", value: snapshot.feedback.length, note: `From ${plural(companies, "company")}`, route: "feedback" as const },
-    { label: "Customer problems", value: snapshot.opportunities.length, note: `${snapshot.opportunities.filter((item) => item.trend === "growing").length} growing`, route: "problems" as const },
-    { label: "Product work", value: snapshot.productContext.length, note: `${snapshot.productContext.filter((item) => item.demand.accountCount > 0).length} with demand`, route: "backlog" as const },
+    { label: "Needs your decision", value: String(snapshot.decisionCards.length), note: snapshot.decisionCards.length === 0 ? "Nothing waiting" : "Open questions in the inbox", route: "inbox" as const },
+    { label: "New reports, last 28 days", value: String(recentReports.recent), note: changeText(recentReports.change, recentReports.previous), route: "feedback" as const },
+    { label: "Growing problems", value: String(growing.length), note: "More companies reporting than the 28 days before", route: "problems" as const },
+    { label: "Time to decide, last 90 days", value: days(speed.recent), note: speed.previous === null ? "Median from first report to decision" : `${days(speed.previous)} in the 90 days before`, route: "history" as const },
   ];
 
   return (
     <Stack space="space.300">
-      <PageHeader title="Home" description={`${greeting()}, ${user.name.split(" ")[0]}. Your customer demand, product coverage and decisions in one place.`} />
+      <PageHeader title="Home" description={`${greeting()}, ${user.name.split(" ")[0]}. How customer demand is changing, and whether your plans keep up.`} />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {setupNeeded ? (
         <SectionMessage appearance="discovery" title="Finish setting up Happy Morse">
-          <Stack space="space.050">
-            <Text>{snapshot.feedback.length === 0 ? "• Bring in customer feedback: choose your Jira Service Management projects, file issues of the Customer feedback type, or import a CSV (Jira settings → Apps → Happy Morse)." : "✓ Customer feedback is coming in."}</Text>
-            <Text>{snapshot.productContext.length === 0 ? "• Your Jira backlog syncs automatically after install. Use Sync now on the Happy Morse settings page if it’s empty." : "✓ Your Jira backlog is synced."}</Text>
+          <Stack space="space.100">
+            <Text>{snapshot.feedback.length === 0 ? "Bring in customer feedback: choose your Jira Service Management projects in Settings, file issues of the Customer feedback type, or import a CSV in Customer Feedback." : "✓ Customer feedback is coming in."}</Text>
+            <Text>{snapshot.productContext.length === 0 ? "Sync your Jira backlog from Product Backlog, so feedback is matched to your work." : "✓ Your Jira backlog is synced."}</Text>
+            <Inline space="space.100">
+              {snapshot.feedback.length === 0 ? <Btn onClick={() => navigate("settings")}>Open Settings</Btn> : null}
+              {snapshot.productContext.length === 0 ? <Btn onClick={() => navigate("backlog")}>Open Product Backlog</Btn> : null}
+            </Inline>
           </Stack>
         </SectionMessage>
       ) : null}
@@ -66,7 +72,7 @@ export function HomePage() {
           <Pressable key={item.label} onClick={() => navigate(item.route)} xcss={kpi}>
             <Stack space="space.050">
               <Text size="small" color="color.text.subtle">{item.label}</Text>
-              <Heading size="large">{String(item.value)}</Heading>
+              <Heading size="large">{item.value}</Heading>
               <Text size="small" color="color.text.subtle">{item.note}</Text>
             </Stack>
           </Pressable>
@@ -74,64 +80,51 @@ export function HomePage() {
       </Inline>
       <Inline spread="space-between" alignBlock="end">
         <Stack space="space.050">
-          <Heading size="medium">What needs attention</Heading>
-          <Text size="small" color="color.text.subtle">Charts use customer reports and decisions from the selected period.</Text>
+          <Heading size="medium">Trends</Heading>
+          <Text size="small" color="color.text.subtle">{`Each chart shows the ${period}, ${windowKey === "12w" ? "week by week" : "month by month"}.`}</Text>
         </Stack>
         <Box xcss={filterBox}>
-          <Select options={rangeOptions} value={rangeOptions.find((item) => item.value === rangeKey)} onChange={(value: { value: RangeKey } | null) => setRangeKey(value?.value ?? "all")} />
+          <Select options={windowOptions} value={windowOptions.find((item) => item.value === windowKey)} onChange={(value: { value: WindowKey } | null) => setWindowKey(value?.value ?? "12w")} />
         </Box>
       </Inline>
 
-      <Card title="Customer-problem trends" description="Distinct companies reporting each leading problem across the selected period.">
-        {trends.rows.length === 0
-          ? <Empty message={`No customer-problem activity was recorded for ${range.label.toLowerCase()}.`} action="View feedback" onAction={() => navigate("feedback")} />
-          : <LineChart data={trends.rows} xAccessor="period" yAccessor="companies" colorAccessor="problem" height={280} />}
-      </Card>
+      <Section title="Customer demand" description="New customer reports, and how many different companies sent them. Rising lines mean more customers are telling you something.">
+        {hasDemand
+          ? <LineChart data={demand} xAccessor="period" yAccessor="value" colorAccessor="series" height={260} />
+          : <Empty message={`No customer reports in the ${period}.`} action="View feedback" onAction={() => navigate("feedback")} />}
+      </Section>
 
       <Inline space="space.200" shouldWrap alignBlock="start">
         <Box xcss={chartColumn}>
-          <Card title="Biggest customer problems" description="Ranked by companies affected, revenue, severity and how recent the reports are. Bars show companies affected.">
-            {impact.length === 0
-              ? <Empty message="Impact rankings will appear once customer feedback has been grouped into customer problems." action="View feedback" onAction={() => navigate("feedback")} />
-              : <Stack space="space.100">
-                <HorizontalBarChart data={impact} xAccessor="companies" yAccessor="problem" height={260} />
-                {impact.slice(0, 3).map((item) => <TitleLink key={item.id} onClick={() => navigate("problems", item.id)}>{item.problem}</TitleLink>)}
-              </Stack>}
-          </Card>
-        </Box>
-        <Box xcss={chartColumn}>
-          <Card title="Is the demand planned?" description="Where customer demand sits in your Jira work: not planned, backlog, planned, in progress or shipped.">
-            {coverageTotal === 0
-              ? <Empty message="Plan coverage will appear once customer feedback is linked to Jira work." action="View backlog" onAction={() => navigate("backlog")} />
-              : <DonutChart data={coverage.filter((item) => item.value > 0)} colorAccessor="stage" valueAccessor="value" labelAccessor="stage" height={260} />}
-          </Card>
-        </Box>
-      </Inline>
-
-      <Inline space="space.200" shouldWrap alignBlock="start">
-        <Box xcss={chartColumn}>
-          <Card title="Decisions" description="Decisions made in the period, how long they took, and problems still waiting for one.">
-            {ranged.decisions.length === 0
-              ? <Empty message="Decision analytics will appear after you commit, defer, or decline your first customer problem." action="Review Decision Inbox" onAction={() => navigate("inbox")} />
+          <Section title="Growing problems" description="The problems more companies reported in the last 28 days than in the 28 days before, and their reports over time.">
+            {growing.length === 0
+              ? <Empty message="No problem is growing right now." action="View problems" onAction={() => navigate("problems")} />
               : <Stack space="space.150">
-                <BarChart data={flow.rows} xAccessor="outcome" yAccessor="value" height={220} />
-                <Inline space="space.400">
-                  <Stack space="space.025"><Text size="small" color="color.text.subtle">Median time to decision</Text><Text weight="bold">{flow.medianDays === null ? "–" : `${Math.round(flow.medianDays)}d`}</Text></Stack>
-                  <Stack space="space.025"><Text size="small" color="color.text.subtle">Oldest undecided problem</Text><Text weight="bold">{flow.oldestOpen === null ? "–" : `${Math.round(flow.oldestOpen)}d`}</Text></Stack>
-                  <Stack space="space.025"><Text size="small" color="color.text.subtle">Needs review</Text><Text weight="bold">{String(flow.needsReview)}</Text></Stack>
-                </Inline>
+                <LineChart data={lines} xAccessor="period" yAccessor="reports" colorAccessor="problem" height={240} />
+                {growing.slice(0, 4).map((item) => (
+                  <Inline key={item.id} space="space.100" alignBlock="center" spread="space-between">
+                    <TitleLink onClick={() => navigate("problems", item.id)}>{item.title}</TitleLink>
+                    <Text size="small" color="color.text.subtle">{`${plural(item.recent, "company", "companies")} (was ${item.previous})`}</Text>
+                  </Inline>
+                ))}
               </Stack>}
-          </Card>
+          </Section>
         </Box>
         <Box xcss={chartColumn}>
-          <Card title="Reports after shipping" description="New customer reports about work that is already done.">
-            {postShip.length === 0
-              ? <Empty message="No new feedback for shipped work was recorded in this period." action="View backlog" onAction={() => navigate("backlog")} />
-              : <HorizontalBarChart data={postShip} xAccessor="reports" yAccessor="work" height={220} />}
-          </Card>
+          <Section title="Is planning keeping up?" description="New reports on problems you committed to or have Jira work for, against problems with no plan yet. A growing grey share means demand is outrunning your plans.">
+            {hasPlanning
+              ? <StackBarChart data={planning} xAccessor="period" yAccessor="reports" colorAccessor="status" height={260} />
+              : <Empty message={`No reports on customer problems in the ${period}.`} action="View problems" onAction={() => navigate("problems")} />}
+          </Section>
         </Box>
       </Inline>
-      {snapshot.feedback.length === 0 && snapshot.opportunities.length === 0 ? <EmptyState header="No customer feedback yet" description="Once reports arrive from Jira, Happy Morse analyzes them, groups them into problems and ranks them here." /> : null}
+
+      <Section title="Time to decide" description="Median days from a problem’s first customer report to your decision, for the decisions made in each period. Lower is faster.">
+        {speedRows.length === 0
+          ? <Empty message={`No decisions in the ${period}.`} action="Open Decision Inbox" onAction={() => navigate("inbox")} />
+          : <LineChart data={speedRows.map((row) => ({ ...row, series: "Median days" }))} xAccessor="period" yAccessor="days" colorAccessor="series" height={220} />}
+      </Section>
+      {snapshot.feedback.length === 0 && snapshot.opportunities.length === 0 ? <EmptyState header="No customer feedback yet" description="Once reports arrive from Jira, Happy Morse analyzes them, groups them into problems and shows how demand changes here." /> : null}
     </Stack>
   );
 }

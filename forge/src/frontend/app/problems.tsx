@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, Button, ButtonGroup, Checkbox, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, Tabs, Text, TextArea, Textfield } from "@forge/react";
-import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
+import { Box, ButtonGroup, Checkbox, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import type { ArtifactType, OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
-import { Documents } from "./documents";
+import { Documents, useDraft } from "./documents";
 import { PlanModal } from "./send-to-jira";
 import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
 
 // Customer Problems: reports grouped into problems and ranked by business impact. A problem's page is
-// built from sections in reading order: the numbers, the decision, why it matters, what customers said,
-// its documents, and its Jira work.
+// built from sections in reading order: the numbers and why it matters now, the decision (or Happy
+// Morse's recommendation), what customers said, its documents, and its Jira work.
 
 const decidedStatuses = ["accepted", "rejected", "deferred"];
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
@@ -26,7 +26,7 @@ function whyNow(opportunity: OpportunityView, snapshot: WorkspaceSnapshot) {
   if (opportunity.trend === "cooling") reasons.push(`Quiet: no new reports for ${opportunity.impact.daysSinceLastEvidence} days.`);
   if (opportunity.supportingFeedback.some((item) => item.severity === "critical" || item.urgency === "immediate")) reasons.push("At least one customer reported it as critical or urgent.");
   if (opportunity.planningGap) reasons.push(opportunity.planningGap);
-  if (opportunity.linkedWork) reasons.push(`Related work exists: ${opportunity.linkedWork.identifier ? `${opportunity.linkedWork.identifier} ` : ""}${opportunity.linkedWork.title} (${opportunity.linkedWork.status}${opportunity.linkedWork.planningSummary ? ` · ${opportunity.linkedWork.planningSummary}` : ""}).`);
+  // Linked Jira work is shown in its own section, and the numbers in At a glance, so neither is repeated here.
   return reasons;
 }
 
@@ -100,7 +100,7 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
     try {
       setBusy("decide");
       await request({
-        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(), challengeId: null,
+        action: "decide", opportunityId: opportunity.id, decision: choice, rationale: reason.trim(),
         reconsideration: choice === "deferred" && useRevisit ? { type: revisit.type, threshold: revisit.threshold, date: null, condition: null } : { type: "none", threshold: null, date: null, condition: null },
       });
       let message = choice === "deferred"
@@ -181,15 +181,69 @@ function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
   );
 }
 
+type Recommendation = { recommendedAction: "investigate" | "accept" | "defer" | "reject" | "collect_more_evidence"; rationale: string; confidence: number };
+const recommendationView: Record<Recommendation["recommendedAction"], { label: string; choice: Choice | null }> = {
+  accept: { label: "Commit to it", choice: "accepted" },
+  defer: { label: "Not now", choice: "deferred" },
+  reject: { label: "Decline it", choice: "rejected" },
+  investigate: { label: "Look into it first", choice: null },
+  collect_more_evidence: { label: "Wait for more reports", choice: null },
+};
+
+/** Happy Morse's recommendation, shown right here. It never decides: acting on it opens the usual decision. */
+function RecommendationSection({ opportunity, onChoose }: { opportunity: OpportunityView; onChoose: (choice: Choice) => void }) {
+  const { request } = useWorkspace();
+  const [result, setResult] = useState<Recommendation | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setResult(null); setError(""); }, [opportunity.id]);
+  async function ask() {
+    setBusy(true);
+    setError("");
+    try {
+      const value = await request({ action: "recommend-opportunity", opportunityId: opportunity.id }) as Partial<Recommendation>;
+      if (!value.recommendedAction || !(value.recommendedAction in recommendationView)) throw new Error("Happy Morse couldn’t recommend anything. Try again.");
+      setResult(value as Recommendation);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Happy Morse couldn’t recommend anything. Try again.");
+    } finally { setBusy(false); }
+  }
+  const view = result ? recommendationView[result.recommendedAction] : null;
+  return (
+    <Section
+      tone="happyMorse"
+      title="Happy Morse’s recommendation"
+      description="Weighs the customer reports, revenue, related work and earlier decisions. You decide."
+      actions={<Btn appearance="happyMorse" iconBefore="question-circle" isDisabled={busy} onClick={() => { void ask(); }}>{busy ? "Thinking… (up to a minute)" : result ? "Ask again" : "Get a recommendation"}</Btn>}
+    >
+      {busy ? <ProgressBar isIndeterminate ariaLabel="Getting a recommendation" /> : null}
+      {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+      {result && view ? (
+        <Stack space="space.150">
+          <Inline space="space.100" alignBlock="center">
+            <Lozenge appearance="new">{view.label}</Lozenge>
+            <Text size="small" color="color.text.subtle">{`${Math.round(result.confidence * 100)}% confident`}</Text>
+          </Inline>
+          <Text>{result.rationale}</Text>
+          {view.choice ? <Inline><Btn appearance="primary" onClick={() => onChoose(view.choice!)}>{view.label}</Btn></Inline> : null}
+        </Stack>
+      ) : !busy && !error ? <Text color="color.text.subtle">Not sure what to do with this problem? Happy Morse can suggest a next step and explain why.</Text> : null}
+    </Section>
+  );
+}
+
 export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
 
 function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
-  const { snapshot, navigate, user, request, refresh } = useWorkspace();
+  const { snapshot, navigate, user } = useWorkspace();
   const [showAll, setShowAll] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
+  // A document asked for before committing: drafted once the commit is recorded.
+  const [thenDraft, setThenDraft] = useState<ArtifactType | null>(null);
   const [planning, setPlanning] = useState(false);
-  useEffect(() => { setShowAll(false); setChoice(null); setFixing(false); }, [opportunity.id]);
+  const { draft, drafting } = useDraft();
+  useEffect(() => { setShowAll(false); setChoice(null); setThenDraft(null); setFixing(false); }, [opportunity.id]);
   const voices = useMemo(() => customerVoices(opportunity), [opportunity]);
   const visible = showAll ? voices : voices.slice(0, 3);
   const decided = decidedStatuses.includes(opportunity.status);
@@ -229,6 +283,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
           { label: "Last report", value: formatAgo(opportunity.lastSeenAt) },
           { label: "First reported", value: formatDate(opportunity.firstSeenAt) },
         ]} />
+        {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
       </Section>
 
       {decision ? (
@@ -242,12 +297,8 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         </Section>
       ) : !user.admin ? (
         <Section title="Decision"><Text color="color.text.subtle">No decision yet. A Jira administrator can commit, defer or decline this problem.</Text></Section>
-      ) : null}
-
-      {reasons.length > 0 ? (
-        <Section title="Why it matters">
-          <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
-        </Section>
+      ) : !decided && opportunity.status !== "merged" ? (
+        <RecommendationSection opportunity={opportunity} onChoose={(next) => { setThenDraft(null); setChoice(next); }} />
       ) : null}
 
       <Section
@@ -272,7 +323,10 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         </Stack>
       </Section>
 
-      <Documents opportunity={opportunity} />
+      <Documents opportunity={opportunity} drafting={drafting} onDraft={(type) => {
+        if (committed) void draft(opportunity.id, type);
+        else { setThenDraft(type); setChoice("accepted"); }
+      }} />
 
       <Section
         title="Jira work"
@@ -294,24 +348,21 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         ))}
       </Section>
 
-      {user.admin ? (
-        <Inline space="space.100">
-          <MergeAction opportunity={opportunity} />
-          {opportunity.status === "emerging" ? (
-            <Btn appearance="discovery" onClick={async () => {
-              try { await request({ action: "recommend-opportunity", opportunityId: opportunity.id }); await refresh(); notify("Happy Morse added its recommendation to the Decision Inbox."); }
-              catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-            }}>Ask Happy Morse for a recommendation</Btn>
-          ) : null}
-        </Inline>
-      ) : null}
+      {user.admin ? <Inline space="space.100"><MergeAction opportunity={opportunity} /></Inline> : null}
 
       <ModalTransition>
         {choice ? (
-          <Modal onClose={() => setChoice(null)} width="medium">
+          <Modal onClose={() => { setChoice(null); setThenDraft(null); }} width="medium">
             <ModalHeader><ModalTitle>{choiceTitle(choice, opportunity.title)}</ModalTitle></ModalHeader>
             <ModalBody>
-              <DecisionPanel opportunity={opportunity} choice={choice} onCancel={() => setChoice(null)} onDecided={(message) => { setChoice(null); notify(message); }} />
+              <DecisionPanel opportunity={opportunity} choice={choice} onCancel={() => { setChoice(null); setThenDraft(null); }} onDecided={(message) => {
+                const next = choice === "accepted" ? thenDraft : null;
+                setChoice(null);
+                setThenDraft(null);
+                notify(message);
+                // Committing already drafts the problem brief, so only other documents are drafted next.
+                if (next && next !== "Opportunity Brief") void draft(opportunity.id, next);
+              }} />
             </ModalBody>
           </Modal>
         ) : null}
@@ -324,16 +375,25 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
   );
 }
 
+type StatusFilter = "all" | "open" | "accepted" | "deferred" | "rejected";
+const statusFilters: Array<{ value: StatusFilter; label: string; match: (status: string) => boolean }> = [
+  { value: "all", label: "All problems", match: () => true },
+  { value: "open", label: "No decision yet", match: (status) => !decidedStatuses.includes(status) },
+  { value: "accepted", label: "Committed", match: (status) => status === "accepted" },
+  { value: "deferred", label: "Not now", match: (status) => status === "deferred" },
+  { value: "rejected", label: "Declined", match: (status) => status === "rejected" },
+];
+
 export function ProblemsPage({ selectedId }: { selectedId?: string }) {
   const { snapshot, request, refresh, navigate } = useWorkspace();
-  const [tab, setTab] = useState(0);
+  const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const selected = snapshot.opportunities.find((item) => item.id === selectedId);
   if (selected) return <ProblemDetail opportunity={selected} />;
 
-  const open = snapshot.opportunities.filter((item) => !decidedStatuses.includes(item.status) && item.status !== "merged");
-  const decided = snapshot.opportunities.filter((item) => decidedStatuses.includes(item.status));
-  const list = tab === 0 ? open : decided;
+  const live = snapshot.opportunities.filter((item) => item.status !== "merged");
+  const list = live.filter((item) => statusFilters.find((filter) => filter.value === status)!.match(item.status));
+  const options = statusFilters.map((filter) => ({ label: `${filter.label} (${live.filter((item) => filter.match(item.status)).length})`, value: filter.value }));
   const search = query.trim().toLowerCase();
   const filtered = list.filter((item) => !search || [item.title, item.headline, item.problemStatement, ...item.affectedAccounts].some((value) => value.toLowerCase().includes(search)));
 
@@ -345,14 +405,9 @@ export function ProblemsPage({ selectedId }: { selectedId?: string }) {
         <EmptyState header="No customer problems yet" description="Customer reports from Jira Service Management, Customer feedback issues and CSV imports are grouped into problems automatically." />
       ) : (
         <Section>
-          <Tabs id="problem-tabs" selected={tab} onChange={(index) => setTab(index)}>
-            <TabList>
-              <Tab>{`Needs a decision (${open.length})`}</Tab>
-              <Tab>{`Decided (${decided.length})`}</Tab>
-            </TabList>
-          </Tabs>
           <Toolbar count={plural(filtered.length, "problem")}>
             <Box xcss={searchBox}><Textfield placeholder="Search problems or companies" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+            <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === status)} onChange={(value: { value: StatusFilter } | null) => setStatus(value?.value ?? "all")} /></Box>
           </Toolbar>
           <DataTable
             head={{ cells: [
@@ -369,10 +424,10 @@ export function ProblemsPage({ selectedId }: { selectedId?: string }) {
                 { key: "companies", content: <Text>{String(item.affectedAccounts.length)}</Text> },
                 { key: "arr", content: <Text>{formatMoney(item.totalArr, item.currency) || "–"}</Text> },
                 { key: "last", content: <Text>{formatAgo(item.lastSeenAt)}</Text> },
-                { key: "status", content: <Inline space="space.050" shouldWrap><StatusLozenge status={item.status} />{trendWord(item.trend) && tab === 0 ? <Lozenge>{trendWord(item.trend)}</Lozenge> : null}</Inline> },
+                { key: "status", content: <Inline space="space.050" shouldWrap><StatusLozenge status={item.status} />{trendWord(item.trend) && !decidedStatuses.includes(item.status) ? <Lozenge>{trendWord(item.trend)}</Lozenge> : null}</Inline> },
               ],
             }))}
-            emptyView={<Text color="color.text.subtle">{search ? "No problems match your search." : tab === 0 ? "Every customer problem has a decision." : "Decisions you make appear here."}</Text>}
+            emptyView={<Text color="color.text.subtle">{search ? "No problems match your search." : status === "open" ? "Every customer problem has a decision." : "No problems with this status."}</Text>}
             rowsPerPage={25}
           />
         </Section>

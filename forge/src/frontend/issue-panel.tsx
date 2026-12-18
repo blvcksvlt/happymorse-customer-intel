@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
-import ForgeReconciler, { Heading, Inline, Spinner, Stack, Text } from "@forge/react";
+import ForgeReconciler, { Heading, Inline, Lozenge, ProgressBar, SectionMessage, Stack, Text } from "@forge/react";
 import { call } from "./call";
 import type { IssueInsight } from "../types";
-import { ErrorMessage, Explanation, Quotes, TrendLozenge } from "./components";
+import { Facts, Quote, trendWord } from "./app/ui";
 
-// Issue panel: who is asking for this issue and how much it matters to them.
+// Issue panel: which customers are asking for this issue and what they said. Same pieces and colors as
+// the Happy Morse app page, so the two read as one product.
 type InsightResult = { insight?: IssueInsight; error?: string };
+
+const strengthLabel = { solid: "Strong evidence", mixed: "Mixed evidence", thin: "Thin evidence" } as const;
+const strengthColor = { solid: "success", mixed: "moved", thin: "default" } as const;
 
 function App() {
   const [insight, setInsight] = useState<IssueInsight | null>(null);
@@ -16,32 +20,44 @@ function App() {
     call<InsightResult>("getIssueInsight").then((result) => {
       if (result.error) setError(result.error);
       setInsight(result.insight ?? null);
-      setLoading(false);
-    });
+    }).catch(() => setError("Customer evidence could not be loaded. Try again.")).finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <Spinner label="Loading customer evidence" />;
-  if (!insight) return <ErrorMessage error={error ?? "Customer evidence could not be loaded."} />;
-
+  if (loading) return <ProgressBar isIndeterminate ariaLabel="Loading customer evidence" />;
+  if (!insight) return <SectionMessage appearance="error"><Text>{error ?? "Customer evidence could not be loaded."}</Text></SectionMessage>;
+  const { score, health } = insight;
+  if (!score) {
+    return (
+      <Text color="color.text.subtle">{insight.tracked
+        ? "No customer feedback is matched to this issue yet. New reports are matched as they arrive."
+        : "Happy Morse hasn’t read this issue yet. It is picked up on the next backlog sync."}</Text>
+    );
+  }
+  const trend = trendWord(score.trend);
   return (
     <Stack space="space.200">
-      <ErrorMessage error={error} />
-      <Inline space="space.100" alignBlock="center" shouldWrap>
-        <TrendLozenge trend={insight.score?.trend} />
-      </Inline>
-      {insight.score ? (
-        <Stack space="space.150">
-          <Text>{`${insight.score.accountCount} ${insight.score.accountCount === 1 ? "customer" : "customers"}${insight.score.arrLabel ? ` worth ${insight.score.arrLabel} ARR` : ""} asked for this in ${insight.score.feedbackCount} ${insight.score.feedbackCount === 1 ? "report" : "reports"}.`}</Text>
-          <Explanation score={insight.score} />
-          {insight.problems.length > 0 && <Text size="small">{`Customer problems: ${insight.problems.map((problem) => problem.title).join("; ")}`}</Text>}
+      {error ? <SectionMessage appearance="warning"><Text>{error}</Text></SectionMessage> : null}
+      {trend || health ? (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          {trend ? <Lozenge appearance="inprogress">{trend}</Lozenge> : null}
+          {health ? <Lozenge appearance={strengthColor[health.strength]}>{strengthLabel[health.strength]}</Lozenge> : null}
+        </Inline>
+      ) : null}
+      <Facts items={[
+        { label: "Companies", value: String(score.accountCount) },
+        { label: "ARR asking", value: score.arrLabel ?? "" },
+        { label: "Reports", value: String(score.feedbackCount) },
+      ]} />
+      {health?.summary ? <Text size="small" color="color.text.subtle">{health.summary}</Text> : null}
+      {insight.problems.length > 0 ? <Text size="small">{`Customer problems: ${insight.problems.map((problem) => problem.title).join("; ")}`}</Text> : null}
+      {insight.quotes.length > 0 ? (
+        <Stack space="space.100">
           <Heading size="xsmall">What customers said</Heading>
-          <Quotes quotes={insight.quotes} />
+          {insight.quotes.map((quote) => (
+            <Quote key={quote.key} text={quote.text} who={[quote.company, quote.segment, quote.arrLabel ? `${quote.arrLabel} ARR` : null, quote.occurredAt].filter(Boolean).join(" · ")} />
+          ))}
         </Stack>
-      ) : (
-        <Text>{insight.tracked
-          ? "No customer feedback has been matched to this issue yet. New reports are matched as they arrive."
-          : "Happy Morse hasn't seen this issue yet. It is picked up on the next backlog sync."}</Text>
-      )}
+      ) : null}
     </Stack>
   );
 }

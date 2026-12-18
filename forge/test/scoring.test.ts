@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groundCounterCase } from "../src/counter-case";
-import { feedbackRows, parseCsv } from "../src/csv";
+import { parseCsvRows } from "../src/csv";
 import { adfToText } from "../src/issue-record";
 import { fingerprintOf, healthOf, quotesFrom, scoreEvidence } from "../src/scoring";
 import type { BackendEvidence } from "../src/types";
@@ -51,29 +50,10 @@ describe("scoring in Forge", () => {
   });
 });
 
-describe("counter-case grounding", () => {
-  test("drops risks citing reports the model was not given", () => {
-    const result = groundCounterCase({
-      caseAgainst: "Only two customers asked.",
-      risks: [{ point: "One customer dominates", citations: ["E1"] }, { point: "Invented", citations: ["E9"] }],
-      questions: ["Is this still a problem?"],
-      whatWouldChangeIt: "Reports from SMB customers.",
-      evidenceIsStrong: false,
-    }, 2);
-    expect(result.risks).toHaveLength(1);
-    expect(result.droppedCitations).toBe(1);
-  });
-
-  test("refuses an empty answer", () => {
-    expect(() => groundCounterCase({ risks: [] }, 3)).toThrow();
-  });
-});
-
 describe("helpers", () => {
-  test("CSV import keeps known columns and quoted commas", () => {
-    const rows = feedbackRows('feedbackText,customerName,company,source,date,extra\n"Slow, very slow",Ana,Acme,email,2026-12-01,x\n');
-    expect(rows).toEqual([{ feedbackText: "Slow, very slow", customerName: "Ana", company: "Acme", source: "email", date: "2026-12-01" }]);
-    expect(parseCsv("")).toEqual([]);
+  test("CSV keeps quoted commas", () => {
+    expect(parseCsvRows('feedbackText,company\n"Slow, very slow",Acme\n')).toEqual([["feedbackText", "company"], ["Slow, very slow", "Acme"]]);
+    expect(parseCsvRows("")).toEqual([]);
   });
 
   test("ADF flattens to text", () => {

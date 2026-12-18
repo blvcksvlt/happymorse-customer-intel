@@ -3,12 +3,12 @@ import { Box, Button, EmptyState, Heading, Inline, List, ListItem, Lozenge, Moda
 import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
-import { formatDate, formatMoney } from "./format";
+import { formatDate, formatMoney, withoutRepeatedFacts } from "./format";
 import { Btn, Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 import { type QuickAction, acceptPicks, cardOpportunity, cardWorkFeedback, defaultPicks, quickActionsFor } from "./quick-actions";
 import { DecisionPanel, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
-import { documentLabel } from "./documents";
+import { DraftRow, draftTypes, useDraft } from "./documents";
 
 // Decision Inbox: the questions Happy Morse needs a person to answer, most important first.
 // Review shows what Happy Morse found, a Quick decision with two buttons the agent picks from a fixed
@@ -59,7 +59,7 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
   };
 }
 
-/** Runs one of the card's real actions. Decisions open the usual decision panel, so a commit is always challenged first. */
+/** Runs one of the card's real actions. Decisions open the same decision panel as a problem's page. */
 function useRunner(onFinished: () => void) {
   const { request, refresh, snapshot } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
@@ -68,19 +68,11 @@ function useRunner(onFinished: () => void) {
   const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
   const decidingOpportunity = deciding ? snapshot.opportunities.find((item) => item.id === deciding.opportunityId) ?? null : null;
   const [planning, setPlanning] = useState<string | null>(null);
-  const { navigate } = useWorkspace();
+  const drafter = useDraft();
 
   async function draft(actionId: string, opportunityId: string, artifactType: ArtifactType) {
     setBusy(actionId);
-    try {
-      const created = await request({ action: "generate-artifact", opportunityId, artifactType }) as { artifactId?: string; id?: string };
-      await refresh();
-      const id = created.artifactId ?? created.id;
-      notify(`${documentLabel(artifactType)} drafted. It’s in Artifacts.`);
-      if (id) navigate("artifacts", String(id));
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
-    } finally { setBusy(null); }
+    try { await drafter.draft(opportunityId, artifactType); } finally { setBusy(null); }
   }
 
   async function run(action: QuickAction) {
@@ -137,7 +129,9 @@ function useRunner(onFinished: () => void) {
               const then = deciding.then;
               setDeciding(null);
               notify(message);
-              if (accepted && then) void draft(then.actionId, id, then.artifactType);
+              // Committing already drafts the problem brief, so only other documents are drafted next.
+              if (accepted && then && then.artifactType !== "Opportunity Brief") void draft(then.actionId, id, then.artifactType);
+              else if (accepted && then) onFinished();
               else if (accepted) setPlanning(id);
               else onFinished();
             }} />
@@ -157,12 +151,6 @@ function useRunner(onFinished: () => void) {
 type Message = { role: "user" | "assistant"; content: string; actionId?: string | null };
 
 // The same buttons on every question, so it's clear what Happy Morse can do and answer.
-const doThese: Array<{ label: string; type: ArtifactType }> = [
-  { label: "Write a PRD", type: "PRD" },
-  { label: "Write a problem brief", type: "Opportunity Brief" },
-  { label: "Write user stories", type: "User Stories" },
-  { label: "Write acceptance criteria", type: "Acceptance Criteria" },
-];
 const starters = ["Who is asking, and how much revenue?", "What did customers say?", "What else could I do here?"];
 
 function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
@@ -187,13 +175,14 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
   return (
     <Section tone="happyMorse" title="Ask Happy Morse" description="Ask a question or tell it what to do. It checks with you before changing anything.">
       <Stack space="space.200">
-        <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Draft</Text></Box>
-          {doThese.map((item) => {
-            const action = actions.find((candidate) => candidate.run.type === "document" && candidate.run.artifactType === item.type);
-            return <Btn key={item.label} appearance="happyMorse" iconBefore="page" spacing="compact" isDisabled={Boolean(busy) || thinking} onClick={() => { if (action) onRun(action); else void send(`${item.label} for this`); }}>{action && busy === action.id ? "Drafting…" : item.label}</Btn>;
-          })}
-        </Inline>
+        <DraftRow
+          isDisabled={Boolean(busy) || thinking}
+          drafting={draftTypes.find((item) => actions.some((action) => action.id === busy && action.run.type === "document" && action.run.artifactType === item.type))?.type ?? null}
+          onDraft={(type) => {
+            const action = actions.find((candidate) => candidate.run.type === "document" && candidate.run.artifactType === type);
+            if (action) onRun(action); else void send(`${draftTypes.find((item) => item.type === type)!.label} for this`);
+          }}
+        />
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Ask</Text></Box>
           {starters.map((starter) => <Btn key={starter} appearance="happyMorse" iconBefore="question-circle" spacing="compact" isDisabled={thinking} onClick={() => { void send(starter); }}>{starter}</Btn>)}
@@ -251,6 +240,7 @@ function Review({ card }: { card: DecisionCard }) {
       .finally(() => setPicking(false));
   }, [key]);
 
+  const bullets = withoutRepeatedFacts(card.explanation.bullets, card.evidence).slice(0, 4);
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
   const link = card.secondary.find((action) => action.kind === "open_url");
   return (
@@ -270,10 +260,10 @@ function Review({ card }: { card: DecisionCard }) {
 
       <Section title="What Happy Morse found" description={card.view.text}>
         <Facts items={card.evidence} />
-        {card.explanation.bullets.length > 0 ? (
+        {bullets.length > 0 ? (
           <Stack space="space.050">
             <Text size="small" weight="semibold" color="color.text.subtle">{card.explanation.title}</Text>
-            <List type="unordered">{card.explanation.bullets.slice(0, 4).map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
+            <List type="unordered">{bullets.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
           </Stack>
         ) : null}
         {card.quotes.length > 0 ? (

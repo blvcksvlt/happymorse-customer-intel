@@ -44,3 +44,21 @@ export function revisitText(condition: string | null | undefined) {
   const rest = (condition ?? "").replace(/^(\s*reconsider\s+(if|after|when)\s+)+/i, "").trim();
   return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : "";
 }
+
+/**
+ * Drops explanation bullets that only restate a fact tile: a bullet that has a tile's value and a word
+ * from its label ("4 companies reported it" next to the Companies: 4 tile).
+ */
+export function withoutRepeatedFacts(bullets: string[], facts: Array<{ label: string; value: string }>) {
+  const stems = (label: string) => label.toLowerCase().split(/[^a-z]+/).filter((word) => word.length >= 3).map((word) => word.slice(0, 5));
+  return bullets.filter((bullet) => {
+    const text = bullet.toLowerCase();
+    return !facts.some((fact) => {
+      const value = fact.value.trim().toLowerCase();
+      if (!value) return false;
+      // The value as a whole token: "4" must not match "14".
+      const pattern = new RegExp(`(^|[^\\w.$€£])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`);
+      return pattern.test(text) && stems(fact.label).some((stem) => text.includes(stem));
+    });
+  });
+}

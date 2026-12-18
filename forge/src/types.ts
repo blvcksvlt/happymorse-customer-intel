@@ -79,26 +79,3 @@ export type IssueInsight = {
   quotes: Quote[];
   problems: Array<{ id: string; title: string }>;
 };
-
-export type CounterCase = {
-  caseAgainst: string;
-  risks: Array<{ point: string; citations: string[] }>;
-  questions: string[];
-  whatWouldChangeIt: string;
-  evidenceIsStrong: boolean;
-  droppedCitations: number;
-};
-
-export type ChallengeRecord = {
-  fingerprint: string;
-  health: HealthView;
-  counterCase: CounterCase | null;
-  aiStatus: "ok" | "unavailable" | "skipped";
-  aiError: string | null;
-  model: string | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  createdAt: string;
-  acknowledgedBy: string | null;
-  acknowledgedAt: string | null;
-};

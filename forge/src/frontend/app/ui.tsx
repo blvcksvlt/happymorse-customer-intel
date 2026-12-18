@@ -58,7 +58,7 @@ export function notify(message: string, options: { tone?: "success" | "info" | "
       .catch((error: unknown) => notify(error instanceof Error ? error.message : "That couldn’t be undone. Try again.", { tone: "error" }));
   } : undefined;
   if (listeners.size === 0) {
-    // Pages without the bar (issue panel, project page) fall back to Jira's own flag.
+    // Pages without the bar (the issue panel) fall back to Jira's own flag.
     void showFlag({ id: `hm-${Date.now()}`, title: message, type: tone, isAutoDismiss: true });
     return;
   }

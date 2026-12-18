@@ -16,14 +16,15 @@ const problemKinds = new Set<DecisionCard["kind"]>(["revisit", "new_problem", "g
 const decided = new Set(["accepted", "rejected", "deferred"]);
 // Documents a committed problem can have, drafted from its customer evidence.
 const documents: Array<{ id: string; type: ArtifactType; label: string; consequence: string }> = [
-  { id: "doc-prd", type: "PRD", label: "Write a PRD", consequence: "Drafts a PRD from the customer reports, every claim cited. You can edit or approve it." },
-  { id: "doc-brief", type: "Opportunity Brief", label: "Write a problem brief", consequence: "Drafts a one-page problem brief from the customer reports. You can edit or approve it." },
-  { id: "doc-stories", type: "User Stories", label: "Write user stories", consequence: "Drafts user stories from the customer reports. You can edit or approve them." },
-  { id: "doc-criteria", type: "Acceptance Criteria", label: "Write acceptance criteria", consequence: "Drafts acceptance criteria from the customer reports. You can edit or approve them." },
-  { id: "doc-bug", type: "Bug Report", label: "Write a bug report", consequence: "Drafts a bug report from the customer reports. You can edit or approve it." },
+  { id: "doc-prd", type: "PRD", label: "Write a PRD", consequence: "Drafts a PRD from the customer reports, every claim cited. You can edit it or send it to Jira." },
+  { id: "doc-brief", type: "Opportunity Brief", label: "Write a problem brief", consequence: "Drafts a one-page problem brief from the customer reports. You can edit it or send it to Jira." },
+  { id: "doc-stories", type: "User Stories", label: "Write user stories", consequence: "Drafts user stories from the customer reports. You can edit them or send them to Jira." },
+  { id: "doc-criteria", type: "Acceptance Criteria", label: "Write acceptance criteria", consequence: "Drafts acceptance criteria from the customer reports. You can edit them or send them to Jira." },
+  { id: "doc-bug", type: "Bug Report", label: "Write a bug report", consequence: "Drafts a bug report from the customer reports. You can edit it or send it to Jira." },
 ];
 
-const externalPushes = new Set(["push-jira-evidence", "push-linear-evidence"]);
+// Posting evidence to an issue is left to the issue's Customer evidence panel, never an inbox button.
+const externalPushes = new Set(["push-jira-evidence"]);
 
 const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
 

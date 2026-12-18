@@ -84,34 +84,17 @@ function SyncButton({ appearance = "default" }: { appearance?: "default" | "prim
 const typeLabel = (type: string) => type === "known_bug" ? "Bug" : type === "backlog_item" ? "Backlog item" : plainLabel(type);
 
 function WorkDetail({ item }: { item: ProductContextItemView }) {
-  const { snapshot, navigate, request, refresh, user } = useWorkspace();
-  const [busy, setBusy] = useState(false);
+  const { snapshot, navigate } = useWorkspace();
   const linked = snapshot.feedback.filter((feedback) => feedback.matchedContext.some((context) => context.id === item.id));
   const problems = snapshot.opportunities.filter((problem) => problem.linkedWork?.id === item.id || problem.relatedContext.some((context) => context.id === item.id));
   const issueKey = item.demand.identifier ?? item.externalId ?? "";
-  const shareable = item.source === "jira" && linked.length > 0 && user.admin;
-  async function share() {
-    setBusy(true);
-    try {
-      const quotes = linked.slice(0, 5).map((feedback) => `> ${feedback.feedbackText.replace(/\s+/g, " ").slice(0, 280)}\n> — ${feedback.customerName}, ${feedback.company}`).join("\n\n");
-      const comment = `## Customer evidence (Happy Morse)\n\n**${plural(linked.length, "customer request")} from ${plural(item.demand.accountCount, "account")}${item.demand.totalArr ? ` totalling ${formatMoney(item.demand.totalArr, item.demand.currency)} ARR` : ""}.**\n\n${quotes}`;
-      const result = await request({ action: "push-jira-evidence", contextItemId: item.id, approvalConfirmed: true }, { issueKey, comment }) as { updated?: boolean };
-      await refresh();
-      notify(result?.updated ? `Updated the evidence comment on ${issueKey}.` : `Posted the evidence comment on ${issueKey}.`);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "The comment could not be posted.", { tone: "error" });
-    } finally { setBusy(false); }
-  }
   return (
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Product Backlog", onClick: () => navigate("backlog") }}
         meta={<><Lozenge>{typeLabel(item.type)}</Lozenge><Lozenge>{item.status}</Lozenge></>}
         title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
-        actions={<>
-          {issueKey || item.url ? <Btn iconBefore="shortcut" onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>Open in Jira</Btn> : null}
-          {shareable ? <Btn appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update comment on issue" : "Post evidence to issue"}</Btn> : null}
-        </>}
+        actions={issueKey || item.url ? <Btn iconBefore="shortcut" onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>Open in Jira</Btn> : null}
       />
       <Section title="Customer demand">
         <Facts items={[
@@ -119,7 +102,6 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
           { label: "Companies", value: String(item.demand.accountCount) },
           { label: "ARR asking", value: formatMoney(item.demand.totalArr, item.demand.currency) },
           { label: "Last report", value: formatAgo(item.demand.lastEvidenceAt) },
-          { label: "Shared on the issue", value: formatDate(item.demand.pushedAt) },
         ]} />
       </Section>
       {item.description ? <Section title="Description"><Text>{shorten(item.description, 800)}</Text></Section> : null}
@@ -130,7 +112,7 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
           </Stack>
         </Section>
       ) : null}
-      <Section title="What customers said" description={shareable ? "Post these reports as a comment on the Jira issue, so whoever works on it sees which customers are asking and why. Updating edits that same comment." : undefined}>
+      <Section title="What customers said" description={item.source === "jira" && linked.length > 0 ? "Everyone working on the issue sees these in its Customer evidence panel in Jira." : undefined}>
         {linked.length === 0 ? <Text color="color.text.subtle">No customer reports are linked to this work yet.</Text> : null}
         {linked.slice(0, 10).map((feedback) => <Quote key={feedback.id} text={shorten(feedback.feedbackText, 400)} who={`${feedback.customerName} · ${feedback.company} · ${formatDate(feedback.occurredAt)}`} />)}
         {linked.length > 10 ? <Text color="color.text.subtle">{`And ${linked.length - 10} more.`}</Text> : null}

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { readChoices, readReply, textOf } from "../src/inbox-agent-rules";
-import { readableCounterCase } from "../src/frontend/counter-case";
 
 const ids = ["commit", "doc-prd"];
 
@@ -23,13 +22,5 @@ describe("chat replies", () => {
 
   test("never shows raw JSON", () => {
     expect(readReply({ content: '{"something":"else"}' }, ids).answer).toBe("I couldn’t answer that. Try asking another way.");
-  });
-});
-
-describe("counter-case display", () => {
-  test("skips missing parts and drops evidence keys", () => {
-    const view = readableCounterCase({ caseAgainst: "Only two accounts.", risks: [{ citations: ["E1", "E2"] }, { point: "Small sample [E1]", citations: ["E1"] }], questions: [], whatWouldChangeIt: undefined });
-    expect(view).toEqual({ caseAgainst: "Only two accounts.", risks: ["Small sample"], questions: [], whatWouldChangeIt: "" });
-    expect(readableCounterCase({ risks: [{ citations: [] }] })).toBeNull();
   });
 });

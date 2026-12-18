@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToAdf } from "../src/markdown";
 import { feedbackChannel } from "../src/intake-rules";
-import { coverageRows, dateRange, decisionFlow, problemTrendRows, snapshotForRange } from "../src/frontend/app/analytics";
+import { allReports, compareWindows, decisionSpeed, decisionSpeedRows, demandRows, growingProblems, periods, planningRows } from "../src/frontend/app/analytics";
+import { withoutRepeatedFacts } from "../src/frontend/app/format";
 import type { WorkspaceSnapshot } from "../src/shared/contracts";
 
 describe("markdownToAdf", () => {
@@ -56,22 +57,46 @@ function snapshot(): WorkspaceSnapshot {
   } as unknown as WorkspaceSnapshot;
 }
 
-describe("home analytics", () => {
-  test("limits evidence to the period", () => {
-    const ranged = snapshotForRange(snapshot(), dateRange("28d", new Date("2026-12-18T12:00:00Z")));
-    expect(ranged.opportunities.map((item) => item.id)).toEqual(["a", "b"]);
-    expect(ranged.opportunities[0]!.feedbackCount).toBe(1);
-    expect(ranged.decisions).toHaveLength(0);
+describe("home trends", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  test("periods end today, weekly or monthly", () => {
+    const weeks = periods("12w", now);
+    expect(weeks).toHaveLength(12);
+    expect(weeks.at(-1)!.end).toBeGreaterThanOrEqual(now.getTime());
+    expect(periods("6m", now)).toHaveLength(6);
   });
-  test("builds chart rows", () => {
-    const rows = problemTrendRows(snapshot().opportunities, dateRange("all")).rows;
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((row) => row.companies >= 0)).toBe(true);
-    const coverage = coverageRows(snapshot());
-    expect(coverage.find((row) => row.stage === "No linked work")!.value).toBe(2);
-    expect(coverage.find((row) => row.stage === "In progress")!.value).toBe(2);
-    const flow = decisionFlow(snapshot(), new Date("2026-12-18T00:00:00Z").getTime());
-    expect(flow.rows[0]).toEqual({ outcome: "Committed", value: 1 });
-    expect(Math.round(flow.medianDays!)).toBe(10);
+  test("demand counts reports and distinct companies per period", () => {
+    const rows = demandRows(allReports(snapshot()), periods("6m", now));
+    const december = rows.filter((row) => row.period === periods("6m", now).at(-1)!.label);
+    expect(december.find((row) => row.series === "Reports")!.value).toBe(2);
+    expect(december.find((row) => row.series === "Companies reporting")!.value).toBe(2);
   });
+  test("compares the last 28 days with the 28 before", () => {
+    const result = compareWindows(["2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z", "2026-11-02T00:00:00Z"], now.getTime());
+    expect(result).toEqual({ recent: 2, previous: 1, change: 100 });
+  });
+  test("growing problems and planning split", () => {
+    const grown = growingProblems(snapshot().opportunities, now.getTime());
+    expect(grown.map((item) => item.id)).toEqual(["b"]);
+    const planning = planningRows(snapshot().opportunities, periods("6m", now));
+    const last = planning.filter((row) => row.period === periods("6m", now).at(-1)!.label);
+    expect(last.find((row) => row.status === "Not planned")!.reports).toBe(1);
+    expect(last.find((row) => row.status === "Committed or in Jira")!.reports).toBe(1);
+  });
+  test("time to decide", () => {
+    expect(Math.round(decisionSpeed(snapshot(), now.getTime()).recent!)).toBe(10);
+    expect(decisionSpeedRows(snapshot(), periods("6m", now))).toEqual([{ period: periods("6m", now)[4]!.label, days: 10 }]);
+  });
+});
+
+describe("inbox review", () => {
+  test("drops bullets that only repeat a fact tile", () => {
+    const facts = [{ label: "Companies", value: "4" }, { label: "ARR affected", value: "$120K" }];
+    const bullets = ["4 companies reported it", "Includes $120K ARR at risk", "Reported as critical by one customer", "Up from 2 last month"];
+    expect(withoutRepeatedFacts(bullets, facts)).toEqual(["Reported as critical by one customer", "Up from 2 last month"]);
+  });
+});
+
+test("a fact value only matches as a whole number", () => {
+  expect(withoutRepeatedFacts(["14 companies asked"], [{ label: "Companies", value: "4" }])).toEqual(["14 companies asked"]);
 });

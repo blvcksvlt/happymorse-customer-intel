@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AdfRenderer, Box, Button, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { call } from "../call";
@@ -9,16 +9,54 @@ import { PlanModal } from "./send-to-jira";
 import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
-// stories…). Each one has its own page to read, edit, revise, approve, download and send to Jira.
+// stories…). Each one has its own page to read, edit, revise, download and send to Jira.
 
 export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report"];
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type;
 
-export function DocumentStatus({ status }: { status: string }) {
-  return status === "approved" ? <Lozenge appearance="success">Approved</Lozenge> : <Lozenge appearance="default">Draft</Lozenge>;
+// The same Draft buttons wherever Happy Morse can write a document (a problem's page, a Decision Inbox
+// question), so it always reads the same: these are the documents it can draft.
+export const draftTypes: Array<{ label: string; type: ArtifactType }> = [
+  { label: "Write a PRD", type: "PRD" },
+  { label: "Write a problem brief", type: "Opportunity Brief" },
+  { label: "Write user stories", type: "User Stories" },
+  { label: "Write acceptance criteria", type: "Acceptance Criteria" },
+];
+const rowLabel = xcss({ width: "48px" });
+
+export function DraftRow({ onDraft, drafting, isDisabled }: { onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null; isDisabled?: boolean }) {
+  return (
+    <Inline space="space.100" alignBlock="center" shouldWrap>
+      <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Draft</Text></Box>
+      {draftTypes.map((item) => (
+        <Btn key={item.type} appearance="happyMorse" iconBefore="page" spacing="compact" isDisabled={isDisabled || Boolean(drafting)} onClick={() => onDraft(item.type)}>
+          {drafting === item.type ? "Drafting… (up to a minute)" : item.label}
+        </Btn>
+      ))}
+    </Inline>
+  );
 }
 
-async function download(artifact: ArtifactView, format: "md" | "doc" | "pdf") {
+/** Drafts a document for a committed problem and opens it. */
+export function useDraft() {
+  const { request, refresh, navigate } = useWorkspace();
+  const [drafting, setDrafting] = useState<ArtifactType | null>(null);
+  async function draft(opportunityId: string, artifactType: ArtifactType) {
+    setDrafting(artifactType);
+    try {
+      const created = await request({ action: "generate-artifact", opportunityId, artifactType }) as { artifactId?: string; id?: string };
+      await refresh();
+      notify(`${documentLabel(artifactType)} drafted. It’s in Artifacts.`);
+      const id = created.artifactId ?? created.id;
+      if (id) navigate("artifacts", String(id));
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
+    } finally { setDrafting(null); }
+  }
+  return { draft, drafting };
+}
+
+async function download(artifact: ArtifactView, format: "doc" | "pdf") {
   try {
     const result = await call<{ url?: string; error?: string }>("artifactDownload", { artifactId: artifact.id, format });
     if (result.error || !result.url) throw new Error(result.error ?? "The download could not start. Try again.");
@@ -28,7 +66,7 @@ async function download(artifact: ArtifactView, format: "md" | "doc" | "pdf") {
   }
 }
 
-/** One document: read it, change it, approve it, download it, and turn it into Jira issues. */
+/** One document: read it, change it, download it, and turn it into Jira issues. */
 function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   const { request, refresh, navigate, user } = useWorkspace();
   const [editing, setEditing] = useState(false);
@@ -94,8 +132,14 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   }
 
   async function sendToJira() {
-    // Jira issues are planned from an approved document, so approving is part of sending.
-    if (artifact.status !== "approved" && !(await act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."))) return;
+    // Jira issues are planned from an approved document. Sending is the approval, so there is no
+    // separate Approve step to remember.
+    if (artifact.status !== "approved") {
+      setBusy("prepare");
+      try { await request({ action: "approve-artifact", artifactId: artifact.id }); await refresh(); }
+      catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); return; }
+      finally { setBusy(""); }
+    }
     setSending(true);
   }
 
@@ -103,20 +147,19 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Artifacts", onClick: () => navigate("artifacts") }}
-        meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge><DocumentStatus status={artifact.status} />{jira ? <Lozenge appearance={jiraOutdated ? "moved" : "success"}>{jiraOutdated ? `${jira.parentKey} has version ${jira.version}` : `In Jira as ${jira.parentKey}`}</Lozenge> : null}</>}
+        meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge>{jira ? <Lozenge appearance={jiraOutdated ? "moved" : "success"}>{jiraOutdated ? `${jira.parentKey} has version ${jira.version}` : `In Jira as ${jira.parentKey}`}</Lozenge> : null}</>}
         title={artifact.title}
         description={`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)}`}
         actions={<>
           <Btn iconBefore="download" onClick={() => { void download(artifact, "pdf"); }}>PDF</Btn>
           <Btn iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Word</Btn>
-          <Btn iconBefore="download" onClick={() => { void download(artifact, "md"); }}>Markdown</Btn>
           {jira && !jiraOutdated
             ? <Btn iconBefore="shortcut" onClick={() => openIssue(jira.parentKey, jira.url)}>{`Open ${jira.parentKey} in Jira`}</Btn>
             : jira && user.admin
               ? <Btn appearance="primary" iconBefore="refresh" isDisabled={Boolean(busy)} onClick={() => { void updateOnJira(); }}>{busy === "jira" ? "Updating…" : `Update ${jira.parentKey} on Jira`}</Btn>
               : jira
                 ? <Btn iconBefore="shortcut" onClick={() => openIssue(jira.parentKey, jira.url)}>{`Open ${jira.parentKey} in Jira`}</Btn>
-                : user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Btn> : null}
+                : user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "prepare" ? "Preparing…" : "Send to Jira"}</Btn> : null}
         </>}
       />
 
@@ -156,7 +199,6 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
             if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
           }}>{busy === "save" ? "Saving…" : "Save"}</Btn>
         </> : <>
-          {artifact.status !== "approved" && user.admin ? <Btn appearance="primary" iconBefore="check-circle" isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Btn> : null}
           <Btn iconBefore="edit" onClick={() => setEditing(true)}>Edit</Btn>
         </>}
       >
@@ -197,47 +239,28 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   );
 }
 
-/** The documents section on a problem's page: what exists, and drafting a new one. */
-export function Documents({ opportunity }: { opportunity: OpportunityView }) {
-  const { snapshot, request, refresh, navigate, user } = useWorkspace();
+/** The documents section on a problem's page: what exists, and the same Draft buttons as everywhere. */
+export function Documents({ opportunity, onDraft, drafting }: { opportunity: OpportunityView; onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null }) {
+  const { snapshot, navigate, user } = useWorkspace();
   const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
-  const [type, setType] = useState<ArtifactType>(documents.some((item) => item.type === "PRD") ? "User Stories" : "PRD");
-  const [busy, setBusy] = useState(false);
-  const options = documentTypes.map((value) => ({ label: documentLabel(value), value }));
   const committed = opportunity.status === "accepted";
   return (
     <Section
+      tone="happyMorse"
       title="Documents"
-      description={committed ? "Drafted by Happy Morse from this problem’s customer reports. Open one to edit, download or send it to Jira." : "Commit to this problem to draft documents."}
+      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Happy Morse drafts documents from this problem’s customer reports. Drafting one commits to the problem first."}
     >
       {documents.length > 0 ? (
         <Stack space="space.100">
           {documents.map((item) => (
             <Inline key={item.id} space="space.150" alignBlock="center">
               <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
-              <DocumentStatus status={item.status} />
               <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
             </Inline>
           ))}
         </Stack>
       ) : null}
-      {committed && user.admin ? (
-        <Inline space="space.100" alignBlock="center">
-          <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: ArtifactType } | null) => value && setType(value.value)} /></Box>
-          <Btn appearance="discovery" isDisabled={busy} onClick={async () => {
-            setBusy(true);
-            try {
-              const created = await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: type }) as { artifactId?: string; id?: string };
-              await refresh();
-              notify(`${documentLabel(type)} drafted. It’s in Artifacts.`);
-              const id = created.artifactId ?? created.id;
-              if (id) navigate("artifacts", String(id));
-            } catch (error) {
-              notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
-            } finally { setBusy(false); }
-          }}>{busy ? "Writing… (up to a minute)" : `Write ${type === "Opportunity Brief" ? "a problem brief" : type === "PRD" ? "a PRD" : documentLabel(type).toLowerCase()}`}</Btn>
-        </Inline>
-      ) : null}
+      {user.admin && opportunity.status !== "merged" && opportunity.status !== "rejected" ? <DraftRow onDraft={onDraft} drafting={drafting} /> : null}
     </Section>
   );
 }
@@ -266,11 +289,10 @@ export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
           </Toolbar>
           <DataTable
             head={{ cells: [
-              { key: "document", content: "Document", width: 38 },
-              { key: "type", content: "Type", width: 14 },
-              { key: "problem", content: "Customer problem", width: 28 },
-              { key: "status", content: "Status", width: 10 },
-              { key: "updated", content: "Updated", width: 10 },
+              { key: "document", content: "Document", width: 40 },
+              { key: "type", content: "Type", width: 15 },
+              { key: "problem", content: "Customer problem", width: 33 },
+              { key: "updated", content: "Updated", width: 12 },
             ] }}
             rows={items.map((item) => ({
               key: item.id,
@@ -278,7 +300,6 @@ export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
                 { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink> },
                 { key: "type", content: <Text>{documentLabel(item.type)}</Text> },
                 { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
-                { key: "status", content: <DocumentStatus status={item.status} /> },
                 { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
               ],
             }))}

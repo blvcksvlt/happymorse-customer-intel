@@ -2,7 +2,7 @@
   "name": "happymorse-forge",
   "version": "0.1.0",
   "private": true,
-  "description": "Happy Morse for Jira: ranks Jira work by customer evidence and challenges it before the team commits.",
+  "description": "Happy Morse for Jira: ranks Jira work by customer evidence and helps your team decide what to build next.",
   "license": "UNLICENSED",
   "scripts": {
     "typecheck": "tsc --noEmit",
