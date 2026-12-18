@@ -20,8 +20,8 @@ export const quoteBox = xcss({ paddingBlock: "space.150", paddingInline: "space.
 export const searchBox = xcss({ width: "320px" });
 export const filterBox = xcss({ width: "220px" });
 const titleLink = xcss({
-  padding: "space.0", backgroundColor: "color.background.neutral.subtle", color: "color.link", textAlign: "left",
-  ":hover": { color: "color.link.pressed", textDecoration: "underline" },
+  padding: "space.0", backgroundColor: "color.background.neutral.subtle", textAlign: "left",
+  ":hover": { textDecoration: "underline" },
 });
 
 let flagId = 0;
@@ -101,19 +101,28 @@ export function Toolbar({ children, count }: { children: React.ReactNode; count:
   );
 }
 
-/** The name of a record in a table or list; opens it. Left-aligned and styled as a link. */
+/** The name of a record in a table or list; opens it. Same size as every other table text, in link color. */
 export function TitleLink({ children, onClick }: { children: string; onClick: () => void }) {
-  return <Pressable xcss={titleLink} onClick={onClick}>{children}</Pressable>;
+  return <Pressable xcss={titleLink} onClick={onClick}><Text as="span" color="color.link" weight="medium">{children}</Text></Pressable>;
 }
 
+// Table text has two sizes only: the main line (medium) and a subtle second line (small).
+// Each line sits in its own Box so Jira's paragraph spacing doesn't push the second line away.
+const cellLine = xcss({ margin: "space.0" });
+
 /** A table cell with a main line and an optional subtle second line. */
-export function Cell({ main, sub }: { main: React.ReactNode; sub?: string | null }) {
+export function Cell({ main, sub, lines = 2 }: { main: React.ReactNode; sub?: string | null; lines?: number }) {
   return (
-    <Stack space="space.025">
-      {typeof main === "string" ? <Text>{main}</Text> : main}
-      {sub ? <Text size="small" color="color.text.subtle" maxLines={2}>{sub}</Text> : null}
+    <Stack space="space.050" alignInline="start">
+      <Box xcss={cellLine}>{typeof main === "string" ? <Text maxLines={lines}>{main}</Text> : main}</Box>
+      {sub ? <Box xcss={cellLine}><Text size="small" color="color.text.subtle" maxLines={2}>{sub}</Text></Box> : null}
     </Stack>
   );
+}
+
+/** Lozenges in a table cell, stacked and sized to their text. */
+export function CellTags({ children }: { children: React.ReactNode }) {
+  return <Stack space="space.050" alignInline="start">{children}</Stack>;
 }
 
 /** "Organizing" and processing notices, the same ones the web app shows above every section. */

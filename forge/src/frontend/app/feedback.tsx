@@ -302,7 +302,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
               key: item.id,
               cells: [
                 { key: "customer", content: <Cell main={<TitleLink onClick={() => navigate("feedback", item.id)}>{item.customerName}</TitleLink>} sub={item.company} /> },
-                { key: "report", content: <Stack space="space.050"><Text maxLines={2}>{item.feedbackText}</Text><Inline space="space.100" alignBlock="center"><Text size="small" color="color.text.subtle">{sourceLabel(item.source)}</Text>{statusLozenge(item)}</Inline></Stack> },
+                { key: "report", content: <Stack space="space.050" alignInline="start"><Box><Text maxLines={2}>{item.feedbackText}</Text></Box><Inline space="space.100" alignBlock="center"><Text size="small" color="color.text.subtle">{sourceLabel(item.source)}</Text>{statusLozenge(item)}</Inline></Stack> },
                 { key: "filed", content: item.opportunity
                   ? <TitleLink onClick={() => navigate("problems", item.opportunity!.id)}>{shorten(item.opportunity.title, 60)}</TitleLink>
                   : item.matchedContext[0]
