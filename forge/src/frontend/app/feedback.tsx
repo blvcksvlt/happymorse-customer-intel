@@ -146,8 +146,13 @@ function CsvImport({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
     const picked = files[0];
     if (!picked) { setFile(null); setFileName(""); return; }
     try {
-      const parsed = readCsv(decodeFileData(picked.data));
-      if (parsed.headers.length === 0 || parsed.rows.length === 0) { setError("The CSV needs a header row and at least one feedback row."); setFile(null); return; }
+      const raw = typeof picked.data === "string" ? picked.data : "";
+      const parsed = readCsv(decodeFileData(raw));
+      if (parsed.headers.length === 0 || parsed.rows.length === 0) {
+        setError(`The CSV needs a header row and at least one feedback row. (Read ${picked.name}: ${raw.length} characters, starting “${raw.slice(0, 24)}”.)`);
+        setFile(null);
+        return;
+      }
       setFile(parsed);
       setFileName(picked.name);
       setMapping(guessMapping(parsed));
