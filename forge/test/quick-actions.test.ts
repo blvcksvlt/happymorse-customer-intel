@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { DecisionCard, OpportunityView } from "../src/shared/contracts";
+import type { DecisionCard, FeedbackView, OpportunityView } from "../src/shared/contracts";
 import { acceptPicks, cardOpportunity, cardOpportunityId, defaultPicks, quickActionsFor } from "../src/frontend/app/quick-actions";
 import { boundContext } from "../src/inbox-agent-rules";
 
@@ -78,5 +78,27 @@ describe("Decision Inbox quick decisions", () => {
     expect(hide.consequence).not.toContain("different");
     expect(actions.some((action) => action.id === "doc-prd")).toBe(true);
     expect(defaultPicks(value, actions)).toEqual(["commit", "secondary-0"]);
+  });
+});
+
+describe("Jira work with no Customer Problem", () => {
+  const work = card({
+    kind: "work_demand", category: "existing_work",
+    primary: { kind: "open_work", label: "Review work item", contextItemId: "work-1" },
+    secondary: [{ kind: "request", label: "Not now", placement: "keep", body: { action: "dismiss-decision-card", cardId: "card-1", fingerprint: "fp" }, done: "Hidden." }],
+  });
+  const report = (id: string, opportunity: { id: string } | null) => ({ id, matchedContext: [{ id: "work-1" }], opportunity }) as unknown as FeedbackView;
+
+  test("finds the problem most of the work's reports belong to", () => {
+    const target = { ...problem, linkedWork: null } as OpportunityView;
+    expect(cardOpportunity(work, [target], [report("f1", { id: opportunityId }), report("f2", null)])).toBe(target);
+  });
+
+  test("offers to track the reports as a problem and to write a PRD from them", () => {
+    expect(cardOpportunity(work, [], [report("f1", null)])).toBeNull();
+    const actions = quickActionsFor(work, null, ["f1", "f2"]);
+    expect(actions.map((action) => action.id)).toEqual(["secondary-0", "track", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug"]);
+    expect(actions.find((action) => action.id === "doc-prd")!.run).toEqual({ type: "document", opportunityId: null, feedbackIds: ["f1", "f2"], artifactType: "PRD" });
+    expect(defaultPicks(work, actions)).toEqual(["track", "secondary-0"]);
   });
 });
