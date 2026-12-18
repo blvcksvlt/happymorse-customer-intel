@@ -1,9 +1,14 @@
 import React, { useState } from "react";
-import { Box, Button, ButtonGroup, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { Box, Button, ButtonGroup, DynamicTable, EmptyState, FilePicker, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
+import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
 import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, panel, searchBox, subtlePanel } from "./ui";
+
+const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
+const mappingLabel = xcss({ width: "200px" });
+const mappingSelect = xcss({ width: "320px" });
 
 // Customer Feedback: every report, wherever it came from in Jira (Service Management requests,
 // Customer feedback issues, CSV imports, notes added here), with Happy Morse's analysis.
@@ -119,9 +124,100 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
   );
 }
 
+const doNotImport = { label: "Do not import", value: "" };
+
+function CsvImport({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const { request, refresh } = useWorkspace();
+  const [file, setFile] = useState<CsvFile | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [mapping, setMapping] = useState<Mapping>({});
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  const today = new Date().toISOString().slice(0, 10);
+  const options = [doNotImport, ...(file?.headers ?? []).filter(Boolean).map((header) => ({ label: header, value: header }))];
+  const problem = file ? mappingProblem(file, mapping) : null;
+  const inputs = file && !problem ? feedbackInputs(file, mapping, today) : [];
+  const usable = inputs.filter((input) => input.feedbackText.length >= 3 && input.customerName && input.company);
+  const skipped = inputs.length - usable.length;
+
+  async function load(files: Array<{ data: string; name: string }>) {
+    setError("");
+    const picked = files[0];
+    if (!picked) { setFile(null); setFileName(""); return; }
+    try {
+      const parsed = readCsv(decodeFileData(picked.data));
+      if (parsed.headers.length === 0 || parsed.rows.length === 0) { setError("The CSV needs a header row and at least one feedback row."); setFile(null); return; }
+      setFile(parsed);
+      setFileName(picked.name);
+      setMapping(guessMapping(parsed));
+    } catch {
+      setError("That file could not be read as CSV.");
+    }
+  }
+
+  async function run() {
+    if (!usable.length) return;
+    setBusy(true); setError("");
+    let imported = 0;
+    let rejected = 0;
+    const notes: string[] = [];
+    try {
+      for (let start = 0; start < usable.length; start += 250) {
+        const batch = usable.slice(start, start + 250);
+        setProgress(`Importing ${Math.min(start + batch.length, usable.length)} of ${usable.length}…`);
+        const response = await request({ action: "import-feedback", inputs: batch }) as { results?: Array<{ index: number; status: string; error?: string; rejected?: boolean }> };
+        const results = response.results ?? [];
+        const bad = results.filter((result) => result.rejected);
+        rejected += bad.length;
+        imported += results.length - bad.length;
+        notes.push(...bad.slice(0, 3 - notes.length).map((result) => `Row ${start + result.index + 2}: ${result.error ?? "rejected"}`));
+      }
+      await refresh();
+      if (rejected) setError(`${imported} of ${usable.length} rows imported. ${rejected} rejected. ${notes.join(" ")}`);
+      else { notify(`${plural(imported, "report")} imported. Happy Morse is analyzing them.`); onDone(); }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The CSV could not be imported.");
+    } finally { setBusy(false); setProgress(""); }
+  }
+
+  return (
+    <>
+      <ModalBody>
+        <Stack space="space.150">
+          <FilePicker label="CSV file" description={fileName ? `${fileName} · ${plural(file?.rows.length ?? 0, "row")} found` : "The first row must contain column names."} onChange={(files) => { void load(files); }} />
+          {file ? (
+            <Stack space="space.100">
+              <Heading size="xsmall">Map your columns</Heading>
+              {csvFields.map((field) => (
+                <Inline key={field.key} space="space.150" alignBlock="center">
+                  <Box xcss={mappingLabel}><Label labelFor={`map-${field.key}`}>{`${field.label}${field.required ? " *" : ""}`}</Label></Box>
+                  <Box xcss={mappingSelect}>
+                    <Select inputId={`map-${field.key}`} options={options} value={options.find((option) => option.value === (mapping[field.key] ?? "")) ?? doNotImport}
+                      onChange={(value: { value: string } | null) => setMapping((current) => ({ ...current, [field.key as FeedbackField]: value?.value || undefined }))} />
+                  </Box>
+                </Inline>
+              ))}
+              {!mapping.source || !mapping.date ? <Text size="small" color="color.text.subtle">{`Rows without a ${[!mapping.source ? "source" : "", !mapping.date ? "date" : ""].filter(Boolean).join(" or ")} are saved as ${[!mapping.source ? "“CSV import”" : "", !mapping.date ? "today" : ""].filter(Boolean).join(" and ")}.`}</Text> : null}
+              {problem ? <Text color="color.text.warning">{problem}</Text> : null}
+              {!problem && skipped ? <Text size="small" color="color.text.subtle">{`${plural(skipped, "row")} without feedback text, customer or company will be skipped.`}</Text> : null}
+            </Stack>
+          ) : null}
+          {progress ? <Text color="color.text.subtle">{progress}</Text> : null}
+          {error ? <Text color="color.text.danger">{error}</Text> : null}
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onCancel}>Cancel</Button>
+        <Button appearance="primary" isDisabled={busy || !file || Boolean(problem) || usable.length === 0} onClick={() => { void run(); }}>{busy ? "Importing…" : usable.length ? `Import ${plural(usable.length, "feedback item")}` : "Import"}</Button>
+      </ModalFooter>
+    </>
+  );
+}
+
 function AddFeedback({ onClose }: { onClose: () => void }) {
   const { request, refresh } = useWorkspace();
-  const [mode, setMode] = useState<"report" | "conversation">("report");
+  const [mode, setMode] = useState<"report" | "csv" | "conversation">("report");
   const [text, setText] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [company, setCompany] = useState("");
@@ -145,25 +241,32 @@ function AddFeedback({ onClose }: { onClose: () => void }) {
     } finally { setBusy(false); }
   }
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} width={mode === "csv" ? "large" : "medium"}>
       <ModalHeader><ModalTitle>Add customer feedback</ModalTitle></ModalHeader>
-      <ModalBody>
-        <Stack space="space.150">
-          <ButtonGroup>
-            <Button appearance={mode === "report" ? "primary" : "default"} onClick={() => setMode("report")}>One report</Button>
-            <Button appearance={mode === "conversation" ? "primary" : "default"} onClick={() => setMode("conversation")}>Call or interview notes</Button>
-          </ButtonGroup>
-          <Textfield placeholder="Customer name" value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
-          <Textfield placeholder="Company" value={company} onChange={(event) => setCompany(event.target.value)} />
-          <Textfield placeholder="ARR (optional), for example 48000" value={arr} onChange={(event) => setArr(event.target.value)} />
-          <TextArea placeholder={mode === "conversation" ? "Paste the transcript or notes" : "What the customer said"} value={text} minimumRows={6} onChange={(event) => setText(event.target.value)} />
-          {error ? <Text color="color.text.danger">{error}</Text> : null}
-        </Stack>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>Cancel</Button>
-        <Button appearance="primary" isDisabled={busy} onClick={() => { void save(); }}>{busy ? "Adding…" : "Add"}</Button>
-      </ModalFooter>
+      <Box xcss={tabRow}>
+        <ButtonGroup>
+          <Button appearance={mode === "report" ? "primary" : "default"} onClick={() => setMode("report")}>One report</Button>
+          <Button appearance={mode === "csv" ? "primary" : "default"} onClick={() => setMode("csv")}>CSV upload</Button>
+          <Button appearance={mode === "conversation" ? "primary" : "default"} onClick={() => setMode("conversation")}>Call or interview notes</Button>
+        </ButtonGroup>
+      </Box>
+      {mode === "csv" ? <CsvImport onDone={onClose} onCancel={onClose} /> : (
+        <>
+          <ModalBody>
+            <Stack space="space.150">
+              <Textfield placeholder="Customer name" value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+              <Textfield placeholder="Company" value={company} onChange={(event) => setCompany(event.target.value)} />
+              <Textfield placeholder="ARR (optional), for example 48000" value={arr} onChange={(event) => setArr(event.target.value)} />
+              <TextArea placeholder={mode === "conversation" ? "Paste the transcript or notes" : "What the customer said"} value={text} minimumRows={6} onChange={(event) => setText(event.target.value)} />
+              {error ? <Text color="color.text.danger">{error}</Text> : null}
+            </Stack>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={onClose}>Cancel</Button>
+            <Button appearance="primary" isDisabled={busy} onClick={() => { void save(); }}>{busy ? "Adding…" : "Add"}</Button>
+          </ModalFooter>
+        </>
+      )}
     </Modal>
   );
 }
@@ -190,7 +293,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
       {snapshot.unassignedFeedbackCount > 0 ? <Text color="color.text.subtle">{`${plural(snapshot.unassignedFeedbackCount, "report")} not filed under a problem or work item yet.`}</Text> : null}
       {snapshot.feedback.length === 0 ? (
         <EmptyState header="No customer feedback yet"
-          description="Choose your Jira Service Management projects in Jira settings → Apps → Happy Morse, create issues of the Customer feedback type (or label them customer-feedback), or import a CSV." />
+          description="Choose your Jira Service Management projects in Jira settings → Apps → Happy Morse, create issues of the Customer feedback type (or label them customer-feedback), or use Add feedback to upload a CSV." />
       ) : (
         <Stack space="space.200">
           <Inline space="space.150" alignBlock="center" shouldWrap>
