@@ -1,5 +1,6 @@
 import { chat } from "@forge/llm";
 import { kvs } from "@forge/kvs";
+import { samplingFor } from "./llm-options";
 import { formatArr } from "./shared/account-format";
 import { fingerprintOf, healthOf, scoreEvidence } from "./scoring";
 import { groundCounterCase, instructions, tool } from "./counter-case";
@@ -38,7 +39,7 @@ export async function counterCase(input: { title: string; description: string; e
   };
   const response = await chat({
     model,
-    temperature: 0.2,
+    ...samplingFor(model, 0.2),
     max_completion_tokens: 900,
     tools: [tool],
     tool_choice: { type: "function", function: { name: tool.function.name } },
