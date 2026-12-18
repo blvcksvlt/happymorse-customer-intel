@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { AdfRenderer, Box, Button, DynamicTable, EmptyState, Inline, Lozenge, ModalTransition, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { AdfRenderer, Box, Button, EmptyState, Inline, Lozenge, ModalTransition, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
 import { PlanModal } from "./send-to-jira";
-import { Cell, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
 
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
 // stories…). Each one has its own page to read, edit, revise, approve, download and send to Jira.
@@ -86,7 +86,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
             if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
           }}>{busy === "save" ? "Saving…" : "Save"}</Button>
         </> : <>
-          {artifact.status !== "approved" && user.admin ? <Button isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Button> : null}
+          {artifact.status !== "approved" && user.admin ? <Button appearance="primary" iconBefore="check-circle" isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Button> : null}
           <Button iconBefore="edit" onClick={() => setEditing(true)}>Edit</Button>
         </>}
       >
@@ -98,14 +98,14 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
       <Section title="Ask Happy Morse to change it" description="Describe the change. Happy Morse writes a new version from the same customer reports.">
         <Inline space="space.100" alignBlock="center">
           <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics, shorten the summary" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
-          <Button isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
+          <Button appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
             if (await act({ action: "revise-artifact", artifactId: artifact.id, instruction }, "revise", "Happy Morse wrote a new version.")) setInstruction("");
           }}>{busy === "revise" ? "Writing… (up to a minute)" : "Ask Happy Morse"}</Button>
         </Inline>
       </Section>
 
       <Section title="Versions">
-        <DynamicTable
+        <DataTable
           head={{ cells: [
             { key: "version", content: "Version", width: 12 },
             { key: "change", content: "What changed", width: 58 },
@@ -161,7 +161,7 @@ export function Documents({ opportunity }: { opportunity: OpportunityView }) {
       {committed && user.admin ? (
         <Inline space="space.100" alignBlock="center">
           <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: ArtifactType } | null) => value && setType(value.value)} /></Box>
-          <Button isDisabled={busy} onClick={async () => {
+          <Button appearance="discovery" isDisabled={busy} onClick={async () => {
             setBusy(true);
             try {
               const created = await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: type }) as { artifactId?: string; id?: string };
@@ -201,7 +201,7 @@ export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
             <Box xcss={searchBox}><Textfield placeholder="Search documents or problems" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
             <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: string } | null) => setType(value?.value ?? "all")} /></Box>
           </Toolbar>
-          <DynamicTable
+          <DataTable
             head={{ cells: [
               { key: "document", content: "Document", width: 38 },
               { key: "type", content: "Type", width: 14 },

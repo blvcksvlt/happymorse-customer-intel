@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
+import ForgeReconciler, { Box, Button, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
 import { call } from "./call";
 import type { HealthView, IssueInsight, Quote, ScoreView } from "../types";
+import { DataTable } from "./app/ui";
 import { ErrorMessage, Explanation, IssueLink, Quotes, ScoreLozenge, StrengthLozenge, TrendLozenge } from "./components";
 
 // Project page: the project's open work ranked by customer impact, and the customer problems Jira does
@@ -116,8 +117,8 @@ function App() {
             <Text>No customer feedback is matched to these issues yet. An admin can load the demo or import feedback under Apps, then Happy Morse.</Text>
           </SectionMessage>
         )}
-        <DynamicTable
-          head={{ cells: ["#", "Issue", "Impact", "Customers · ARR", "Trend", "Evidence", "Status", ""].map((content, index) => ({ key: `h${index}`, content })) }}
+        <DataTable
+          head={{ cells: ([["#", 5], ["Issue", 31], ["Demand", 12], ["Customers · ARR", 14], ["Trend", 10], ["Evidence", 10], ["Status", 10], ["", 8]] as const).map(([content, width], index) => ({ key: `h${index}`, content, width })) }}
           rows={rows}
           rowsPerPage={25}
           isLoading={loading}

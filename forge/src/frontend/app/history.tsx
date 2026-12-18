@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { Box, Button, DynamicTable, EmptyState, Inline, Lozenge, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
+import { Box, Button, EmptyState, Inline, Lozenge, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 import { useWorkspace } from "./workspace";
 import { formatDate, plainLabel, plural, revisitText } from "./format";
-import { Cell, CellTags, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
+import { Cell, DataTable, CellTags, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
 
 // Decision History: every product decision, why it was made, and the evidence available at the time.
 
@@ -34,7 +34,7 @@ export function HistoryPage() {
             <Box xcss={searchBox}><Textfield placeholder="Search problems, reasons or people" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
             <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === decision)} onChange={(value: { value: string } | null) => setDecision(value?.value ?? "all")} /></Box>
           </Toolbar>
-          <DynamicTable
+          <DataTable
             head={{ cells: [
               { key: "problem", content: "Customer problem", width: 34 },
               { key: "decision", content: "Decision", width: 12 },
