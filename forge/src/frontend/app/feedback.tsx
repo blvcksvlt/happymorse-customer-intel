@@ -4,7 +4,7 @@ import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Cell, DataTable, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 
 const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
 const mappingLabel = xcss({ width: "200px" });
@@ -47,7 +47,7 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
         meta={<><Lozenge>{sourceLabel(item.source)}</Lozenge>{statusLozenge(item)}</>}
         title={`${item.customerName} · ${item.company}`}
         description={`Received ${formatDate(item.occurredAt)}`}
-        actions={link ? <Button iconBefore="shortcut" onClick={() => openUrl(link)}>Open in Jira</Button> : null}
+        actions={link ? <Btn iconBefore="shortcut" onClick={() => openUrl(link)}>Open in Jira</Btn> : null}
       />
       <Section title="What they said">
         <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
@@ -72,7 +72,7 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
         </Section>
       ) : (
         <Section title={item.analysisStatus === "failed" ? "Happy Morse couldn’t read this report" : item.analysisStatus === "cancelled" ? "Reading was stopped" : "Happy Morse is reading this report"}
-          actions={["failed", "cancelled"].includes(item.analysisStatus) ? <Button isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Reading again."); }}>{busy === "retry" ? "Restarting…" : "Try again"}</Button> : null}>
+          actions={["failed", "cancelled"].includes(item.analysisStatus) ? <Btn isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Reading again."); }}>{busy === "retry" ? "Restarting…" : "Try again"}</Btn> : null}>
           <Text color="color.text.subtle">{item.analysisError || "It will be filed under a customer problem or a work item when it’s done."}</Text>
         </Section>
       )}
@@ -88,7 +88,7 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
         {user.admin && problems.length > 0 ? (
           <Inline space="space.100" alignBlock="center">
             <Box xcss={searchBox}><Select options={problems} placeholder="Move to a customer problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
-            <Button isDisabled={!target || Boolean(busy)} onClick={() => { void run("move", { action: "move-feedback", feedbackIds: [item.id], fromOpportunityId: item.opportunity?.id ?? null, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Button>
+            <Btn isDisabled={!target || Boolean(busy)} onClick={() => { void run("move", { action: "move-feedback", feedbackIds: [item.id], fromOpportunityId: item.opportunity?.id ?? null, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Btn>
           </Inline>
         ) : null}
       </Section>
@@ -99,10 +99,10 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
       ) : null}
       {user.admin ? (
         <Inline>
-          <Button appearance="danger" isDisabled={Boolean(busy)} onClick={async () => {
+          <Btn appearance="danger" isDisabled={Boolean(busy)} onClick={async () => {
             await run("delete", { action: "delete-feedback", feedbackId: item.id }, "Report deleted.");
             navigate("feedback");
-          }}>Delete report</Button>
+          }}>Delete report</Btn>
         </Inline>
       ) : null}
     </Stack>
@@ -198,8 +198,8 @@ function CsvImport({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={onCancel}>Cancel</Button>
-        <Button appearance="primary" isDisabled={busy || !file || Boolean(problem) || usable.length === 0} onClick={() => { void run(); }}>{busy ? "Importing…" : usable.length ? `Import ${plural(usable.length, "feedback item")}` : "Import"}</Button>
+        <Btn appearance="subtle" onClick={onCancel}>Cancel</Btn>
+        <Btn appearance="primary" isDisabled={busy || !file || Boolean(problem) || usable.length === 0} onClick={() => { void run(); }}>{busy ? "Importing…" : usable.length ? `Import ${plural(usable.length, "feedback item")}` : "Import"}</Btn>
       </ModalFooter>
     </>
   );
@@ -235,9 +235,9 @@ function AddFeedback({ onClose }: { onClose: () => void }) {
       <ModalHeader><ModalTitle>Add customer feedback</ModalTitle></ModalHeader>
       <Box xcss={tabRow}>
         <ButtonGroup>
-          <Button appearance={mode === "report" ? "primary" : "default"} onClick={() => setMode("report")}>One report</Button>
-          <Button appearance={mode === "csv" ? "primary" : "default"} onClick={() => setMode("csv")}>CSV upload</Button>
-          <Button appearance={mode === "conversation" ? "primary" : "default"} onClick={() => setMode("conversation")}>Call or interview notes</Button>
+          <Btn appearance={mode === "report" ? "primary" : "default"} onClick={() => setMode("report")}>One report</Btn>
+          <Btn appearance={mode === "csv" ? "primary" : "default"} onClick={() => setMode("csv")}>CSV upload</Btn>
+          <Btn appearance={mode === "conversation" ? "primary" : "default"} onClick={() => setMode("conversation")}>Call or interview notes</Btn>
         </ButtonGroup>
       </Box>
       {mode === "csv" ? <CsvImport onDone={onClose} onCancel={onClose} /> : (
@@ -252,8 +252,8 @@ function AddFeedback({ onClose }: { onClose: () => void }) {
             </Stack>
           </ModalBody>
           <ModalFooter>
-            <Button appearance="subtle" onClick={onClose}>Cancel</Button>
-            <Button appearance="primary" isDisabled={busy} onClick={() => { void save(); }}>{busy ? "Adding…" : "Add"}</Button>
+            <Btn appearance="subtle" onClick={onClose}>Cancel</Btn>
+            <Btn appearance="primary" isDisabled={busy} onClick={() => { void save(); }}>{busy ? "Adding…" : "Add"}</Btn>
           </ModalFooter>
         </>
       )}
@@ -279,7 +279,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
       <PageHeader
         title="Customer Feedback"
         description={`${plural(snapshot.feedback.length, "report")} from ${plural(companies, "company", "companies")}. Service Management requests and Customer feedback issues arrive here on their own.`}
-        actions={<Button appearance="primary" iconBefore="add" onClick={() => setAdding(true)}>Add feedback</Button>}
+        actions={<Btn appearance="primary" iconBefore="add" onClick={() => setAdding(true)}>Add feedback</Btn>}
       />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {snapshot.feedback.length === 0 ? (

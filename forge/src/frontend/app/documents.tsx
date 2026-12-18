@@ -6,7 +6,7 @@ import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
 import { PlanModal } from "./send-to-jira";
-import { Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
 
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
 // stories…). Each one has its own page to read, edit, revise, approve, download and send to Jira.
@@ -65,9 +65,9 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         title={artifact.title}
         description={`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)}`}
         actions={<>
-          <Button iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Download Word</Button>
-          <Button onClick={() => { void download(artifact, "md"); }}>Download Markdown</Button>
-          {user.admin ? <Button appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Button> : null}
+          <Btn iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Download Word</Btn>
+          <Btn onClick={() => { void download(artifact, "md"); }}>Download Markdown</Btn>
+          {user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Btn> : null}
         </>}
       />
 
@@ -81,13 +81,13 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         title="Document"
         description="Every claim cites the customer reports it came from."
         actions={editing ? <>
-          <Button appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Button>
-          <Button appearance="primary" isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
+          <Btn appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Btn>
+          <Btn appearance="primary" isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
             if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
-          }}>{busy === "save" ? "Saving…" : "Save"}</Button>
+          }}>{busy === "save" ? "Saving…" : "Save"}</Btn>
         </> : <>
-          {artifact.status !== "approved" && user.admin ? <Button appearance="primary" iconBefore="check-circle" isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Button> : null}
-          <Button iconBefore="edit" onClick={() => setEditing(true)}>Edit</Button>
+          {artifact.status !== "approved" && user.admin ? <Btn appearance="primary" iconBefore="check-circle" isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Btn> : null}
+          <Btn iconBefore="edit" onClick={() => setEditing(true)}>Edit</Btn>
         </>}
       >
         {editing
@@ -98,9 +98,9 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
       <Section title="Ask Happy Morse to change it" description="Describe the change. Happy Morse writes a new version from the same customer reports.">
         <Inline space="space.100" alignBlock="center">
           <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics, shorten the summary" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
-          <Button appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
+          <Btn appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
             if (await act({ action: "revise-artifact", artifactId: artifact.id, instruction }, "revise", "Happy Morse wrote a new version.")) setInstruction("");
-          }}>{busy === "revise" ? "Writing… (up to a minute)" : "Ask Happy Morse"}</Button>
+          }}>{busy === "revise" ? "Writing… (up to a minute)" : "Ask Happy Morse"}</Btn>
         </Inline>
       </Section>
 
@@ -161,7 +161,7 @@ export function Documents({ opportunity }: { opportunity: OpportunityView }) {
       {committed && user.admin ? (
         <Inline space="space.100" alignBlock="center">
           <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: ArtifactType } | null) => value && setType(value.value)} /></Box>
-          <Button appearance="discovery" isDisabled={busy} onClick={async () => {
+          <Btn appearance="discovery" isDisabled={busy} onClick={async () => {
             setBusy(true);
             try {
               const created = await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: type }) as { artifactId?: string; id?: string };
@@ -172,7 +172,7 @@ export function Documents({ opportunity }: { opportunity: OpportunityView }) {
             } catch (error) {
               notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
             } finally { setBusy(false); }
-          }}>{busy ? "Writing… (up to a minute)" : `Write ${type === "Opportunity Brief" ? "a problem brief" : type === "PRD" ? "a PRD" : documentLabel(type).toLowerCase()}`}</Button>
+          }}>{busy ? "Writing… (up to a minute)" : `Write ${type === "Opportunity Brief" ? "a problem brief" : type === "PRD" ? "a PRD" : documentLabel(type).toLowerCase()}`}</Btn>
         </Inline>
       ) : null}
     </Section>

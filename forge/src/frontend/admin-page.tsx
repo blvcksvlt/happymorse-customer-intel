@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import ForgeReconciler, { Button, Heading, Inline, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, TextArea } from "@forge/react";
+import { Btn } from "./app/ui";
 import { call } from "./call";
 import { ErrorMessage } from "./components";
 
@@ -97,10 +98,10 @@ function App() {
         <Text weight="semibold">Customer feedback issues in any project</Text>
         <Text>Issues of the type “Customer feedback”, or with the label customer-feedback, are treated as customer reports too. Add the issue type to a project in Project settings → Issue types, and put it on a Jira form so customers or your support team can file feedback directly.</Text>
         <Inline space="space.100" alignBlock="center">
-          <Button appearance="primary" isDisabled={busy || intake?.status.state === "running"} onClick={async () => {
+          <Btn appearance="primary" isDisabled={busy || intake?.status.state === "running"} onClick={async () => {
             await act("saveIntake", { serviceProjects: sources.map((option) => option.value) }, () => "Saved. Importing the last year of customer feedback from Jira.");
             void loadIntake();
-          }}>Save and import</Button>
+          }}>Save and import</Btn>
           {intake?.status.state === "running" ? <Text>{`Importing… ${intake.status.found ? `${intake.status.found} reports found` : ""}`}</Text> : null}
           {intake?.status.state === "done" ? <Text color="color.text.subtle">{`Last import: ${intake.status.sent} reports sent for analysis.`}</Text> : null}
         </Inline>
@@ -112,8 +113,8 @@ function App() {
         <Text>Happy Morse matches customer feedback to issues in these projects. Leave empty to read every project.</Text>
         <Select isMulti placeholder="All projects" options={options} value={scope} onChange={(value: Option[] | null) => setScope(value ?? [])} />
         <Inline space="space.100">
-          <Button isDisabled={busy} onClick={() => act("saveSettings", { projectKeys: scope.map((option) => option.value) }, () => "Saved. The backlog is being synced again.")}>Save</Button>
-          <Button appearance="subtle" isDisabled={busy} onClick={() => act("syncNow", {}, () => "Backlog sync started.")}>Sync now</Button>
+          <Btn isDisabled={busy} onClick={() => act("saveSettings", { projectKeys: scope.map((option) => option.value) }, () => "Saved. The backlog is being synced again.")}>Save</Btn>
+          <Btn appearance="subtle" isDisabled={busy} onClick={() => act("syncNow", {}, () => "Backlog sync started.")}>Sync now</Btn>
         </Inline>
       </Stack>
 
@@ -121,7 +122,7 @@ function App() {
         <Heading size="small">Import customer feedback from a file</Heading>
         <Text>Paste CSV with the columns feedbackText, customerName, company, source and date. Optional: customerValue, arr, segment, plan, notes, externalSourceId. Each report is analyzed, grouped into customer problems, and matched to Jira issues.</Text>
         <TextArea minimumRows={6} value={csv} placeholder="feedbackText,customerName,company,source,date" onChange={(event) => setCsv(String((event.target as { value?: unknown }).value ?? ""))} />
-        <Button isDisabled={busy || !csv.trim()} onClick={() => act("importFeedback", { csv }, (result) => `${result.imported} reports imported${result.rejected?.length ? `, ${result.rejected.length} rejected` : ""}. Analysis takes a few minutes.`)}>Import</Button>
+        <Btn isDisabled={busy || !csv.trim()} onClick={() => act("importFeedback", { csv }, (result) => `${result.imported} reports imported${result.rejected?.length ? `, ${result.rejected.length} rejected` : ""}. Analysis takes a few minutes.`)}>Import</Btn>
       </Stack>
 
       <Stack space="space.100">
@@ -132,7 +133,7 @@ function App() {
         {state.demo.state === "failed" && <ErrorMessage error={state.demo.error} />}
         <Inline space="space.100" alignBlock="center">
           <Select placeholder="Project for the demo backlog" options={options} value={demoProject} onChange={(value: Option | null) => setDemoProject(value)} />
-          <Button appearance="primary" isDisabled={busy || !demoProject || state.demo.state === "running"} onClick={() => act("loadDemo", { projectKey: demoProject?.value }, () => "Loading the demo. This takes about a minute.")}>Load demo</Button>
+          <Btn appearance="primary" isDisabled={busy || !demoProject || state.demo.state === "running"} onClick={() => act("loadDemo", { projectKey: demoProject?.value }, () => "Loading the demo. This takes about a minute.")}>Load demo</Btn>
         </Inline>
       </Stack>
     </Stack>

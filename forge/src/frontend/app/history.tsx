@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Box, Button, EmptyState, Inline, Lozenge, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 import { useWorkspace } from "./workspace";
 import { formatDate, plainLabel, plural, revisitText } from "./format";
-import { Cell, DataTable, CellTags, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
+import { Btn, Cell, DataTable, CellTags, PageHeader, Section, StatusLozenge, TitleLink, Toolbar, filterBox, searchBox } from "./ui";
 
 // Decision History: every product decision, why it was made, and the evidence available at the time.
 
@@ -23,7 +23,7 @@ export function HistoryPage() {
       {reviewCount > 0 ? (
         <SectionMessage appearance="warning" title={`${reviewCount} ${reviewCount === 1 ? "decision needs" : "decisions need"} another look`}>
           <Text>A condition you set when deciding has now been met.</Text>
-          <Inline><Button onClick={() => navigate("inbox")}>Review in the Decision Inbox</Button></Inline>
+          <Inline><Btn onClick={() => navigate("inbox")}>Review in the Decision Inbox</Btn></Inline>
         </SectionMessage>
       ) : null}
       {snapshot.decisions.length === 0 ? (

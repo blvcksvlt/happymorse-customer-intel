@@ -5,7 +5,7 @@ import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
 import { Documents } from "./documents";
 import { PlanModal } from "./send-to-jira";
-import { Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
+import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, searchBox, trendWord } from "./ui";
 
 // Customer Problems: reports grouped into problems and ranked by business impact. A problem's page is
 // built from sections in reading order: the numbers, the decision, why it matters, what customers said,
@@ -68,14 +68,14 @@ function ReportActions({ opportunity, feedbackId }: { opportunity: OpportunityVi
   return (
     <Stack space="space.100">
       <ButtonGroup>
-        <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setMoving(!moving)}>Move to another problem</Button>
-        {opportunity.feedbackCount > 1 ? <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "split-opportunity", opportunityId: opportunity.id, feedbackIds: [feedbackId] }, "Split into a new problem."); }}>It’s a separate problem</Button> : null}
-        <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "none" } }, "Removed from this problem."); }}>It doesn’t belong here</Button>
+        <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setMoving(!moving)}>Move to another problem</Btn>
+        {opportunity.feedbackCount > 1 ? <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "split-opportunity", opportunityId: opportunity.id, feedbackIds: [feedbackId] }, "Split into a new problem."); }}>It’s a separate problem</Btn> : null}
+        <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "none" } }, "Removed from this problem."); }}>It doesn’t belong here</Btn>
       </ButtonGroup>
       {moving ? (
         <Inline space="space.100" alignBlock="center">
           <Box xcss={searchBox}><Select options={others} placeholder="Choose a problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
-          <Button isDisabled={busy || !target} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Button>
+          <Btn isDisabled={busy || !target} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Btn>
         </Inline>
       ) : null}
     </Stack>
@@ -123,7 +123,7 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
         <Text>{choice === "accepted" ? "Commit records the decision with today’s customer evidence and drafts a problem brief. You can then write a PRD and create the Jira work."
           : choice === "deferred" ? "Not now keeps the evidence and brings this back automatically when things change."
             : "Decline records why, so the team doesn’t reopen it without new evidence."}</Text>
-        {chips.length > 0 ? <ButtonGroup>{chips.map((chip) => <Button key={chip} appearance={reason === chip ? "primary" : "default"} spacing="compact" onClick={() => setReason(chip)}>{chip}</Button>)}</ButtonGroup> : null}
+        {chips.length > 0 ? <ButtonGroup>{chips.map((chip) => <Btn key={chip} appearance={reason === chip ? "primary" : "default"} spacing="compact" onClick={() => setReason(chip)}>{chip}</Btn>)}</ButtonGroup> : null}
         <Stack space="space.050">
           <Text weight="semibold">{choice === "accepted" ? "Note for the team (optional)" : "Reason (required)"}</Text>
           <TextArea value={reason} minimumRows={2} onChange={(event) => setReason(event.target.value)} />
@@ -131,10 +131,10 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
         {choice === "deferred" ? <Checkbox label={`Bring it back ${revisit.label}`} isChecked={useRevisit} onChange={(event) => setUseRevisit(Boolean(event.target.checked))} /> : null}
         {error ? <Text color="color.text.danger">{error}</Text> : null}
         <Inline space="space.100" alignInline="end">
-          <Button appearance="subtle" isDisabled={Boolean(busy)} onClick={onCancel}>Cancel</Button>
-          <Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => { void submit(); }}>
+          <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={onCancel}>Cancel</Btn>
+          <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { void submit(); }}>
             {busy === "brief" ? "Drafting the brief…" : busy ? "Saving…" : choice === "accepted" ? "Commit" : choice === "deferred" ? "Save as Not now" : "Decline"}
-          </Button>
+          </Btn>
         </Inline>
     </Stack>
   );
@@ -149,7 +149,7 @@ function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
   const others = snapshot.opportunities.filter((item) => item.id !== opportunity.id).map((item) => ({ label: item.title, value: item.id }));
   return (
     <>
-      <Button appearance="subtle" onClick={() => setOpen(true)}>Combine with another problem</Button>
+      <Btn appearance="subtle" onClick={() => setOpen(true)}>Combine with another problem</Btn>
       <ModalTransition>
         {open ? (
           <Modal onClose={() => setOpen(false)}>
@@ -161,8 +161,8 @@ function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
               </Stack>
             </ModalBody>
             <ModalFooter>
-              <Button appearance="subtle" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button appearance="primary" isDisabled={busy || !target} onClick={async () => {
+              <Btn appearance="subtle" onClick={() => setOpen(false)}>Cancel</Btn>
+              <Btn appearance="primary" isDisabled={busy || !target} onClick={async () => {
                 setBusy(true);
                 try {
                   await request({ action: "merge-opportunities", targetOpportunityId: target, sourceOpportunityIds: [opportunity.id], reason: "Combined from the problem page." });
@@ -172,7 +172,7 @@ function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
                   navigate("problems", target);
                 } catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
                 finally { setBusy(false); }
-              }}>Combine</Button>
+              }}>Combine</Btn>
             </ModalFooter>
           </Modal>
         ) : null}
@@ -200,14 +200,14 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
 
   const decisionButtons = user.admin ? (decided ? (
     <>
-      {committed ? <Button appearance="primary" iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Button> : null}
-      <Button onClick={() => setChoice(committed ? "deferred" : "accepted")}>{committed ? "Move to Not now" : "Commit instead"}</Button>
+      {committed ? <Btn appearance="primary" iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Btn> : null}
+      <Btn onClick={() => setChoice(committed ? "deferred" : "accepted")}>{committed ? "Move to Not now" : "Commit instead"}</Btn>
     </>
   ) : (
     <>
-      <Button appearance="primary" onClick={() => setChoice("accepted")}>Commit</Button>
-      <Button appearance="warning" onClick={() => setChoice("deferred")}>Not now</Button>
-      <Button onClick={() => setChoice("rejected")}>Decline</Button>
+      <Btn appearance="primary" onClick={() => setChoice("accepted")}>Commit</Btn>
+      <Btn appearance="warning" onClick={() => setChoice("deferred")}>Not now</Btn>
+      <Btn onClick={() => setChoice("rejected")}>Decline</Btn>
     </>
   )) : null;
 
@@ -253,7 +253,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
       <Section
         title="What customers said"
         description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}
-        actions={user.admin ? <Button appearance="subtle" onClick={() => setFixing(!fixing)}>{fixing ? "Done" : "Fix grouping"}</Button> : null}
+        actions={user.admin ? <Btn appearance="subtle" onClick={() => setFixing(!fixing)}>{fixing ? "Done" : "Fix grouping"}</Btn> : null}
       >
         <Stack space="space.150">
           {visible.map(({ best, reports, arr }) => (
@@ -268,7 +268,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
               {fixing ? <ReportActions opportunity={opportunity} feedbackId={item.id} /> : null}
             </Stack>
           )) : null}
-          {opportunity.feedbackCount > visible.length || showAll ? <Inline><Button appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Button></Inline> : null}
+          {opportunity.feedbackCount > visible.length || showAll ? <Inline><Btn appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Btn></Inline> : null}
         </Stack>
       </Section>
 
@@ -277,7 +277,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
       <Section
         title="Jira work"
         description={committed ? "Create a parent issue with child issues from this problem and its documents. You review them before anything is created." : "Once committed, Happy Morse plans the Jira issues for this problem."}
-        actions={committed && user.admin ? <Button iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Button> : null}
+        actions={committed && user.admin ? <Btn iconBefore="send" onClick={() => setPlanning(true)}>Create Jira work</Btn> : null}
       >
         {opportunity.linkedWork ? (
           <Stack space="space.075">
@@ -286,7 +286,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
               <Lozenge>{opportunity.linkedWork.status}</Lozenge>
             </Inline>
             {opportunity.linkedWork.planningSummary ? <Text size="small" color="color.text.subtle">{opportunity.linkedWork.planningSummary}</Text> : null}
-            <Inline><Button appearance="subtle" onClick={() => navigate("backlog", opportunity.linkedWork!.id)}>See the customer demand on this work</Button></Inline>
+            <Inline><Btn appearance="subtle" onClick={() => navigate("backlog", opportunity.linkedWork!.id)}>See the customer demand on this work</Btn></Inline>
           </Stack>
         ) : <Text color="color.text.subtle">No Jira issue is linked to this problem yet.</Text>}
         {opportunity.delivery.map((delivery) => (
@@ -298,10 +298,10 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         <Inline space="space.100">
           <MergeAction opportunity={opportunity} />
           {opportunity.status === "emerging" ? (
-            <Button appearance="discovery" onClick={async () => {
+            <Btn appearance="discovery" onClick={async () => {
               try { await request({ action: "recommend-opportunity", opportunityId: opportunity.id }); await refresh(); notify("Happy Morse added its recommendation to the Decision Inbox."); }
               catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-            }}>Ask Happy Morse for a recommendation</Button>
+            }}>Ask Happy Morse for a recommendation</Btn>
           ) : null}
         </Inline>
       ) : null}

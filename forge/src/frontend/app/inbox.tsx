@@ -4,7 +4,7 @@ import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, Op
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney } from "./format";
-import { Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
+import { Btn, Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 import { type QuickAction, acceptPicks, cardOpportunity, cardWorkFeedback, defaultPicks, quickActionsFor } from "./quick-actions";
 import { DecisionPanel, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
@@ -15,6 +15,7 @@ import { documentLabel } from "./documents";
 // list of real actions, and a chat for digging in or asking for a different decision.
 
 // Each option is one tile: its button with what it does right under it, so text and button can't be mixed up.
+const rowLabel = xcss({ width: "48px" });
 const optionTile = xcss({ width: "calc(50% - 8px)", padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
 
 const categories: Array<{ id: DecisionCardCategory; label: string }> = [
@@ -155,9 +156,16 @@ function useRunner(onFinished: () => void) {
 
 type Message = { role: "user" | "assistant"; content: string; actionId?: string | null };
 
-const starters = ["Who is asking, and how much revenue?", "What else could I do here?"];
+// The same buttons on every question, so it's clear what Happy Morse can do and answer.
+const doThese: Array<{ label: string; type: ArtifactType }> = [
+  { label: "Write a PRD", type: "PRD" },
+  { label: "Write a problem brief", type: "Opportunity Brief" },
+  { label: "Write user stories", type: "User Stories" },
+  { label: "Write acceptance criteria", type: "Acceptance Criteria" },
+];
+const starters = ["Who is asking, and how much revenue?", "What did customers say?", "What else could I do here?"];
 
-function AskHappyMorse({ card, opportunity, workFeedback, actions, shortcuts, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; shortcuts: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
+function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -179,18 +187,17 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, shortcuts, on
   return (
     <Section tone="happyMorse" title="Ask Happy Morse" description="Ask a question or tell it what to do. It checks with you before changing anything.">
       <Stack space="space.200">
-        {shortcuts.length > 0 ? (
-          <Inline space="space.100" alignBlock="center" shouldWrap>
-            <Text size="small" weight="semibold" color="color.text.subtle">Do</Text>
-            {shortcuts.map((action) => <Button key={action.id} spacing="compact" appearance={action.run.type === "document" ? "discovery" : "default"} isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? "Working…" : action.label}</Button>)}
-          </Inline>
-        ) : null}
-        {messages.length === 0 ? (
-          <Inline space="space.100" alignBlock="center" shouldWrap>
-            <Text size="small" weight="semibold" color="color.text.subtle">Ask</Text>
-            {starters.map((starter) => <Button key={starter} spacing="compact" appearance="subtle" onClick={() => { void send(starter); }}>{starter}</Button>)}
-          </Inline>
-        ) : null}
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Draft</Text></Box>
+          {doThese.map((item) => {
+            const action = actions.find((candidate) => candidate.run.type === "document" && candidate.run.artifactType === item.type);
+            return <Btn key={item.label} appearance="happyMorse" iconBefore="page" spacing="compact" isDisabled={Boolean(busy) || thinking} onClick={() => { if (action) onRun(action); else void send(`${item.label} for this`); }}>{action && busy === action.id ? "Drafting…" : item.label}</Btn>;
+          })}
+        </Inline>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Ask</Text></Box>
+          {starters.map((starter) => <Btn key={starter} appearance="happyMorse" iconBefore="question-circle" spacing="compact" isDisabled={thinking} onClick={() => { void send(starter); }}>{starter}</Btn>)}
+        </Inline>
         {messages.map((message, index) => {
           const action = message.actionId ? actions.find((item) => item.id === message.actionId) : null;
           return (
@@ -200,7 +207,7 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, shortcuts, on
                 {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
                 {action ? (
                   <Stack space="space.050">
-                    <Inline><Button appearance="discovery" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Button></Inline>
+                    <Inline><Btn appearance="discovery" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Btn></Inline>
                     <Text size="small" color="color.text.subtle">{action.consequence}</Text>
                   </Stack>
                 ) : null}
@@ -212,8 +219,8 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, shortcuts, on
         <Stack space="space.100">
           <TextArea placeholder="For example: “Write user stories for this” or “Decline it, it’s out of scope”" value={draft} minimumRows={2} onChange={(event) => setDraft(event.target.value)} />
           <Inline space="space.100">
-            <Button appearance="discovery" iconBefore="send" isDisabled={thinking || !draft.trim()} onClick={() => { void send(draft); }}>Send</Button>
-            {messages.length > 0 ? <Button appearance="subtle" isDisabled={thinking} onClick={() => setMessages([])}>Start over</Button> : null}
+            <Btn appearance="discovery" iconBefore="send" isDisabled={thinking || !draft.trim()} onClick={() => { void send(draft); }}>Send</Btn>
+            {messages.length > 0 ? <Btn appearance="subtle" isDisabled={thinking} onClick={() => setMessages([])}>Start over</Btn> : null}
           </Inline>
         </Stack>
       </Stack>
@@ -246,7 +253,6 @@ function Review({ card }: { card: DecisionCard }) {
 
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
   const link = card.secondary.find((action) => action.kind === "open_url");
-  const shortcuts = actions.filter((action) => !picks.some((pick) => pick.id === action.id)).slice(0, 4);
   return (
     <Stack space="space.300">
       <PageHeader
@@ -256,9 +262,9 @@ function Review({ card }: { card: DecisionCard }) {
         description={card.summary}
         actions={<>
           {opportunity
-            ? <Button onClick={() => navigate("problems", opportunity.id)}>Open problem</Button>
-            : work && work.kind === "open_work" ? <Button onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Button> : null}
-          {link && link.kind === "open_url" ? <Button iconBefore="shortcut" onClick={() => openUrl(link.url)}>{link.label}</Button> : null}
+            ? <Btn onClick={() => navigate("problems", opportunity.id)}>Open problem</Btn>
+            : work && work.kind === "open_work" ? <Btn onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Btn> : null}
+          {link && link.kind === "open_url" ? <Btn iconBefore="shortcut" onClick={() => openUrl(link.url)}>{link.label}</Btn> : null}
         </>}
       />
 
@@ -289,7 +295,7 @@ function Review({ card }: { card: DecisionCard }) {
             return (
               <Box key={pick.id} xcss={optionTile}>
                 <Stack space="space.100">
-                  <Button shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Button>
+                  <Btn shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Btn>
                   <Text size="small" color="color.text.subtle">{action.consequence}</Text>
                 </Stack>
               </Box>
@@ -298,7 +304,7 @@ function Review({ card }: { card: DecisionCard }) {
         </Inline>
       </Section>
 
-      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} shortcuts={shortcuts} onRun={(action) => { void run(action); }} busy={busy} />
+      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
       {modals}
     </Stack>
   );
@@ -315,7 +321,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
     return (
       <Stack space="space.300">
         <PageHeader back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }} title="Decision Inbox" />
-        <EmptyState header="This question has been answered" description="It’s no longer in your inbox." primaryAction={<Button onClick={() => navigate("inbox")}>Back to the inbox</Button>} />
+        <EmptyState header="This question has been answered" description="It’s no longer in your inbox." primaryAction={<Btn onClick={() => navigate("inbox")}>Back to the inbox</Btn>} />
       </Stack>
     );
   }
@@ -337,7 +343,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
         <EmptyState
           header="You’re done for now"
           description="Nothing needs a decision. Happy Morse files what it is sure about on its own, and asks you here when it is not."
-          primaryAction={openProblems > 0 ? <Button onClick={() => navigate("problems")}>{`Browse ${openProblems} smaller ${openProblems === 1 ? "problem" : "problems"}`}</Button> : undefined}
+          primaryAction={openProblems > 0 ? <Btn onClick={() => navigate("problems")}>{`Browse ${openProblems} smaller ${openProblems === 1 ? "problem" : "problems"}`}</Btn> : undefined}
         />
       ) : (
         <Stack space="space.200">
@@ -358,13 +364,13 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
                   <Heading size="small">{card.question}</Heading>
                   {reasonLine(card) ? <Text size="small" color="color.text.subtle">{reasonLine(card)}</Text> : null}
                 </Stack>
-                <Button iconAfter="arrow-right" onClick={() => navigate("inbox", card.id)}>Review</Button>
+                <Btn iconAfter="arrow-right" onClick={() => navigate("inbox", card.id)}>Review</Btn>
               </Inline>
             </Box>
           ))}
           {filtered.length === 0 ? (
             <EmptyState header="No questions match these filters" description="Change the search or the kind of question to see more."
-              primaryAction={<Button onClick={() => { setQuery(""); setCategory("all"); }}>Clear filters</Button>} />
+              primaryAction={<Btn onClick={() => { setQuery(""); setCategory("all"); }}>Clear filters</Btn>} />
           ) : null}
         </Stack>
       )}

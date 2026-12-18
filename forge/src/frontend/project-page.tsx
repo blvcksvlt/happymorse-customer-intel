@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import ForgeReconciler, { Box, Button, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
 import { call } from "./call";
 import type { HealthView, IssueInsight, Quote, ScoreView } from "../types";
-import { DataTable } from "./app/ui";
+import { Btn, DataTable } from "./app/ui";
 import { ErrorMessage, Explanation, IssueLink, Quotes, ScoreLozenge, StrengthLozenge, TrendLozenge } from "./components";
 
 // Project page: the project's open work ranked by customer impact, and the customer problems Jira does
@@ -46,9 +46,9 @@ function CommitDialog(props: { problem: Problem; projectKey: string | null; onCl
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button onClick={() => props.onClose(created?.key)}>{created ? "Close" : "Cancel"}</Button>
+        <Btn onClick={() => props.onClose(created?.key)}>{created ? "Close" : "Cancel"}</Btn>
         {!created && (
-          <Button appearance="primary" isDisabled={busy} onClick={commit}>{busy ? "Creating…" : "Commit and create Jira issue"}</Button>
+          <Btn appearance="primary" isDisabled={busy} onClick={commit}>{busy ? "Creating…" : "Commit and create Jira issue"}</Btn>
         )}
       </ModalFooter>
     </Modal>
@@ -84,7 +84,7 @@ function App() {
       { key: "trend", content: <TrendLozenge trend={issue.score?.trend} /> },
       { key: "evidence", content: <StrengthLozenge health={issue.health} /> },
       { key: "status", content: <Lozenge>{issue.status}</Lozenge> },
-      { key: "why", content: issue.score ? <Button appearance="subtle" onClick={() => setExpanded(expanded === issue.issueId ? null : issue.issueId)}>{expanded === issue.issueId ? "Hide" : "Why"}</Button> : <Text>{" "}</Text> },
+      { key: "why", content: issue.score ? <Btn appearance="subtle" onClick={() => setExpanded(expanded === issue.issueId ? null : issue.issueId)}>{expanded === issue.issueId ? "Hide" : "Why"}</Btn> : <Text>{" "}</Text> },
     ],
   }));
 
@@ -92,7 +92,7 @@ function App() {
     <Stack space="space.300">
       <Inline spread="space-between" alignBlock="center">
         <Text>{`${data.status.feedback} customer reports · ${data.status.problems} customer problems · ${data.status.jiraIssues} Jira issues tracked${data.status.analyzing ? ` · ${data.status.analyzing} reports still being analyzed` : ""}`}</Text>
-        <Button appearance="subtle" onClick={load} isDisabled={loading}>Refresh</Button>
+        <Btn appearance="subtle" onClick={load} isDisabled={loading}>Refresh</Btn>
       </Inline>
 
       {data.problems.length > 0 && (
@@ -104,7 +104,7 @@ function App() {
                 <Inline space="space.100" alignBlock="center"><ScoreLozenge score={problem.score} /><StrengthLozenge health={problem.health} /><Text weight="semibold">{problem.title}</Text></Inline>
                 <Text size="small">{problem.score?.explanation.slice(0, 2).join(" · ") ?? problem.problemStatement}</Text>
               </Stack>
-              <Button onClick={() => setCommitting(problem)}>Commit</Button>
+              <Btn onClick={() => setCommitting(problem)}>Commit</Btn>
             </Inline>
           ))}
         </Stack>
