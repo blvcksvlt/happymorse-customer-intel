@@ -1117,3 +1117,21 @@ export const decisionChallenges = pgTable(
     check("decision_challenges_ai_status_check", sql`${table.aiStatus} in ('ok', 'unavailable', 'skipped')`),
   ],
 );
+
+// Jira sites that installed the Happy Morse Forge app, each mapped to its own workspace. Read only
+// after the Forge invocation token is verified (apps/web/lib/forge-auth.ts).
+export const atlassianSites = pgTable(
+  "atlassian_sites",
+  {
+    cloudId: text("cloud_id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    installationId: text("installation_id"),
+    appEnvironment: text("app_environment"),
+    siteUrl: text("site_url"),
+    demoLoadedAt: timestamp("demo_loaded_at", { withTimezone: true }),
+    lastBacklogSyncAt: timestamp("last_backlog_sync_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("atlassian_sites_organization_unique").on(table.organizationId)],
+);

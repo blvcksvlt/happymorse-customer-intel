@@ -21,6 +21,11 @@ Happy Morse is a Bun-managed TypeScript monorepo powered by Turborepo. The exist
 - `packages/design-system` — the single non-marketing design source: Carbon styles, Tailwind utilities, design tokens, CSS Modules, and reusable UI components. Landing-page visuals remain isolated in `packages/landing-page`.
 - `packages/challenge` — **Challenge before you decide**: evidence-health checks and an AI counter-case shown before a PM commits to a customer problem.
 - `demo-data` — synthetic customer feedback CSVs for trying the app.
+- `forge` — **Happy Morse for Jira**, an Atlassian Forge app: an issue panel with customer evidence and the challenge, a customer-ranked backlog page, a Rovo agent and MCP tools, with Jira as the backlog. It is not a Bun workspace; it builds with the Forge CLI. See [forge/README.md](forge/README.md).
+
+## Happy Morse for Jira
+
+The Forge app in `forge/` brings Happy Morse into Jira. Jira issues are synced in as the product backlog, so customer feedback is matched to real Jira work. The app ranks issues by customer impact (scored inside Forge with the same `impact.ts` and `evidence-health.ts` the web app uses), and runs **Challenge before you decide** on any issue with a Claude model hosted by Atlassian. It also offers the same actions to Rovo and to MCP clients. The Forge app calls `POST /api/forge` through Forge Remote. That route verifies the Forge invocation token and gives each Jira site its own workspace. Setup and deployment: [forge/README.md](forge/README.md).
 
 ## Local setup
 

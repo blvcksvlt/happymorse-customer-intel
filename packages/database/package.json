@@ -11,7 +11,8 @@
     "./onboarding": "./src/onboarding.ts",
     "./security": "./src/security.ts",
     "./workspace-reset": "./src/workspace-reset.ts",
-    "./schema": "./src/schema/index.ts"
+    "./schema": "./src/schema/index.ts",
+    "./workspace-clone": "./src/workspace-clone.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

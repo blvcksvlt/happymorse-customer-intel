@@ -73,6 +73,7 @@ function plural(count: number, one: string, many = `${one}s`) {
 function workSourceLabel(source: string) {
   const normalized = source.trim().toLowerCase();
   if (normalized.includes("linear")) return "Linear";
+  if (normalized.includes("jira")) return "Jira";
   if (normalized.includes("azure")) return "Azure DevOps";
   if (normalized.includes("github")) return "GitHub";
   if (normalized.includes("trello")) return "Trello";

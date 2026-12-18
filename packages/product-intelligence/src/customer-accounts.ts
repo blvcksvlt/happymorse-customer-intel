@@ -1,14 +1,14 @@
 import { schema } from "@happymorse/database";
 import { sql } from "drizzle-orm";
 import type { getDatabase } from "@happymorse/database";
+import { formatArr, normalizeAccountName } from "./account-format";
+
+export { formatArr, normalizeAccountName };
 
 type Executor = Pick<ReturnType<typeof getDatabase>, "insert">;
 
 export type CustomerValueDetails = { arr: number | null; currency: string | null; segment: string | null };
 
-export function normalizeAccountName(name: string) {
-  return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-}
 
 // Parses free-text values such as "Enterprise · $140k ARR" or "€12k MRR" into structured fields.
 // Mirrors the backfill in migration 0014 so imported and historical data agree.
@@ -71,10 +71,3 @@ export async function upsertCustomerAccount(executor: Executor, input: {
   return account?.id ?? null;
 }
 
-export function formatArr(value: number | null | undefined, currency?: string | null) {
-  if (!value) return null;
-  const symbol = currency === "EUR" ? "€" : currency === "GBP" ? "£" : "$";
-  if (value >= 1_000_000) return `${symbol}${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
-  if (value >= 1_000) return `${symbol}${Math.round(value / 1_000)}k`;
-  return `${symbol}${Math.round(value)}`;
-}
