@@ -7,6 +7,8 @@ import {
   existingJiraIssueForProblem,
   getJiraIssueEvidence,
   getProblemWithEvidence,
+  jiraFeedbackRows,
+  jiraFeedbackSchema,
   jiraIssueSchema,
   listUnplannedProblems,
   markAtlassianSite,
@@ -15,7 +17,9 @@ import {
   registerAtlassianSite,
   syncJiraIssues,
 } from "@happymorse/integrations";
-import { feedbackInputSchema, importFeedback } from "@happymorse/product-intelligence";
+import { assertDeliveryApproved, buildDeliveryPlan, feedbackInputSchema, getWorkspaceSnapshot, importFeedback, workflowActionSchema } from "@happymorse/product-intelligence";
+import { acknowledgeDecisionChallenge, challengeActionSchema, runDecisionChallenge } from "@happymorse/challenge";
+import { productFailure, runProductAction } from "@/lib/product-actions";
 import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClustering } from "@happymorse/workflows";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -26,7 +30,7 @@ import { ForgeAuthError, verifyForgeInvocation, type ForgeInvocation } from "@/l
 // invocation token; the Jira site it names selects the workspace, so one site can never read
 // another's data. The Forge app scores and ranks issues itself; this route stores Jira issues as
 // existing work, runs the feedback pipeline, and returns raw evidence.
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 function isHttps(value: string) {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
@@ -54,13 +58,36 @@ const operationSchema = z.discriminatedUnion("operation", [
     links: z.array(z.object({ itemId: z.string().uuid(), issue: jiraIssueSchema })).max(100),
   }),
   z.object({ operation: z.literal("import-feedback"), rows: z.array(feedbackInputSchema).min(1).max(500) }),
+  // The full Happy Morse workspace, shown in the Jira app's pages.
+  z.object({ operation: z.literal("snapshot") }),
+  z.object({ operation: z.literal("action"), action: workflowActionSchema }),
+  z.object({ operation: z.literal("challenge"), challenge: challengeActionSchema }),
+  z.object({ operation: z.literal("delivery-plan"), entityType: z.enum(["opportunity", "artifact"]), entityId: z.string().uuid() }),
+  z.object({
+    operation: z.literal("delivery-published"),
+    siteUrl: siteUrlSchema,
+    entityType: z.enum(["opportunity", "artifact"]),
+    entityId: z.string().uuid(),
+    parent: jiraIssueSchema,
+    children: z.array(jiraIssueSchema).max(25).optional().default([]),
+  }),
+  // Customer reports that arrived in Jira: Service Management requests and "Customer feedback" issues.
+  z.object({ operation: z.literal("feedback-intake"), items: z.array(jiraFeedbackSchema).min(1).max(50) }),
 ]);
 
-function actorFor(invocation: ForgeInvocation, organizationId: string) {
+// Who is acting, as the Jira app saw them. Admin means a Jira administrator, the same rights a
+// workspace admin has in the web app (deciding, moving evidence, sending work).
+const userSchema = z.object({
+  user: z.object({ name: z.string().trim().max(200).optional().default(""), admin: z.boolean().optional().default(false) }).optional(),
+});
+
+function actorFor(invocation: ForgeInvocation, organizationId: string, user?: { name: string; admin: boolean }) {
   return {
     organizationId,
     userId: invocation.accountId ? `atlassian:${invocation.accountId}` : "atlassian:app",
-    name: invocation.accountId ? "Jira user" : "Happy Morse for Jira",
+    name: user?.name || (invocation.accountId ? "Jira user" : "Happy Morse for Jira"),
+    // App events (no person) act for the site, like a scheduled sync in the web app.
+    role: !invocation.accountId || user?.admin ? "org:admin" : "org:member",
   };
 }
 
@@ -105,13 +132,15 @@ export async function POST(request: Request) {
   try {
     const rate = await consumeRateLimit({ scope: "forge-minute", identifier: invocation.cloudId, limit: 240, windowMs: 60_000 });
     if (!rate.allowed) return NextResponse.json({ error: "Too many requests from this site. Try again in a minute." }, { status: 429 });
-    const action = operationSchema.parse(await request.json());
+    const body = await request.json();
+    const action = operationSchema.parse(body);
+    const { user } = userSchema.parse(body);
     const site = await registerAtlassianSite({
       cloudId: invocation.cloudId, installationId: invocation.installationId, appEnvironment: invocation.environment,
       siteUrl: "siteUrl" in action && action.siteUrl ? action.siteUrl : null,
     });
     const organizationId = site.organizationId;
-    const actor = actorFor(invocation, organizationId);
+    const actor = actorFor(invocation, organizationId, user);
     const siteUrl = site.siteUrl ?? "";
 
     switch (action.operation) {
@@ -181,10 +210,43 @@ export async function POST(request: Request) {
           queued,
         }, { status: 202 });
       }
+      case "snapshot":
+        return NextResponse.json(await withTenantDatabase(organizationId, () => getWorkspaceSnapshot(organizationId)));
+      case "action":
+        return await runProductAction(action.action, actor);
+      case "challenge": {
+        if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can decide on customer problems." }, { status: 403 });
+        const challenge = action.challenge;
+        return await withTenantDatabase(organizationId, async () => {
+          if (challenge.action === "acknowledge") return NextResponse.json(await acknowledgeDecisionChallenge(challenge.challengeId, actor));
+          const rate = await consumeRateLimit({ scope: "decision-challenge-minute", identifier: `${organizationId}:${actor.userId}`, limit: 10, windowMs: 60_000 });
+          if (!rate.allowed) return NextResponse.json({ error: "Too many challenges at once. Try again in a minute." }, { status: 429 });
+          return NextResponse.json(await runDecisionChallenge(challenge.opportunityId, actor));
+        });
+      }
+      case "delivery-plan": {
+        if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can send work to Jira." }, { status: 403 });
+        return NextResponse.json(await withTenantDatabase(organizationId, async () => {
+          await assertDeliveryApproved(organizationId, action.entityType, action.entityId);
+          return buildDeliveryPlan({ organizationId, entityType: action.entityType, entityId: action.entityId });
+        }));
+      }
+      case "delivery-published": {
+        if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can send work to Jira." }, { status: 403 });
+        const result = await withTenantDatabase(organizationId, async () => {
+          const { opportunityId } = await assertDeliveryApproved(organizationId, action.entityType, action.entityId);
+          const parent = await recordJiraIssueForProblem({ actor, opportunityId, issue: action.parent, siteUrl });
+          const children = action.children.length ? await syncJiraIssues(action.children, actor, siteUrl) : { indexItemIds: [] as string[], indexAreaIds: [] as string[] };
+          return { contextItemId: parent.contextItemId, indexItemIds: [...parent.indexItemIds, ...children.indexItemIds], indexAreaIds: children.indexAreaIds };
+        });
+        await queueProductContext(organizationId, result.indexItemIds, result.indexAreaIds);
+        return NextResponse.json({ contextItemId: result.contextItemId }, { status: 201 });
+      }
+      case "feedback-intake":
+        return await runProductAction({ action: "import-feedback", inputs: jiraFeedbackRows(action.items).map((row) => feedbackInputSchema.parse(row)) }, actor);
     }
   } catch (error) {
     if (error instanceof z.ZodError) return NextResponse.json({ error: "Some details are missing or not valid." }, { status: 400 });
-    console.error("Forge API failure:", error);
-    return NextResponse.json({ error: "Happy Morse could not complete this. Try again." }, { status: 500 });
+    return productFailure(error);
   }
 }

@@ -4,6 +4,7 @@ import { toRecord, type RawIssue } from "./issue-record";
 import type { JiraIssueRecord } from "./types";
 
 export { adfToText } from "./issue-record";
+export { markdownToAdf } from "./markdown";
 
 // Jira REST calls. "user" respects the permissions of the person using the app (UI and Rovo); "app"
 // is for background work (scheduled sync, install, demo setup).
@@ -15,7 +16,7 @@ function requester(as: Caller) {
   return as === "user" ? api.asUser() : api.asApp();
 }
 
-async function jira<T>(as: Caller, path: ReturnType<typeof route>, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function jira<T>(as: Caller, path: ReturnType<typeof route>, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const response = await requester(as).requestJira(path, {
     method: init.method ?? "GET",
     headers: { accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
@@ -58,16 +59,27 @@ export async function siteUrl(): Promise<string> {
   return url;
 }
 
-export async function listProjects(as: Caller): Promise<Array<{ id: string; key: string; name: string }>> {
-  const page = await jira<{ values: Array<{ id: string; key: string; name: string }> }>(as, route`/rest/api/3/project/search?maxResults=50&orderBy=name`);
-  return page.values.map(({ id, key, name }) => ({ id, key, name }));
+export type ProjectSummary = { id: string; key: string; name: string; projectTypeKey: string };
+
+export async function listProjects(as: Caller): Promise<ProjectSummary[]> {
+  const page = await jira<{ values: Array<{ id: string; key: string; name: string; projectTypeKey?: string }> }>(as, route`/rest/api/3/project/search?maxResults=100&orderBy=name`);
+  return page.values.map(({ id, key, name, projectTypeKey }) => ({ id, key, name, projectTypeKey: projectTypeKey ?? "software" }));
+}
+
+const issueTypeCache = new Map<string, Promise<Array<{ id: string; name: string; subtask?: boolean; hierarchyLevel?: number }>>>();
+
+async function issueTypesFor(as: Caller, projectKey: string) {
+  const cacheKey = `${as}:${projectKey}`;
+  if (!issueTypeCache.has(cacheKey)) {
+    issueTypeCache.set(cacheKey, jira<{ issueTypes?: Array<{ id: string; name: string; subtask?: boolean; hierarchyLevel?: number }>; values?: Array<{ id: string; name: string; subtask?: boolean; hierarchyLevel?: number }> }>(
+      as, route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`,
+    ).then((meta) => meta.issueTypes ?? meta.values ?? []).catch((error) => { issueTypeCache.delete(cacheKey); throw error; }));
+  }
+  return issueTypeCache.get(cacheKey)!;
 }
 
 async function issueTypeFor(as: Caller, projectKey: string, preferred: string[]) {
-  const meta = await jira<{ issueTypes?: Array<{ id: string; name: string; subtask?: boolean }>; values?: Array<{ id: string; name: string; subtask?: boolean }> }>(
-    as, route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`,
-  );
-  const types = (meta.issueTypes ?? meta.values ?? []).filter((type) => !type.subtask);
+  const types = (await issueTypesFor(as, projectKey)).filter((type) => !type.subtask);
   for (const name of preferred) {
     const match = types.find((type) => type.name.toLowerCase() === name.toLowerCase());
     if (match) return match.id;
@@ -76,7 +88,14 @@ async function issueTypeFor(as: Caller, projectKey: string, preferred: string[])
   return types[0].id;
 }
 
-export type AdfDoc = { type: "doc"; version: 1; content: unknown[] };
+/** True when the project has an Epic (or another parent level) to group a problem's issues under. */
+export async function parentIssueTypeFor(as: Caller, projectKey: string) {
+  const types = await issueTypesFor(as, projectKey);
+  return types.find((type) => (type.hierarchyLevel ?? 0) >= 1 && !type.subtask) ?? null;
+}
+
+import type { AdfDoc } from "./markdown";
+export type { AdfDoc } from "./markdown";
 
 export const adf = {
   doc: (...content: unknown[]): AdfDoc => ({ type: "doc", version: 1, content }),
@@ -94,8 +113,8 @@ export const adf = {
   quote: (text: string) => ({ type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: text || "-" }] }] }),
 };
 
-export async function createIssue(as: Caller, input: { projectKey: string; summary: string; description: AdfDoc; issueTypes: string[]; labels?: string[] }) {
-  const issuetype = await issueTypeFor(as, input.projectKey, input.issueTypes);
+export async function createIssue(as: Caller, input: { projectKey: string; summary: string; description: AdfDoc; issueTypes: string[]; labels?: string[]; issueTypeId?: string; parentKey?: string; priority?: string }) {
+  const issuetype = input.issueTypeId ?? await issueTypeFor(as, input.projectKey, input.issueTypes);
   const created = await jira<{ id: string; key: string }>(as, route`/rest/api/3/issue`, {
     method: "POST",
     body: {
@@ -105,12 +124,23 @@ export async function createIssue(as: Caller, input: { projectKey: string; summa
         description: input.description,
         issuetype: { id: issuetype },
         ...(input.labels?.length ? { labels: input.labels } : {}),
+        ...(input.parentKey ? { parent: { key: input.parentKey } } : {}),
+        ...(input.priority ? { priority: { name: input.priority } } : {}),
       },
     },
+  }).catch(async (error) => {
+    // Some projects hide the priority field from the create screen; try once more without it.
+    if (!input.priority || !String(error).includes("priority")) throw error;
+    return jira<{ id: string; key: string }>(as, route`/rest/api/3/issue`, { method: "POST", body: { fields: {
+      project: { key: input.projectKey }, summary: input.summary.slice(0, 250), description: input.description, issuetype: { id: issuetype },
+      ...(input.labels?.length ? { labels: input.labels } : {}), ...(input.parentKey ? { parent: { key: input.parentKey } } : {}),
+    } } });
   });
   return getIssue(as, created.id);
 }
 
 export async function addComment(as: Caller, issueIdOrKey: string, body: AdfDoc) {
-  await jira(as, route`/rest/api/3/issue/${issueIdOrKey}/comment`, { method: "POST", body: { body } });
+  const created = await jira<{ id?: string }>(as, route`/rest/api/3/issue/${issueIdOrKey}/comment`, { method: "POST", body: { body } });
+  return created?.id ?? null;
 }
+

@@ -1,0 +1,82 @@
+import React, { useCallback, useEffect, useState } from "react";
+import ForgeReconciler, { Box, Button, EmptyState, Inline, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import { call } from "../call";
+import type { WorkspaceSnapshot } from "../../shared/contracts";
+import { WorkspaceContext, callMaybeJob, sections, useRoute, type ActingUser, type Request, type Workspace } from "./workspace";
+import { HomePage } from "./home";
+import { InboxPage } from "./inbox";
+import { FeedbackPage } from "./feedback";
+import { ProblemsPage } from "./problems";
+import { BacklogPage } from "./backlog";
+import { HistoryPage } from "./history";
+
+// Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Customer Problems,
+// Product Backlog, Decision History) as one Jira app with Jira's own sidebar, built from Atlassian
+// components. The Happy Morse service does the analysis; this page shows it and acts on it.
+
+const page = xcss({ paddingBlock: "space.300", paddingInline: "space.400", maxWidth: "1280px" });
+
+type Loaded = { snapshot: WorkspaceSnapshot; siteUrl: string; user: ActingUser };
+
+function App() {
+  const { route, id, navigate } = useRoute();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    const result = await call<Loaded & { error?: string }>("getWorkspace");
+    if (result.error) throw new Error(result.error);
+    setLoaded(result);
+    setError("");
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Happy Morse could not load. Try again."));
+  }, [refresh]);
+
+  // While new feedback is being organized, check back every 20 seconds so the pages fill in on their own.
+  useEffect(() => {
+    if (!loaded?.snapshot.organizing.active) return;
+    const timer = setTimeout(() => { refresh().catch(() => undefined); }, 20_000);
+    return () => clearTimeout(timer);
+  }, [loaded, refresh]);
+
+  const request = useCallback<Request>(async (body, extra = {}) => callMaybeJob<Record<string, unknown>>("runAction", { body, ...extra }), []);
+
+  if (error && !loaded) {
+    return (
+      <Box xcss={page}>
+        <SectionMessage appearance="error" title="Happy Morse could not load">
+          <Text>{error}</Text>
+          <Inline><Button onClick={() => { setError(""); refresh().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Try again.")); }}>Try again</Button></Inline>
+        </SectionMessage>
+      </Box>
+    );
+  }
+  if (!loaded) {
+    return (
+      <Box xcss={page}>
+        <Stack space="space.150">
+          <Text>{`Loading ${sections.find((section) => section.route === route)?.label ?? "Happy Morse"}…`}</Text>
+          <ProgressBar isIndeterminate ariaLabel="Loading Happy Morse" />
+        </Stack>
+      </Box>
+    );
+  }
+
+  const workspace: Workspace = { snapshot: loaded.snapshot, user: loaded.user, siteUrl: loaded.siteUrl, refresh, request, navigate };
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      <Box xcss={page}>
+        {route === "inbox" ? <InboxPage />
+          : route === "feedback" ? <FeedbackPage selectedId={id} />
+            : route === "problems" ? <ProblemsPage selectedId={id} />
+              : route === "backlog" ? <BacklogPage selectedId={id} />
+                : route === "history" ? <HistoryPage />
+                  : <HomePage />}
+      </Box>
+    </WorkspaceContext.Provider>
+  );
+}
+
+ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);

@@ -51,14 +51,19 @@ export {
   existingJiraIssueForProblem,
   getJiraIssueEvidence,
   getProblemWithEvidence,
+  jiraFeedbackCompany,
+  jiraFeedbackDetails,
+  jiraFeedbackRows,
+  jiraFeedbackSchema,
   jiraIssueSchema,
   jiraStateType,
   listUnplannedProblems,
   markAtlassianSite,
   markJiraIssuesDeleted,
   organizationIdForCloud,
+  recordJiraEvidencePushed,
   recordJiraIssueForProblem,
   registerAtlassianSite,
   syncJiraIssues,
 } from "./jira";
-export type { ForgeActor, ForgeEvidence, ForgeProblem, JiraIssue } from "./jira";
+export type { ForgeActor, ForgeEvidence, ForgeProblem, JiraFeedback, JiraIssue } from "./jira";

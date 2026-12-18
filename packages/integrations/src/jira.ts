@@ -3,6 +3,7 @@ import { getOpportunityEvidence, ingestProductContext, type ProductContextInput 
 import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { linkWorkToOpportunity, recordExternalIssueState, type ExternalStateType } from "./publications";
+import { evidenceDemand } from "./linear";
 
 // Jira through the Happy Morse Forge app. Unlike Linear there is no OAuth connection here: the Forge
 // app reads and writes Jira as itself and sends issues to these functions after the Forge invocation
@@ -346,3 +347,27 @@ export async function attachBacklogToJira(organizationId: string, links: Array<{
   }
   return attached;
 }
+
+/** The Jira app posted customer evidence as a comment on a Jira issue; remember what was shared. */
+export async function recordJiraEvidencePushed(input: { organizationId: string; userId: string; contextItemId: string; commentId?: string | null }) {
+  const db = getDatabase();
+  const [item] = await db.select({ id: schema.productContextItems.id, url: schema.productContextItems.url }).from(schema.productContextItems).where(and(
+    eq(schema.productContextItems.organizationId, input.organizationId),
+    eq(schema.productContextItems.id, input.contextItemId),
+    eq(schema.productContextItems.source, provider),
+  )).limit(1);
+  if (!item) throw new Error("This Jira issue is not in Happy Morse");
+  const demand = await evidenceDemand({ organizationId: input.organizationId, contextItemId: item.id });
+  if (demand.feedbackCount === 0) throw new Error("No customer evidence is linked to this issue yet");
+  const pushed = {
+    commentId: input.commentId ?? null, pushedAt: new Date().toISOString(), pushedByUserId: input.userId,
+    feedbackCount: demand.feedbackCount, accountCount: demand.accountCount, totalArr: demand.totalArr,
+  };
+  await db.update(schema.productContextItems).set({
+    metadata: sql`${schema.productContextItems.metadata} || ${JSON.stringify({ happymorseEvidence: pushed })}::jsonb`,
+    updatedAt: new Date(),
+  }).where(and(eq(schema.productContextItems.organizationId, input.organizationId), eq(schema.productContextItems.id, item.id)));
+  return { ...pushed, url: item.url };
+}
+
+export { jiraFeedbackCompany, jiraFeedbackDetails, jiraFeedbackRows, jiraFeedbackSchema, type JiraFeedback } from "./jira-feedback";

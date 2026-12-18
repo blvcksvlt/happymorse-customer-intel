@@ -336,7 +336,10 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
     const linked = linkedFeedbackFor(item);
     const quotes = quotesFrom(strongestEvidence(linked.map((feedback) => ({ ...feedback, arr: feedback.account?.arr ?? null, severity: feedback.analysis?.severity })), 2));
     const arr = money(item.demand.totalArr, item.demand.currency);
-    const isLinear = item.source === "linear";
+    // Linear and Jira issues can receive the evidence as a comment, after the PM confirms it.
+    const tracker = item.source === "linear" ? "Linear" : item.source === "jira" ? "Jira" : null;
+    const isLinear = tracker !== null;
+    const pushAction = tracker === "Jira" ? "push-jira-evidence" as const : "push-linear-evidence" as const;
     const label = workLabel(item);
     if (item.demand.completed && item.demand.newDemandSinceCompletion > 0) {
       const count = item.demand.newDemandSinceCompletion;
@@ -367,10 +370,10 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
           detail: null,
         },
         consequence: isLinear
-          ? `Prepares a comment on ${label} in Linear with these reports. You see the exact comment and confirm before anything is posted.`
+          ? `Prepares a comment on ${label} in ${tracker} with these reports. You see the exact comment and confirm before anything is posted.`
           : "Opens the work item so you can read the reports. Nothing is sent outside Happy Morse.",
         outcome: isLinear
-          ? { source: `${plural(count, "new report")}`, verb: "Preview update", destination: `Linear · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
+          ? { source: `${plural(count, "new report")}`, verb: "Preview update", destination: `${tracker} · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
           : { source: `${plural(count, "new report")}`, verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
         primaryRecommended: leads("none"),
         rank: 120 + count * 5,
@@ -378,12 +381,12 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
         primary: isLinear
           ? {
             kind: "request",
-            label: "Review Linear update",
-            body: { action: "push-linear-evidence", contextItemId: item.id, approvalConfirmed: true },
-            confirm: `Post a summary of these ${plural(count, "customer report")} as a comment on ${label} in Linear?`,
+            label: `Review ${tracker} update`,
+            body: { action: pushAction, contextItemId: item.id, approvalConfirmed: true },
+            confirm: `Post a summary of these ${plural(count, "customer report")} as a comment on ${label} in ${tracker}?`,
             preview: { title: `Comment on ${label}`, body: linearEvidencePreview(item, linked, input.now) },
-            confirmLabel: "Post to Linear",
-            done: "Shared in Linear.",
+            confirmLabel: `Post to ${tracker}`,
+            done: `Shared in ${tracker}.`,
           }
           : { kind: "open_work", label: "Review work item", contextItemId: item.id },
         secondary: [
@@ -444,10 +447,10 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
         detail: null,
       },
       consequence: isLinear
-        ? `Prepares a customer demand comment on ${label} in Linear. You see the exact comment and confirm before anything is posted.`
+        ? `Prepares a customer demand comment on ${label} in ${tracker}. You see the exact comment and confirm before anything is posted.`
         : `Opens ${label} with its linked customer evidence. Nothing is sent outside Happy Morse.`,
       outcome: isLinear
-        ? { source: "Customer demand", verb: "Preview update", destination: `Linear · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
+        ? { source: "Customer demand", verb: "Preview update", destination: `${tracker} · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
         : { source: "Customer demand", verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
       primaryRecommended: leads("none"),
       rank: impact.score + (gap ? 25 : 0),
@@ -455,12 +458,12 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
       primary: isLinear
         ? {
           kind: "request",
-          label: "Review Linear update",
-          body: { action: "push-linear-evidence", contextItemId: item.id, approvalConfirmed: true },
-          confirm: `Post a customer demand summary as a comment on ${label} in Linear?`,
+          label: `Review ${tracker} update`,
+          body: { action: pushAction, contextItemId: item.id, approvalConfirmed: true },
+          confirm: `Post a customer demand summary as a comment on ${label} in ${tracker}?`,
           preview: { title: `Comment on ${label}`, body: linearEvidencePreview(item, linked, input.now) },
-          confirmLabel: shared ? "Update Linear" : "Post to Linear",
-          done: "Shared in Linear.",
+          confirmLabel: shared ? `Update ${tracker}` : `Post to ${tracker}`,
+          done: `Shared in ${tracker}.`,
         }
         : { kind: "open_work", label: "Review work item", contextItemId: item.id },
       secondary: [
