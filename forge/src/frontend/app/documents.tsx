@@ -6,7 +6,7 @@ import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
 import { PlanModal } from "./send-to-jira";
-import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
 // stories…). Each one has its own page to read, edit, revise, approve, download and send to Jira.
@@ -18,7 +18,7 @@ export function DocumentStatus({ status }: { status: string }) {
   return status === "approved" ? <Lozenge appearance="success">Approved</Lozenge> : <Lozenge appearance="default">Draft</Lozenge>;
 }
 
-async function download(artifact: ArtifactView, format: "md" | "doc") {
+async function download(artifact: ArtifactView, format: "md" | "doc" | "pdf") {
   try {
     const result = await call<{ url?: string; error?: string }>("artifactDownload", { artifactId: artifact.id, format });
     if (result.error || !result.url) throw new Error(result.error ?? "The download could not start. Try again.");
@@ -71,6 +71,28 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     } finally { setBusy(""); }
   }
 
+  // Where this document lives in Jira, if it was sent there, and which version Jira has.
+  const [jira, setJira] = useState<{ parentKey: string; url: string | null; version: number } | null>(null);
+  async function loadJira() {
+    const result = await call<{ jira?: { parentKey: string; url: string | null; version: number } | null }>("artifactJira", { artifactId: artifact.id }).catch(() => null);
+    setJira(result?.jira ?? null);
+  }
+  useEffect(() => { void loadJira(); }, [artifact.id]);
+  const jiraOutdated = Boolean(jira && jira.version < artifact.currentVersion);
+
+  async function updateOnJira() {
+    if (!jira) return;
+    setBusy("jira");
+    try {
+      const result = await call<{ jira?: { parentKey: string; url: string | null; version: number }; error?: string }>("updateArtifactOnJira", { artifactId: artifact.id, version: artifact.currentVersion, title: artifact.title, content: artifact.content });
+      if (result.error || !result.jira) throw new Error(result.error ?? "Jira couldn’t be updated. Try again.");
+      setJira(result.jira);
+      notify(`${result.jira.parentKey} now has version ${artifact.currentVersion}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Jira couldn’t be updated. Try again.", { tone: "error" });
+    } finally { setBusy(""); }
+  }
+
   async function sendToJira() {
     // Jira issues are planned from an approved document, so approving is part of sending.
     if (artifact.status !== "approved" && !(await act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."))) return;
@@ -81,13 +103,20 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Artifacts", onClick: () => navigate("artifacts") }}
-        meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge><DocumentStatus status={artifact.status} /></>}
+        meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge><DocumentStatus status={artifact.status} />{jira ? <Lozenge appearance={jiraOutdated ? "moved" : "success"}>{jiraOutdated ? `${jira.parentKey} has version ${jira.version}` : `In Jira as ${jira.parentKey}`}</Lozenge> : null}</>}
         title={artifact.title}
         description={`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)}`}
         actions={<>
-          <Btn iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Download Word</Btn>
-          <Btn onClick={() => { void download(artifact, "md"); }}>Download Markdown</Btn>
-          {user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Btn> : null}
+          <Btn iconBefore="download" onClick={() => { void download(artifact, "pdf"); }}>PDF</Btn>
+          <Btn iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Word</Btn>
+          <Btn iconBefore="download" onClick={() => { void download(artifact, "md"); }}>Markdown</Btn>
+          {jira && !jiraOutdated
+            ? <Btn iconBefore="shortcut" onClick={() => openIssue(jira.parentKey, jira.url)}>{`Open ${jira.parentKey} in Jira`}</Btn>
+            : jira && user.admin
+              ? <Btn appearance="primary" iconBefore="refresh" isDisabled={Boolean(busy)} onClick={() => { void updateOnJira(); }}>{busy === "jira" ? "Updating…" : `Update ${jira.parentKey} on Jira`}</Btn>
+              : jira
+                ? <Btn iconBefore="shortcut" onClick={() => openIssue(jira.parentKey, jira.url)}>{`Open ${jira.parentKey} in Jira`}</Btn>
+                : user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Btn> : null}
         </>}
       />
 
@@ -158,8 +187,9 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
       </Section>
 
       <ModalTransition>
-        {sending ? <PlanModal entityType="artifact" entityId={artifact.id} onClose={(published) => {
+        {sending ? <PlanModal entityType="artifact" entityId={artifact.id} version={artifact.currentVersion} onClose={(published) => {
           setSending(false);
+          if (published) void loadJira();
           if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.`);
         }} /> : null}
       </ModalTransition>

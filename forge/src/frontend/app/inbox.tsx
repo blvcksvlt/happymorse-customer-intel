@@ -321,7 +321,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
     return (
       <Stack space="space.300">
         <PageHeader back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }} title="Decision Inbox" />
-        <EmptyState header="This question has been answered" description="It’s no longer in your inbox." primaryAction={<Btn onClick={() => navigate("inbox")}>Back to the inbox</Btn>} />
+        <EmptyState header="This question has been answered" description="It’s no longer in your inbox." primaryAction={<Button appearance="primary" onClick={() => navigate("inbox")}>Back to the inbox</Button>} />
       </Stack>
     );
   }
@@ -343,7 +343,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
         <EmptyState
           header="You’re done for now"
           description="Nothing needs a decision. Happy Morse files what it is sure about on its own, and asks you here when it is not."
-          primaryAction={openProblems > 0 ? <Btn onClick={() => navigate("problems")}>{`Browse ${openProblems} smaller ${openProblems === 1 ? "problem" : "problems"}`}</Btn> : undefined}
+          primaryAction={openProblems > 0 ? <Button appearance="primary" onClick={() => navigate("problems")}>{`Browse ${openProblems} smaller ${openProblems === 1 ? "problem" : "problems"}`}</Button> : undefined}
         />
       ) : (
         <Stack space="space.200">
@@ -370,7 +370,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
           ))}
           {filtered.length === 0 ? (
             <EmptyState header="No questions match these filters" description="Change the search or the kind of question to see more."
-              primaryAction={<Btn onClick={() => { setQuery(""); setCategory("all"); }}>Clear filters</Btn>} />
+              primaryAction={<Button appearance="primary" onClick={() => { setQuery(""); setCategory("all"); }}>Clear filters</Button>} />
           ) : null}
         </Stack>
       )}

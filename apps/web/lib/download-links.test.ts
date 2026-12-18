@@ -24,6 +24,6 @@ describe("document download links", () => {
     expect(html).toContain("<h1>Goal</h1>");
     expect(html).toContain("<li><strong>Fast</strong> sign in</li>");
     expect(html).toContain("&lt;script&gt;");
-    expect(downloadFileName("PRD: SAML sign-on (Okta)", "doc")).toBe("PRD-SAML-sign-on-Okta.doc");
+    expect(downloadFileName("PRD: SAML sign-on (Okta)", "doc")).toBe("PRD-SAML-sign-on-Okta.docx");
   });
 });

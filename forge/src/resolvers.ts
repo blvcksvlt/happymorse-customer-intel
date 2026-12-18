@@ -13,7 +13,7 @@ import { actingUser } from "./people";
 import { boundContext, inboxChat, pickQuickDecisions, type ChatTurn } from "./inbox-agent";
 import { markdownToAdf, upsertComment } from "./jira";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
-import { publishPlanToJira, type ReviewedPlan } from "./delivery";
+import { artifactInJira, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
 import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
 import type { WorkflowAction } from "./shared/contracts";
 
@@ -249,7 +249,28 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
     const plan = payload.plan as ReviewedPlan;
     if (!plan?.parent?.title || !Array.isArray(plan.children)) throw new Error("Review the plan first.");
     const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
-    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan });
+    const version = Number(payload.version);
+    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan, ...(Number.isInteger(version) && version > 0 ? { version } : {}) });
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("artifactJira", async ({ payload }) => {
+  try {
+    return { jira: await artifactInJira(String(payload.artifactId ?? "")) };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("updateArtifactOnJira", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only a Jira administrator can update work in Jira.");
+    const version = Number(payload.version);
+    if (!Number.isInteger(version) || version < 1) throw new Error("Refresh the page and try again.");
+    return { jira: await updateArtifactInJira("user", { artifactId: String(payload.artifactId ?? ""), version, title: String(payload.title ?? "Document"), content: String(payload.content ?? "") }) };
   } catch (error) {
     return errorResult(error);
   }
@@ -258,7 +279,7 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
 resolver.define("artifactDownload", async ({ payload, context }) => {
   try {
     const user = await actingUser((context as Context).accountId);
-    const format = payload.format === "doc" ? "doc" : "md";
+    const format = payload.format === "doc" || payload.format === "pdf" ? payload.format : "md";
     return await workspace.artifactDownload(String(payload.artifactId ?? ""), format, user);
   } catch (error) {
     return errorResult(error);

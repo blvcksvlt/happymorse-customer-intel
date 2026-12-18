@@ -4,7 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 // asks for a link through its authenticated Forge call; the link itself carries no session, so it is
 // signed, names one document in one workspace, and expires after ten minutes.
 
-export type DownloadFormat = "md" | "doc";
+export type DownloadFormat = "md" | "doc" | "pdf";
 type Payload = { o: string; a: string; f: DownloadFormat; e: number };
 
 const LIFETIME_MS = 10 * 60_000;
@@ -30,7 +30,7 @@ export function verifyDownload(token: string, now = Date.now()): Payload | null 
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Payload;
-    if (typeof payload.o !== "string" || typeof payload.a !== "string" || (payload.f !== "md" && payload.f !== "doc") || payload.e < now) return null;
+    if (typeof payload.o !== "string" || typeof payload.a !== "string" || !["md", "doc", "pdf"].includes(payload.f) || payload.e < now) return null;
     return payload;
   } catch {
     return null;
@@ -67,5 +67,5 @@ export function markdownToWordHtml(title: string, markdown: string) {
 
 export function downloadFileName(title: string, format: DownloadFormat) {
   const base = title.replace(/[^\w\s-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 80) || "document";
-  return `${base}.${format}`;
+  return `${base}.${format === "doc" ? "docx" : format}`;
 }

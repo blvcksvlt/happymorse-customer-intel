@@ -11,7 +11,7 @@ import { Btn, notify, panel } from "./ui";
 type Project = { key: string; name: string; projectTypeKey: string };
 export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[] };
 
-export function PlanModal({ entityType, entityId, onClose }: { entityType: "opportunity" | "artifact"; entityId: string; onClose: (published?: Published) => void }) {
+export function PlanModal({ entityType, entityId, version, onClose }: { entityType: "opportunity" | "artifact"; entityId: string; version?: number; onClose: (published?: Published) => void }) {
   const { refresh } = useWorkspace();
   const [plan, setPlan] = useState<DeliveryPlan | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -40,7 +40,7 @@ export function PlanModal({ entityType, entityId, onClose }: { entityType: "oppo
     setError("");
     try {
       const result = await call<Published & { error?: string }>("publishDelivery", {
-        entityType, entityId, projectKey, plan: { priority: plan.priority, parent: plan.parent, children: plan.children },
+        entityType, entityId, version, projectKey, plan: { priority: plan.priority, parent: plan.parent, children: plan.children },
       });
       if (result.error) throw new Error(result.error);
       await refresh();

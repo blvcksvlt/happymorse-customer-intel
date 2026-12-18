@@ -73,7 +73,7 @@ const operationSchema = z.discriminatedUnion("operation", [
     children: z.array(jiraIssueSchema).max(25).optional().default([]),
   }),
   // A short-lived link to download one document as Markdown or Word.
-  z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["md", "doc"]) }),
+  z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["md", "doc", "pdf"]) }),
   // Customer reports that arrived in Jira: Service Management requests and "Customer feedback" issues.
   z.object({ operation: z.literal("feedback-intake"), items: z.array(jiraFeedbackSchema).min(1).max(50) }),
 ]);
