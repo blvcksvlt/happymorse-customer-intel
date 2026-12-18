@@ -168,7 +168,7 @@ function problemEvidence(opportunity: OpportunityView, now: Date): Evidence {
     { label: "Companies", value: String(opportunity.affectedAccounts.length) },
     ...(arr ? [{ label: "ARR affected", value: arr }] : []),
     { label: "Reports", value: String(opportunity.feedbackCount) },
-    ...(worst >= 2 || urgent ? [{ label: "Worst report", value: urgent ? "Urgent" : worst === 3 ? "Critical" : "High severity" }] : []),
+    ...(worst >= 2 || urgent ? [{ label: "Worst report", value: urgent ? "Needed right away" : worst === 3 ? "Critical" : "Serious" }] : []),
     ...(last ? [{ label: "Last report", value: last }] : []),
   ];
 }
@@ -180,8 +180,7 @@ function workEvidence(item: ProductContextItemView, now: Date): Evidence {
     { label: "Companies asking", value: String(item.demand.accountCount) },
     ...(arr ? [{ label: "ARR asking", value: arr }] : []),
     { label: "Reports", value: String(item.feedbackCount) },
-    { label: "Work status", value: item.status },
-    ...(item.planningSummary ? [{ label: "Team plan", value: item.planningSummary }] : []),
+    { label: "In Jira", value: [item.status, item.planningSummary].filter(Boolean).join(" · ") },
     ...(last ? [{ label: "Last report", value: last }] : []),
   ];
 }

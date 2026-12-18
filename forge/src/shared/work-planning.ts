@@ -40,7 +40,7 @@ export function planningFromMetadata(metadata: Record<string, unknown> | null | 
 export function describePlanning(planning: WorkPlanning): PlanningDescription {
   const lowPriority = !planning.priority || planning.priority === 4;
   const priorityText = planning.priorityLabel ? `${planning.priorityLabel} priority` : "No priority";
-  return { summary: `${priorityText} · ${planning.inProgress ? "in progress" : "not started"}`, scheduled: planning.inProgress, lowPriority, slipped: false };
+  return { summary: priorityText, scheduled: planning.inProgress, lowPriority, slipped: false };
 }
 
 // Customers rank the problem highly, but the team has the work at a low priority.
