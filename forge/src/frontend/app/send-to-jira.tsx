@@ -9,9 +9,9 @@ import { notify, panel } from "./ui";
 // the problem and its documents, the PM reviews and edits the plan, then picks the project.
 
 type Project = { key: string; name: string; projectTypeKey: string };
-type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[] };
+export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[] };
 
-function PlanModal({ entityType, entityId, onClose }: { entityType: "opportunity" | "artifact"; entityId: string; onClose: (published?: Published) => void }) {
+export function PlanModal({ entityType, entityId, onClose }: { entityType: "opportunity" | "artifact"; entityId: string; onClose: (published?: Published) => void }) {
   const { refresh } = useWorkspace();
   const [plan, setPlan] = useState<DeliveryPlan | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
