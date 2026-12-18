@@ -1,5 +1,7 @@
-// A small CSV reader for the admin page's feedback import (quoted fields, commas and newlines).
-export function parseCsv(text: string): Array<Record<string, string>> {
+// A small CSV reader for feedback imports (quoted fields, commas and newlines).
+
+/** Every non-empty row of the file, header included, as raw cells. */
+export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -21,7 +23,11 @@ export function parseCsv(text: string): Array<Record<string, string>> {
   }
   row.push(field);
   if (row.some((value) => value.trim())) rows.push(row);
-  const [header, ...body] = rows;
+  return rows;
+}
+
+export function parseCsv(text: string): Array<Record<string, string>> {
+  const [header, ...body] = parseCsvRows(text.replace(/^\uFEFF/, ""));
   if (!header) return [];
   const names = header.map((name) => name.trim());
   return body.map((values) => Object.fromEntries(names.map((name, index) => [name, (values[index] ?? "").trim()])));
