@@ -107,7 +107,7 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
   if (opportunity) {
     const open = !decided.has(opportunity.status) || card.kind === "revisit";
     if (open) {
-      actions.push({ id: "commit", label: "Work on it now", consequence: "Shows the strongest case against it first, then records the decision and drafts a problem brief.", run: { type: "decide", opportunityId: opportunity.id, choice: "accepted" } });
+      actions.push({ id: "commit", label: "Work on it now", consequence: "Records the decision with today’s customer evidence and drafts a problem brief.", run: { type: "decide", opportunityId: opportunity.id, choice: "accepted" } });
       actions.push({ id: "defer", label: "Not now", consequence: "Saves it as Not now. It comes back when more customers ask.", run: { type: "decide", opportunityId: opportunity.id, choice: "deferred" } });
       actions.push({ id: "decline", label: "Decline", consequence: "Records why it won’t be done, so it isn’t reopened without new evidence.", run: { type: "decide", opportunityId: opportunity.id, choice: "rejected" } });
     }
@@ -119,7 +119,7 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       for (const document of documents) {
         actions.push({
           id: document.id, label: document.label,
-          consequence: accepted ? document.consequence : `Commits to this problem first (you see the case against it), then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+          consequence: accepted ? document.consequence : `Commits to this problem first, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
           run: { type: "document", opportunityId: opportunity.id, artifactType: document.type },
         });
       }
@@ -135,7 +135,7 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
     for (const document of documents) {
       actions.push({
         id: document.id, label: document.label,
-        consequence: `Turns these customer reports into a problem and commits to it (you see the case against it first), then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+        consequence: `Turns these customer reports into a problem and commits to it, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
         run: { type: "document", opportunityId: null, feedbackIds, artifactType: document.type },
       });
     }

@@ -28,6 +28,8 @@ modules:
           route: problems
         - title: Product Backlog
           route: backlog
+        - title: Artifacts
+          route: artifacts
         - title: Decision History
           route: history
 

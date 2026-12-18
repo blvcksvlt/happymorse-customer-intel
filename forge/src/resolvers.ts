@@ -255,6 +255,16 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
   }
 });
 
+resolver.define("artifactDownload", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    const format = payload.format === "doc" ? "doc" : "md";
+    return await workspace.artifactDownload(String(payload.artifactId ?? ""), format, user);
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
 resolver.define("getProjects", async () => {
   try {
     return { projects: await listProjects("user") };

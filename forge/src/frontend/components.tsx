@@ -7,22 +7,21 @@ import { readableCounterCase } from "./counter-case";
 
 const card = xcss({ padding: "space.150", borderRadius: "border.radius", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border" });
 
+/** Customer demand in plain words: how many companies, not a score. */
 export function ScoreLozenge({ score }: { score: ScoreView | null }) {
-  if (!score) return <Lozenge appearance="default">No customer evidence</Lozenge>;
-  const appearance = score.score >= 75 ? "removed" : score.score >= 50 ? "moved" : score.score >= 30 ? "inprogress" : "default";
-  return <Lozenge appearance={appearance} isBold>{`Impact ${Math.round(score.score)}`}</Lozenge>;
+  if (!score) return <Lozenge>No customer reports</Lozenge>;
+  return <Lozenge>{`${score.accountCount} ${score.accountCount === 1 ? "company" : "companies"}`}</Lozenge>;
 }
 
+/** Shown only when it matters: growing or new. */
 export function TrendLozenge({ trend }: { trend: string | undefined }) {
-  if (!trend) return null;
-  const appearance = trend === "growing" ? "moved" : trend === "new" ? "new" : trend === "cooling" ? "default" : "inprogress";
-  return <Lozenge appearance={appearance}>{trend}</Lozenge>;
+  if (trend !== "growing" && trend !== "new") return null;
+  return <Lozenge>{trend === "growing" ? "Growing" : "New this month"}</Lozenge>;
 }
 
 export function StrengthLozenge({ health }: { health: HealthView | null }) {
   if (!health) return null;
-  const appearance = health.strength === "solid" ? "success" : health.strength === "mixed" ? "moved" : "removed";
-  return <Lozenge appearance={appearance}>{`Evidence ${health.strength}`}</Lozenge>;
+  return <Lozenge>{health.strength === "solid" ? "Strong evidence" : health.strength === "mixed" ? "Mixed evidence" : "Thin evidence"}</Lozenge>;
 }
 
 export function Quotes({ quotes }: { quotes: Quote[] }) {

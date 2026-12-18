@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import ForgeReconciler, { Box, Button, DynamicTable, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
 import { call } from "./call";
-import type { ChallengeRecord, HealthView, IssueInsight, Quote, ScoreView } from "../types";
-import { ChallengeView, ErrorMessage, Explanation, IssueLink, Quotes, ScoreLozenge, StrengthLozenge, TrendLozenge } from "./components";
+import type { HealthView, IssueInsight, Quote, ScoreView } from "../types";
+import { ErrorMessage, Explanation, IssueLink, Quotes, ScoreLozenge, StrengthLozenge, TrendLozenge } from "./components";
 
 // Project page: the project's open work ranked by customer impact, and the customer problems Jira does
-// not cover yet. Committing one runs the challenge first and creates a Jira issue with the evidence.
+// not cover yet. Committing one creates a Jira issue with the evidence.
 type Problem = { id: string; title: string; problemStatement: string; summary: string; score: ScoreView | null; health: HealthView | null; fingerprint: string | null; quotes: Quote[] };
 type Status = { feedback: number; analyzing: number; problems: number; jiraIssues: number; lastBacklogSyncAt: string | null };
 type Backlog = { projectKey: string | null; issues: IssueInsight[]; problems: Problem[]; status: Status; error?: string };
@@ -13,27 +13,9 @@ type Backlog = { projectKey: string | null; issues: IssueInsight[]; problems: Pr
 const section = xcss({ paddingBlock: "space.200" });
 
 function CommitDialog(props: { problem: Problem; projectKey: string | null; onClose: (createdKey?: string) => void }) {
-  const [challenge, setChallenge] = useState<ChallengeRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ key: string; url: string } | null>(null);
-
-  useEffect(() => {
-    call<{ challenge?: ChallengeRecord; error?: string }>("runProblemChallenge", { opportunityId: props.problem.id }).then((result) => {
-      if (result.error) setError(result.error);
-      setChallenge(result.challenge ?? null);
-      setBusy(false);
-    });
-  }, [props.problem.id]);
-
-  const acknowledge = async () => {
-    if (!challenge) return;
-    setBusy(true);
-    const result = await call<{ challenge?: ChallengeRecord; error?: string }>("acknowledgeProblemChallenge", { opportunityId: props.problem.id, fingerprint: challenge.fingerprint });
-    if (result.error) setError(result.error);
-    if (result.challenge) setChallenge(result.challenge);
-    setBusy(false);
-  };
 
   const commit = async () => {
     setBusy(true);
@@ -54,17 +36,18 @@ function CommitDialog(props: { problem: Problem; projectKey: string | null; onCl
             <SectionMessage appearance="success" title="Jira issue created">
               <IssueLink url={created.url} label={`${created.key}: ${props.problem.title}`} />
             </SectionMessage>
-          ) : challenge ? (
-            <ChallengeView record={challenge} acknowledged={Boolean(challenge.acknowledgedAt)} busy={busy} onAcknowledge={acknowledge} />
           ) : (
-            <Spinner label="Checking the evidence and writing the case against" />
+            <Stack space="space.100">
+              <Text>{props.problem.problemStatement || props.problem.summary}</Text>
+              <Text color="color.text.subtle">Creates a Jira issue in this project with the customer evidence.</Text>
+            </Stack>
           )}
         </Stack>
       </ModalBody>
       <ModalFooter>
         <Button onClick={() => props.onClose(created?.key)}>{created ? "Close" : "Cancel"}</Button>
         {!created && (
-          <Button appearance="primary" isDisabled={busy || !challenge?.acknowledgedAt} onClick={commit}>Commit and create Jira issue</Button>
+          <Button appearance="primary" isDisabled={busy} onClick={commit}>{busy ? "Creating…" : "Commit and create Jira issue"}</Button>
         )}
       </ModalFooter>
     </Modal>
@@ -120,7 +103,7 @@ function App() {
                 <Inline space="space.100" alignBlock="center"><ScoreLozenge score={problem.score} /><StrengthLozenge health={problem.health} /><Text weight="semibold">{problem.title}</Text></Inline>
                 <Text size="small">{problem.score?.explanation.slice(0, 2).join(" · ") ?? problem.problemStatement}</Text>
               </Stack>
-              <Button onClick={() => setCommitting(problem)}>Challenge and commit</Button>
+              <Button onClick={() => setCommitting(problem)}>Commit</Button>
             </Inline>
           ))}
         </Stack>

@@ -76,6 +76,7 @@ export const workspace = {
   deliveryPublished: (input: { siteUrl: string; entityType: "opportunity" | "artifact"; entityId: string; parent: JiraIssueRecord; children: JiraIssueRecord[] }, user: ActingUser) =>
     backend<{ contextItemId: string }>("delivery-published", { ...input, user }),
   feedbackIntake: (items: JiraFeedbackItem[]) => backend<{ outcome: string; results: unknown[] }>("feedback-intake", { items }),
+  artifactDownload: (artifactId: string, format: "md" | "doc", user: ActingUser) => backend<{ url: string }>("artifact-download", { artifactId, format, user }),
 };
 
 export const api = {

@@ -45,10 +45,8 @@ export async function createIssueForProblem(as: Caller, input: { opportunityId: 
   if (input.challengeFingerprint && input.challengeFingerprint === fingerprint && (await latestChallenge(subject))?.fingerprint === fingerprint) {
     await acknowledgeChallenge(subject, fingerprint, input.accountId);
   }
-  if (!(await isAcknowledged(subject, fingerprint))) {
-    throw new ChallengeRequired("Run the challenge for this problem and confirm you weighed it before committing.");
-  }
-  const challenge = await latestChallenge(subject);
+  // Committing no longer waits for the challenge; a case against that was weighed is still recorded.
+  const challenge = (await isAcknowledged(subject, fingerprint)) ? await latestChallenge(subject) : null;
   const view = problemView(problem, evidence);
   const quotes = quotesFrom(evidence, 5);
   const description = adf.doc(
@@ -56,7 +54,7 @@ export async function createIssueForProblem(as: Caller, input: { opportunityId: 
     ...(problem.summary ? [adf.paragraph(problem.summary)] : []),
     adf.heading("Customer impact"),
     adf.bullets([
-      ...(view.score ? [`Impact score ${view.score.score} of 100 (${view.score.trend})`, ...view.score.explanation] : []),
+      ...(view.score ? view.score.explanation : []),
       ...(view.health ? [`Evidence: ${view.health.strength} (${view.health.summary})`] : []),
     ]),
     adf.heading("What customers said"),

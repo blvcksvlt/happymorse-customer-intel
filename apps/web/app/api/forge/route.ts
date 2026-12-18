@@ -25,6 +25,7 @@ import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ForgeAuthError, verifyForgeInvocation, type ForgeInvocation } from "@/lib/forge-auth";
+import { signDownload } from "@/lib/download-links";
 
 // The API behind the Happy Morse Forge app (forge/ in this repository). Every call carries a Forge
 // invocation token; the Jira site it names selects the workspace, so one site can never read
@@ -71,6 +72,8 @@ const operationSchema = z.discriminatedUnion("operation", [
     parent: jiraIssueSchema,
     children: z.array(jiraIssueSchema).max(25).optional().default([]),
   }),
+  // A short-lived link to download one document as Markdown or Word.
+  z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["md", "doc"]) }),
   // Customer reports that arrived in Jira: Service Management requests and "Customer feedback" issues.
   z.object({ operation: z.literal("feedback-intake"), items: z.array(jiraFeedbackSchema).min(1).max(50) }),
 ]);
@@ -213,7 +216,7 @@ export async function POST(request: Request) {
       case "snapshot":
         return NextResponse.json(await withTenantDatabase(organizationId, () => getWorkspaceSnapshot(organizationId)));
       case "action":
-        return await runProductAction(action.action, actor);
+        return await runProductAction(action.action, actor, { requireChallenge: false });
       case "challenge": {
         if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can decide on customer problems." }, { status: 403 });
         const challenge = action.challenge;
@@ -241,6 +244,13 @@ export async function POST(request: Request) {
         });
         await queueProductContext(organizationId, result.indexItemIds, result.indexAreaIds);
         return NextResponse.json({ contextItemId: result.contextItemId }, { status: 201 });
+      }
+      case "artifact-download": {
+        const found = await withTenantDatabase(organizationId, async () => getDatabase().select({ id: schema.artifacts.id }).from(schema.artifacts)
+          .where(and(eq(schema.artifacts.organizationId, organizationId), eq(schema.artifacts.id, action.artifactId))).limit(1));
+        if (!found[0]) return NextResponse.json({ error: "This document no longer exists." }, { status: 404 });
+        const origin = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") || new URL(request.url).origin;
+        return NextResponse.json({ url: `${origin}/api/forge/download?t=${signDownload(organizationId, action.artifactId, action.format)}` });
       }
       case "feedback-intake":
         return await runProductAction({ action: "import-feedback", inputs: jiraFeedbackRows(action.items).map((row) => feedbackInputSchema.parse(row)) }, actor);

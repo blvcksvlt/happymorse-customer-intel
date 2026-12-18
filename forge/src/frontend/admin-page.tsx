@@ -126,7 +126,7 @@ function App() {
 
       <Stack space="space.100">
         <Heading size="small">Sample data</Heading>
-        <Text>Loads a sample field-service company: 60 customer reports already grouped into customer problems, and its backlog created as Jira issues in the project you pick. No AI runs, so ranked work appears within a minute.</Text>
+        <Text>Loads a sample field-service company: 60 customer reports already grouped into customer problems, and its backlog created as Jira issues in the project you pick. Nothing needs analyzing, so ranked work appears within a minute.</Text>
         {state.demo.state === "running" && <ProgressBar value={state.demo.total ? state.demo.created / state.demo.total : 0} isIndeterminate={!state.demo.total} ariaLabel="Loading the demo" />}
         {state.demo.state === "done" && <SectionMessage appearance="success"><Text>{`Demo loaded: ${state.demo.created} issues created in ${state.demo.projectKey}. Open Apps → Happy Morse to explore it.`}</Text></SectionMessage>}
         {state.demo.state === "failed" && <ErrorMessage error={state.demo.error} />}

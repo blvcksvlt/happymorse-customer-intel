@@ -9,6 +9,7 @@ import { FeedbackPage } from "./feedback";
 import { ProblemsPage } from "./problems";
 import { BacklogPage } from "./backlog";
 import { HistoryPage } from "./history";
+import { ArtifactsPage } from "./documents";
 
 // Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Customer Problems,
 // Product Backlog, Decision History) as one Jira app with Jira's own sidebar, built from Atlassian
@@ -72,7 +73,8 @@ function App() {
           : route === "feedback" ? <FeedbackPage selectedId={id} />
             : route === "problems" ? <ProblemsPage selectedId={id} />
               : route === "backlog" ? <BacklogPage selectedId={id} />
-                : route === "history" ? <HistoryPage />
+                : route === "artifacts" ? <ArtifactsPage selectedId={id} />
+                  : route === "history" ? <HistoryPage />
                   : <HomePage />}
       </Box>
     </WorkspaceContext.Provider>

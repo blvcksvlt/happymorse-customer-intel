@@ -118,7 +118,8 @@ async function dispatchProductContext<T extends { itemId: string | null; areaId?
  * Runs one Happy Morse workflow action for a signed-in person. Shared by the web app (POST /api/product)
  * and the Jira app (POST /api/forge), so both run the same checks, limits and pipeline.
  */
-export async function runProductAction(action: WorkflowAction, currentActor: ProductActor): Promise<Response> {
+// The Jira app commits without the challenge step (its PMs asked for a direct Commit); the web app keeps it.
+export async function runProductAction(action: WorkflowAction, currentActor: ProductActor, options: { requireChallenge?: boolean } = {}): Promise<Response> {
     if (adminActions.has(action.action) && currentActor.role !== "org:admin") {
       return NextResponse.json({ error: "Only a workspace admin can perform this action." }, { status: 403 });
     }
@@ -294,7 +295,7 @@ export async function runProductAction(action: WorkflowAction, currentActor: Pro
         {
           // Challenge before you decide: Commit is refused until the PM has acknowledged the
           // challenge for this problem's current evidence.
-          const challenge = action.decision === "accepted" && challengeRequired()
+          const challenge = action.decision === "accepted" && options.requireChallenge !== false && challengeRequired()
             ? await assertChallengeAcknowledged(action.opportunityId, action.challengeId, currentActor)
             : null;
           const decision = await createDecision(action, currentActor);

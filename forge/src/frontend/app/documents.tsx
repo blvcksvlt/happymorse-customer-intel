@@ -1,23 +1,42 @@
-import React, { useState } from "react";
-import { AdfRenderer, Box, Button, ButtonGroup, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield } from "@forge/react";
+import React, { useEffect, useState } from "react";
+import { AdfRenderer, Box, Button, DynamicTable, EmptyState, Inline, Lozenge, ModalTransition, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
+import { call } from "../call";
 import { useWorkspace } from "./workspace";
-import { formatDate } from "./format";
-import { filterBox, notify, panel, searchBox } from "./ui";
+import { formatDate, plural } from "./format";
+import { PlanModal } from "./send-to-jira";
+import { Cell, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openUrl, searchBox } from "./ui";
 
-// Documents Happy Morse drafts from a customer problem (brief, PRD, user stories…), with the same
-// edit, AI revision, version history and approval as the web app.
+// Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
+// stories…). Each one has its own page to read, edit, revise, approve, download and send to Jira.
 
-const documentTypes: ArtifactType[] = ["Opportunity Brief", "PRD", "User Stories", "Acceptance Criteria", "Bug Report"];
+export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report"];
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type;
 
-export function DocumentModal({ artifact, onClose }: { artifact: ArtifactView; onClose: () => void }) {
-  const { request, refresh } = useWorkspace();
+export function DocumentStatus({ status }: { status: string }) {
+  return status === "approved" ? <Lozenge appearance="success">Approved</Lozenge> : <Lozenge appearance="default">Draft</Lozenge>;
+}
+
+async function download(artifact: ArtifactView, format: "md" | "doc") {
+  try {
+    const result = await call<{ url?: string; error?: string }>("artifactDownload", { artifactId: artifact.id, format });
+    if (result.error || !result.url) throw new Error(result.error ?? "The download could not start. Try again.");
+    openUrl(result.url);
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "The download could not start. Try again.", { tone: "error" });
+  }
+}
+
+/** One document: read it, change it, approve it, download it, and turn it into Jira issues. */
+function DocumentPage({ artifact }: { artifact: ArtifactView }) {
+  const { request, refresh, navigate, user } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState(artifact.content);
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState("");
+  const [sending, setSending] = useState(false);
+  useEffect(() => { setContent(artifact.content); setEditing(false); }, [artifact.id, artifact.currentVersion]);
 
   async function act(body: Parameters<typeof request>[0], label: string, done: string) {
     setBusy(label);
@@ -32,104 +51,179 @@ export function DocumentModal({ artifact, onClose }: { artifact: ArtifactView; o
     } finally { setBusy(""); }
   }
 
+  async function sendToJira() {
+    // Jira issues are planned from an approved document, so approving is part of sending.
+    if (artifact.status !== "approved" && !(await act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."))) return;
+    setSending(true);
+  }
+
   return (
-    <Modal onClose={onClose} width="x-large">
-      <ModalHeader>
+    <Stack space="space.300">
+      <PageHeader
+        back={{ label: "Back to Artifacts", onClick: () => navigate("artifacts") }}
+        meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge><DocumentStatus status={artifact.status} /></>}
+        title={artifact.title}
+        description={`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)}`}
+        actions={<>
+          <Button iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Download Word</Button>
+          <Button onClick={() => { void download(artifact, "md"); }}>Download Markdown</Button>
+          {user.admin ? <Button appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "approve" ? "Approving…" : "Send to Jira"}</Button> : null}
+        </>}
+      />
+
+      <Section title="Customer problem" description="The problem this document was written for.">
         <Inline space="space.100" alignBlock="center">
-          <ModalTitle>{artifact.title}</ModalTitle>
-          <Lozenge appearance={artifact.status === "approved" ? "success" : "default"}>{artifact.status}</Lozenge>
+          <TitleLink onClick={() => navigate("problems", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
         </Inline>
-      </ModalHeader>
-      <ModalBody>
-        <Tabs id={`document-${artifact.id}`}>
-          <TabList>
-            <Tab>Document</Tab>
-            <Tab>Version history</Tab>
-          </TabList>
-          <TabPanel>
-            <Stack space="space.200">
-              {editing
-                ? <TextArea value={content} onChange={(event) => setContent(event.target.value)} minimumRows={18} />
-                : <AdfRenderer document={markdownToAdf(artifact.content) as never} />}
-              <Inline space="space.100" alignBlock="center" shouldWrap>
-                {editing ? (
-                  <ButtonGroup>
-                    <Button appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Button>
-                    <Button isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
-                      if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Revision saved.")) setEditing(false);
-                    }}>{busy === "save" ? "Saving…" : "Save revision"}</Button>
-                  </ButtonGroup>
-                ) : <Button onClick={() => setEditing(true)}>Edit</Button>}
-              </Inline>
-              <Inline space="space.100" alignBlock="center">
-                <Box xcss={searchBox}><Textfield placeholder="Ask AI to revise this document…" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
-                <Button isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
-                  if (await act({ action: "revise-artifact", artifactId: artifact.id, instruction }, "revise", "Revised with AI. Check the new version.")) setInstruction("");
-                }}>{busy === "revise" ? "Revising…" : "Revise with AI"}</Button>
-              </Inline>
-            </Stack>
-          </TabPanel>
-          <TabPanel>
-            <Stack space="space.150">
-              {(artifact.versions ?? []).map((version) => (
-                <Box key={version.id} xcss={panel}>
-                  <Stack space="space.050">
-                    <Text weight="semibold">{`Version ${version.version} · ${version.createdByName} · ${formatDate(version.createdAt)}`}</Text>
-                    {version.revisionInstruction ? <Text color="color.text.subtle">{`Instruction: ${version.revisionInstruction}`}</Text> : null}
-                  </Stack>
-                </Box>
-              ))}
-            </Stack>
-          </TabPanel>
-        </Tabs>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>Close</Button>
-        {artifact.status !== "approved" ? (
-          <Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>
-            {busy === "approve" ? "Approving…" : "Approve"}
-          </Button>
-        ) : null}
-      </ModalFooter>
-    </Modal>
+      </Section>
+
+      <Section
+        title="Document"
+        description="Every claim cites the customer reports it came from."
+        actions={editing ? <>
+          <Button appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Button>
+          <Button appearance="primary" isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
+            if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
+          }}>{busy === "save" ? "Saving…" : "Save"}</Button>
+        </> : <>
+          {artifact.status !== "approved" && user.admin ? <Button isDisabled={Boolean(busy)} onClick={() => { void act({ action: "approve-artifact", artifactId: artifact.id }, "approve", "Approved."); }}>{busy === "approve" ? "Approving…" : "Approve"}</Button> : null}
+          <Button iconBefore="edit" onClick={() => setEditing(true)}>Edit</Button>
+        </>}
+      >
+        {editing
+          ? <TextArea value={content} onChange={(event) => setContent(event.target.value)} minimumRows={24} />
+          : <AdfRenderer document={markdownToAdf(artifact.content) as never} />}
+      </Section>
+
+      <Section title="Ask Happy Morse to change it" description="Describe the change. Happy Morse writes a new version from the same customer reports.">
+        <Inline space="space.100" alignBlock="center">
+          <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics, shorten the summary" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
+          <Button isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={async () => {
+            if (await act({ action: "revise-artifact", artifactId: artifact.id, instruction }, "revise", "Happy Morse wrote a new version.")) setInstruction("");
+          }}>{busy === "revise" ? "Writing… (up to a minute)" : "Ask Happy Morse"}</Button>
+        </Inline>
+      </Section>
+
+      <Section title="Versions">
+        <DynamicTable
+          head={{ cells: [
+            { key: "version", content: "Version", width: 12 },
+            { key: "change", content: "What changed", width: 58 },
+            { key: "by", content: "By", width: 15 },
+            { key: "date", content: "Date", width: 15 },
+          ] }}
+          rows={[...(artifact.versions ?? [])].sort((left, right) => right.version - left.version).map((version) => ({
+            key: version.id,
+            cells: [
+              { key: "version", content: <Text>{`Version ${version.version}`}</Text> },
+              { key: "change", content: <Text>{version.revisionInstruction ? `Asked: ${version.revisionInstruction}` : version.version === 1 ? "First draft" : "Edited by hand"}</Text> },
+              { key: "by", content: <Text>{version.createdByName}</Text> },
+              { key: "date", content: <Text>{formatDate(version.createdAt)}</Text> },
+            ],
+          }))}
+        />
+      </Section>
+
+      <ModalTransition>
+        {sending ? <PlanModal entityType="artifact" entityId={artifact.id} onClose={(published) => {
+          setSending(false);
+          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.`);
+        }} /> : null}
+      </ModalTransition>
+    </Stack>
   );
 }
 
+/** The documents section on a problem's page: what exists, and drafting a new one. */
 export function Documents({ opportunity }: { opportunity: OpportunityView }) {
-  const { snapshot, request, refresh } = useWorkspace();
+  const { snapshot, request, refresh, navigate, user } = useWorkspace();
   const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
-  const [type, setType] = useState<ArtifactType>(documents.some((item) => item.type === "Opportunity Brief") ? "PRD" : "Opportunity Brief");
+  const [type, setType] = useState<ArtifactType>(documents.some((item) => item.type === "PRD") ? "User Stories" : "PRD");
   const [busy, setBusy] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = snapshot.artifacts.find((item) => item.id === openId) ?? null;
   const options = documentTypes.map((value) => ({ label: documentLabel(value), value }));
+  const committed = opportunity.status === "accepted";
   return (
-    <Stack space="space.150">
-      <Heading size="small">Documents</Heading>
-      {documents.length === 0 ? <Text color="color.text.subtle">No documents yet. Draft one from the evidence below; every claim cites the customer reports.</Text> : null}
-      {documents.map((item) => (
-        <Inline key={item.id} space="space.100" alignBlock="center">
-          <Button appearance="subtle" onClick={() => setOpenId(item.id)}>{item.title}</Button>
-          <Lozenge appearance={item.status === "approved" ? "success" : "default"}>{item.status}</Lozenge>
-          <Text size="small" color="color.text.subtle">{`v${item.currentVersion} · ${formatDate(item.updatedAt)}`}</Text>
+    <Section
+      title="Documents"
+      description={committed ? "Drafted by Happy Morse from this problem’s customer reports. Open one to edit, download or send it to Jira." : "Commit to this problem to draft documents."}
+    >
+      {documents.length > 0 ? (
+        <Stack space="space.100">
+          {documents.map((item) => (
+            <Inline key={item.id} space="space.150" alignBlock="center">
+              <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
+              <DocumentStatus status={item.status} />
+              <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
+            </Inline>
+          ))}
+        </Stack>
+      ) : null}
+      {committed && user.admin ? (
+        <Inline space="space.100" alignBlock="center">
+          <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: ArtifactType } | null) => value && setType(value.value)} /></Box>
+          <Button isDisabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const created = await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: type }) as { artifactId?: string; id?: string };
+              await refresh();
+              notify(`${documentLabel(type)} drafted. It’s in Artifacts.`);
+              const id = created.artifactId ?? created.id;
+              if (id) navigate("artifacts", String(id));
+            } catch (error) {
+              notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
+            } finally { setBusy(false); }
+          }}>{busy ? "Writing… (up to a minute)" : `Write ${type === "Opportunity Brief" ? "a problem brief" : type === "PRD" ? "a PRD" : documentLabel(type).toLowerCase()}`}</Button>
         </Inline>
-      ))}
-      <Inline space="space.100" alignBlock="center">
-        <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: ArtifactType } | null) => value && setType(value.value)} /></Box>
-        <Button isDisabled={busy} onClick={async () => {
-          setBusy(true);
-          try {
-            const created = await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: type }) as { artifactId?: string; id?: string };
-            await refresh();
-            const id = created.artifactId ?? created.id;
-            if (id) setOpenId(String(id));
-            notify(`${documentLabel(type)} drafted.`);
-          } catch (error) {
-            notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
-          } finally { setBusy(false); }
-        }}>{busy ? "Drafting… (up to a minute)" : "Draft a document"}</Button>
-      </Inline>
-      <ModalTransition>{open ? <DocumentModal artifact={open} onClose={() => setOpenId(null)} /> : null}</ModalTransition>
+      ) : null}
+    </Section>
+  );
+}
+
+export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
+  const { snapshot, navigate } = useWorkspace();
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("all");
+  const selected = snapshot.artifacts.find((item) => item.id === selectedId);
+  if (selected) return <DocumentPage artifact={selected} />;
+
+  const search = query.trim().toLowerCase();
+  const items = [...snapshot.artifacts].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+    .filter((item) => (type === "all" || item.type === type) && (!search || [item.title, item.opportunityTitle].some((value) => value.toLowerCase().includes(search))));
+  const options = [{ label: "All documents", value: "all" }, ...documentTypes.map((value) => ({ label: documentLabel(value), value }))];
+  return (
+    <Stack space="space.300">
+      <PageHeader title="Artifacts" description="Every document Happy Morse has written, and the customer problem it was written for." />
+      {snapshot.artifacts.length === 0 ? (
+        <EmptyState header="No documents yet" description="Commit to a customer problem, then ask for a PRD, problem brief or user stories. They appear here." />
+      ) : (
+        <Section>
+          <Toolbar count={`${items.length} of ${snapshot.artifacts.length}`}>
+            <Box xcss={searchBox}><Textfield placeholder="Search documents or problems" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+            <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: string } | null) => setType(value?.value ?? "all")} /></Box>
+          </Toolbar>
+          <DynamicTable
+            head={{ cells: [
+              { key: "document", content: "Document", width: 38 },
+              { key: "type", content: "Type", width: 14 },
+              { key: "problem", content: "Customer problem", width: 28 },
+              { key: "status", content: "Status", width: 10 },
+              { key: "updated", content: "Updated", width: 10 },
+            ] }}
+            rows={items.map((item) => ({
+              key: item.id,
+              cells: [
+                { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink> },
+                { key: "type", content: <Text>{documentLabel(item.type)}</Text> },
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
+                { key: "status", content: <DocumentStatus status={item.status} /> },
+                { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
+              ],
+            }))}
+            emptyView={<Text color="color.text.subtle">No documents match your search.</Text>}
+            rowsPerPage={25}
+          />
+        </Section>
+      )}
     </Stack>
   );
 }

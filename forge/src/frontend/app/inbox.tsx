@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, ButtonGroup, EmptyState, Heading, Inline, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { Box, Button, EmptyState, Heading, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney } from "./format";
-import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox, subtlePanel } from "./ui";
+import { Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 import { type QuickAction, acceptPicks, cardOpportunity, cardWorkFeedback, defaultPicks, quickActionsFor } from "./quick-actions";
-import { DecisionPanel, type Choice } from "./problems";
+import { DecisionPanel, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
-import { DocumentModal, documentLabel } from "./documents";
+import { documentLabel } from "./documents";
 
 // Decision Inbox: the questions Happy Morse needs a person to answer, most important first.
 // Review shows what Happy Morse found, a Quick decision with two buttons the agent picks from a fixed
 // list of real actions, and a chat for digging in or asking for a different decision.
+
+const choiceButton = xcss({ width: "240px" });
 
 const categories: Array<{ id: DecisionCardCategory; label: string }> = [
   { id: "product_decision", label: "Product decisions" },
@@ -20,14 +22,9 @@ const categories: Array<{ id: DecisionCardCategory; label: string }> = [
   { id: "existing_work", label: "Work needing attention" },
 ];
 
-const badgeAppearance: Record<DecisionCard["kind"], "new" | "moved" | "removed" | "inprogress" | "default"> = {
-  revisit: "new", new_problem: "removed", growing: "moved", critical_report: "removed", shipped_work_demand: "inprogress",
-  work_demand: "inprogress", possible_duplicate: "default", possible_misplaced: "default", confirm_match: "default", delivery_canceled: "removed",
-};
-
-const userBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral", marginInlineStart: "space.800" });
-const agentBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", backgroundColor: "color.background.accent.blue.subtlest", marginInlineEnd: "space.800" });
-const quickBox = xcss({ padding: "space.200", borderRadius: "border.radius.200", backgroundColor: "color.background.accent.green.subtlest" });
+// Chat turns: the person's on a light grey fill, Happy Morse's on white with a border, both full width.
+const userBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle", marginInlineStart: "space.600" });
+const agentBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", marginInlineEnd: "space.600" });
 
 function greeting() {
   const hour = new Date().getHours();
@@ -69,8 +66,7 @@ function useRunner(onFinished: () => void) {
   const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
   const decidingOpportunity = deciding ? snapshot.opportunities.find((item) => item.id === deciding.opportunityId) ?? null : null;
   const [planning, setPlanning] = useState<string | null>(null);
-  const [documentId, setDocumentId] = useState<string | null>(null);
-  const document = documentId ? snapshot.artifacts.find((item) => item.id === documentId) ?? null : null;
+  const { navigate } = useWorkspace();
 
   async function draft(actionId: string, opportunityId: string, artifactType: ArtifactType) {
     setBusy(actionId);
@@ -78,8 +74,8 @@ function useRunner(onFinished: () => void) {
       const created = await request({ action: "generate-artifact", opportunityId, artifactType }) as { artifactId?: string; id?: string };
       await refresh();
       const id = created.artifactId ?? created.id;
-      if (id) setDocumentId(String(id));
-      notify(`${documentLabel(artifactType)} drafted. It’s also on the problem’s page under Documents.`);
+      notify(`${documentLabel(artifactType)} drafted. It’s in Artifacts.`);
+      if (id) navigate("artifacts", String(id));
     } catch (error) {
       notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
     } finally { setBusy(null); }
@@ -130,8 +126,8 @@ function useRunner(onFinished: () => void) {
   const modals = (
     <ModalTransition>
       {deciding && decidingOpportunity ? (
-        <Modal onClose={() => setDeciding(null)} width="large">
-          <ModalHeader><ModalTitle>{deciding.choice === "accepted" ? `Work on “${decidingOpportunity.title}”` : deciding.choice === "deferred" ? "Not now" : "Decline"}</ModalTitle></ModalHeader>
+        <Modal onClose={() => setDeciding(null)} width="medium">
+          <ModalHeader><ModalTitle>{choiceTitle(deciding.choice, decidingOpportunity.title)}</ModalTitle></ModalHeader>
           <ModalBody>
             <DecisionPanel opportunity={decidingOpportunity} choice={deciding.choice} onCancel={() => setDeciding(null)} onDecided={(message) => {
               const accepted = deciding.choice === "accepted";
@@ -146,10 +142,9 @@ function useRunner(onFinished: () => void) {
           </ModalBody>
         </Modal>
       ) : null}
-      {document ? <DocumentModal artifact={document} onClose={() => setDocumentId(null)} /> : null}
       {planning ? <PlanModal entityType="opportunity" entityId={planning} onClose={(published) => {
         setPlanning(null);
-        if (published) notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
+        if (published) notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"} in Jira${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
         onFinished();
       }} /> : null}
     </ModalTransition>
@@ -181,21 +176,17 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
   }
 
   return (
-    <Box xcss={panel}>
+    <Section title="Ask Happy Morse" description="Ask about the customers and evidence, or tell Happy Morse what to do, for example “Write a PRD for this” or “Decline it, it’s out of scope”. It always asks you to confirm before acting.">
       <Stack space="space.200">
-        <Stack space="space.050">
-          <Heading size="small">Ask Happy Morse</Heading>
-          <Text>Not a simple yes or no? Ask anything about this problem and its customers, or tell Happy Morse what to do instead of the buttons above, for example “Decline this, it’s out of scope”, “Write a PRD for this” or “Add it to the Jira board”. It answers from the customer reports and asks you to confirm before it does anything.</Text>
-        </Stack>
         {messages.length === 0 ? (
-          <ButtonGroup>{starters.map((starter) => <Button key={starter} spacing="compact" onClick={() => { void send(starter); }}>{starter}</Button>)}</ButtonGroup>
+          <Inline space="space.100" shouldWrap>{starters.map((starter) => <Button key={starter} spacing="compact" onClick={() => { void send(starter); }}>{starter}</Button>)}</Inline>
         ) : null}
         {messages.map((message, index) => {
           const action = message.actionId ? actions.find((item) => item.id === message.actionId) : null;
           return (
             <Box key={index} xcss={message.role === "user" ? userBubble : agentBubble}>
               <Stack space="space.100">
-                <Text size="small" weight="semibold" color="color.text.subtle">{message.role === "user" ? "You" : "Happy Morse"}</Text>
+                <Text size="small" weight="bold" color="color.text.subtle">{message.role === "user" ? "You" : "Happy Morse"}</Text>
                 {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
                 {action ? (
                   <Stack space="space.050">
@@ -216,7 +207,7 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
           </Inline>
         </Stack>
       </Stack>
-    </Box>
+    </Section>
   );
 }
 
@@ -247,58 +238,56 @@ function Review({ card }: { card: DecisionCard }) {
   const link = card.secondary.find((action) => action.kind === "open_url");
   return (
     <Stack space="space.300">
-      <Inline><Button appearance="subtle" onClick={() => navigate("inbox")}>← Decision Inbox</Button></Inline>
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center"><Lozenge appearance={badgeAppearance[card.kind]}>{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></Inline>
-        <Heading size="large">{card.question}</Heading>
-        <Text>{card.summary}</Text>
-      </Stack>
+      <PageHeader
+        back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
+        meta={<><Lozenge>{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></>}
+        title={card.question}
+        description={card.summary}
+      />
 
-      <Box xcss={panel}>
-        <Stack space="space.200">
-          <Heading size="small">What Happy Morse found</Heading>
-          <Facts items={card.evidence} />
-          <Box xcss={subtlePanel}>
-            <Stack space="space.050">
-              <Text weight="semibold">Happy Morse’s view</Text>
-              <Text>{card.view.text}</Text>
-            </Stack>
-          </Box>
-          {card.explanation.bullets.length > 0 ? (
-            <Stack space="space.050">
-              <Text weight="semibold">{card.explanation.title}</Text>
-              {card.explanation.bullets.map((line) => <Text key={line}>{`• ${line}`}</Text>)}
-            </Stack>
-          ) : null}
-          {card.quotes.slice(0, 3).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
-          <ButtonGroup>
-            {opportunity ? <Button appearance="subtle" onClick={() => navigate("problems", opportunity.id)}>{`Open the problem${opportunity.totalArr ? ` (${formatMoney(opportunity.totalArr, opportunity.currency)} ARR)` : ""}`}</Button> : null}
-            {work && work.kind === "open_work" ? <Button appearance="subtle" onClick={() => navigate("backlog", work.contextItemId)}>{work.label}</Button> : null}
-            {link && link.kind === "open_url" ? <Button appearance="subtle" onClick={() => openUrl(link.url)}>{`${link.label} ↗`}</Button> : null}
-          </ButtonGroup>
-        </Stack>
-      </Box>
-
-      <Box xcss={quickBox}>
+      <Section
+        title="Decide"
+        description={picking ? "Happy Morse is choosing the two best options…" : "The two options Happy Morse suggests. Want something else? Ask Happy Morse below."}
+      >
         <Stack space="space.150">
-          <Inline space="space.100" alignBlock="center">
-            <Heading size="small">Quick decision</Heading>
-            {picking ? <Spinner size="small" label="Choosing the options" /> : <Lozenge appearance="success">Picked by Happy Morse</Lozenge>}
-          </Inline>
-          <Inline space="space.200" shouldWrap>
-            {picks.map((pick, index) => {
-              const action = actions.find((item) => item.id === pick.id)!;
-              return (
-                <Stack key={pick.id} space="space.050">
-                  <Inline><Button appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Button></Inline>
-                  <Text size="small" color="color.text.subtle">{action.consequence}</Text>
-                </Stack>
-              );
-            })}
-          </Inline>
-          <Text size="small" color="color.text.subtle">Want something else? Ask Happy Morse below.</Text>
+          {picks.map((pick, index) => {
+            const action = actions.find((item) => item.id === pick.id)!;
+            return (
+              <Inline key={pick.id} space="space.200" alignBlock="center">
+                <Box xcss={choiceButton}><Button shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Button></Box>
+                <Text color="color.text.subtle">{action.consequence}</Text>
+              </Inline>
+            );
+          })}
         </Stack>
-      </Box>
+      </Section>
+
+      <Section
+        title="What Happy Morse found"
+        actions={<>
+          {opportunity ? <Button onClick={() => navigate("problems", opportunity.id)}>Open problem</Button> : null}
+          {work && work.kind === "open_work" ? <Button onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Button> : null}
+          {link && link.kind === "open_url" ? <Button iconBefore="shortcut" onClick={() => openUrl(link.url)}>{link.label}</Button> : null}
+        </>}
+      >
+        <Facts items={card.evidence} />
+        <Stack space="space.050">
+          <Text size="small" color="color.text.subtle">Happy Morse’s view</Text>
+          <Text>{card.view.text}</Text>
+        </Stack>
+        {card.explanation.bullets.length > 0 ? (
+          <Stack space="space.050">
+            <Text size="small" color="color.text.subtle">{card.explanation.title}</Text>
+            <List type="unordered">{card.explanation.bullets.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
+          </Stack>
+        ) : null}
+        {card.quotes.length > 0 ? (
+          <Stack space="space.100">
+            <Text size="small" color="color.text.subtle">What customers said</Text>
+            {card.quotes.slice(0, 3).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
+          </Stack>
+        ) : null}
+      </Section>
 
       <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
       {modals}
@@ -316,7 +305,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
     if (card) return <Review card={card} />;
     return (
       <Stack space="space.300">
-        <Inline><Button appearance="subtle" onClick={() => navigate("inbox")}>← Decision Inbox</Button></Inline>
+        <PageHeader back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }} title="Decision Inbox" />
         <EmptyState header="This question has been answered" description="It’s no longer in your inbox." primaryAction={<Button onClick={() => navigate("inbox")}>Back to the inbox</Button>} />
       </Stack>
     );
@@ -331,9 +320,8 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
   return (
     <Stack space="space.300">
       <PageHeader
-        kicker="Decision Inbox"
-        title={`${greeting()}, ${user.name.split(" ")[0]}.`}
-        description={cards.length === 0 ? "Nothing needs you right now." : `${cards.length} ${cards.length === 1 ? "question needs" : "questions need"} your judgement, most important first. Open one to see the evidence, decide in one click, or ask Happy Morse.`}
+        title="Decision Inbox"
+        description={`${greeting()}, ${user.name.split(" ")[0]}. ${cards.length === 0 ? "Nothing needs you right now." : `${cards.length} ${cards.length === 1 ? "question needs" : "questions need"} your judgement, most important first.`}`}
       />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {cards.length === 0 ? (
@@ -344,24 +332,25 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
         />
       ) : (
         <Stack space="space.200">
-          <Inline space="space.150" alignBlock="center" shouldWrap>
-            <Box xcss={searchBox}><Textfield placeholder="Search by problem, customer or work item" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+          <Toolbar count={`${filtered.length} of ${cards.length}`}>
+            <Box xcss={searchBox}><Textfield placeholder="Search problems, customers or work items" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
             <Box xcss={filterBox}>
               <Select options={options} value={options.find((item) => item.value === category)} onChange={(value: { value: string } | null) => setCategory((value?.value ?? "all") as DecisionCardCategory | "all")} />
             </Box>
-            <Text color="color.text.subtle">{`${filtered.length} of ${cards.length}`}</Text>
-          </Inline>
+          </Toolbar>
           {filtered.map((card) => (
             <Box key={card.id} xcss={panel}>
-              <Stack space="space.100">
-                <Inline spread="space-between" alignBlock="center">
-                  <Lozenge appearance={badgeAppearance[card.kind]}>{card.badge}</Lozenge>
-                  <Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text>
-                </Inline>
-                <Heading size="small">{card.question}</Heading>
-                {reasonLine(card) ? <Text color="color.text.subtle">{reasonLine(card)}</Text> : null}
-                <Inline><Button appearance="primary" onClick={() => navigate("inbox", card.id)}>Review</Button></Inline>
-              </Stack>
+              <Inline spread="space-between" alignBlock="center" space="space.300">
+                <Stack space="space.100">
+                  <Inline space="space.100" alignBlock="center">
+                    <Lozenge>{card.badge}</Lozenge>
+                    <Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text>
+                  </Inline>
+                  <Heading size="small">{card.question}</Heading>
+                  {reasonLine(card) ? <Text size="small" color="color.text.subtle">{reasonLine(card)}</Text> : null}
+                </Stack>
+                <Button iconAfter="arrow-right" onClick={() => navigate("inbox", card.id)}>Review</Button>
+              </Inline>
             </Box>
           ))}
           {filtered.length === 0 ? (
