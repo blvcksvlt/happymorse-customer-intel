@@ -8,7 +8,6 @@
     "./client": "./src/client.ts"
   },
   "dependencies": {
-    "@happymorse/integrations": "workspace:*",
     "@happymorse/product-intelligence": "workspace:*",
     "inngest": "3.54.0"
   }

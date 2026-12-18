@@ -5,10 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./account-directory": "./src/account-directory.ts",
     "./client": "./src/client.ts",
-    "./invite-access": "./src/invite-access.ts",
-    "./onboarding": "./src/onboarding.ts",
     "./security": "./src/security.ts",
     "./workspace-reset": "./src/workspace-reset.ts",
     "./schema": "./src/schema/index.ts",

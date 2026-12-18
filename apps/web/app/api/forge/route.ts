@@ -4,9 +4,7 @@ import { cloneWorkspaceData } from "@happymorse/database/workspace-clone";
 import {
   attachBacklogToJira,
   demoBacklogWithoutIssues,
-  existingJiraIssueForProblem,
   getJiraIssueEvidence,
-  getProblemWithEvidence,
   jiraFeedbackRows,
   jiraFeedbackSchema,
   jiraIssueSchema,
@@ -17,8 +15,7 @@ import {
   registerAtlassianSite,
   syncJiraIssues,
 } from "@happymorse/integrations";
-import { assertDeliveryApproved, buildDeliveryPlan, feedbackInputSchema, getWorkspaceSnapshot, importFeedback, workflowActionSchema } from "@happymorse/product-intelligence";
-import { acknowledgeDecisionChallenge, challengeActionSchema, runDecisionChallenge } from "@happymorse/challenge";
+import { assertDeliveryApproved, buildDeliveryPlan, feedbackInputSchema, getWorkspaceSnapshot, workflowActionSchema } from "@happymorse/product-intelligence";
 import { productFailure, runProductAction } from "@/lib/product-actions";
 import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClustering } from "@happymorse/workflows";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
@@ -49,20 +46,15 @@ const operationSchema = z.discriminatedUnion("operation", [
   }),
   z.object({ operation: z.literal("issue-evidence"), issueIds: z.array(z.string().trim().min(1).max(100)).min(1).max(200) }),
   z.object({ operation: z.literal("unplanned-problems"), limit: z.number().int().min(1).max(30).optional().default(15) }),
-  z.object({ operation: z.literal("problem"), opportunityId: z.string().uuid() }),
-  z.object({ operation: z.literal("problem-issue"), opportunityId: z.string().uuid() }),
-  z.object({ operation: z.literal("problem-issue-created"), opportunityId: z.string().uuid(), siteUrl: siteUrlSchema, issue: jiraIssueSchema }),
   z.object({ operation: z.literal("demo-load") }),
   z.object({
     operation: z.literal("demo-attach"),
     siteUrl: siteUrlSchema,
     links: z.array(z.object({ itemId: z.string().uuid(), issue: jiraIssueSchema })).max(100),
   }),
-  z.object({ operation: z.literal("import-feedback"), rows: z.array(feedbackInputSchema).min(1).max(500) }),
   // The full Happy Morse workspace, shown in the Jira app's pages.
   z.object({ operation: z.literal("snapshot") }),
   z.object({ operation: z.literal("action"), action: workflowActionSchema }),
-  z.object({ operation: z.literal("challenge"), challenge: challengeActionSchema }),
   z.object({ operation: z.literal("delivery-plan"), entityType: z.enum(["opportunity", "artifact"]), entityId: z.string().uuid() }),
   z.object({
     operation: z.literal("delivery-published"),
@@ -72,8 +64,8 @@ const operationSchema = z.discriminatedUnion("operation", [
     parent: jiraIssueSchema,
     children: z.array(jiraIssueSchema).max(25).optional().default([]),
   }),
-  // A short-lived link to download one document as Markdown or Word.
-  z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["md", "doc", "pdf"]) }),
+  // A short-lived link to download one document as Word or PDF.
+  z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["doc", "pdf"]) }),
   // Customer reports that arrived in Jira: Service Management requests and "Customer feedback" issues.
   z.object({ operation: z.literal("feedback-intake"), items: z.array(jiraFeedbackSchema).min(1).max(50) }),
 ]);
@@ -169,15 +161,6 @@ export async function POST(request: Request) {
         return NextResponse.json({ issues: await withTenantDatabase(organizationId, () => getJiraIssueEvidence(organizationId, action.issueIds)) });
       case "unplanned-problems":
         return NextResponse.json({ problems: await withTenantDatabase(organizationId, () => listUnplannedProblems(organizationId, action.limit)) });
-      case "problem":
-        return NextResponse.json(await withTenantDatabase(organizationId, () => getProblemWithEvidence(organizationId, action.opportunityId)));
-      case "problem-issue":
-        return NextResponse.json({ issue: await withTenantDatabase(organizationId, () => existingJiraIssueForProblem(organizationId, action.opportunityId)) });
-      case "problem-issue-created": {
-        const result = await withTenantDatabase(organizationId, () => recordJiraIssueForProblem({ actor, opportunityId: action.opportunityId, issue: action.issue, siteUrl }));
-        await queueProductContext(organizationId, result.indexItemIds);
-        return NextResponse.json({ contextItemId: result.contextItemId });
-      }
       case "demo-load": {
         // Copies the processed demo workspace once per site, so judges see ranked work at once instead
         // of waiting for the AI pipeline. A site that already has feedback is never overwritten.
@@ -197,36 +180,10 @@ export async function POST(request: Request) {
         const attached = await withTenantDatabase(organizationId, () => attachBacklogToJira(organizationId, action.links, siteUrl));
         return NextResponse.json({ attached });
       }
-      case "import-feedback": {
-        const results = await withTenantDatabase(organizationId, () => importFeedback(action.rows, actor));
-        const stored = results.filter((result) => !result.rejected && result.shouldEnqueue !== false);
-        let queued = true;
-        try {
-          await enqueueFeedbackIntelligence(stored.map((result) => ({ workflowId: result.workflowId!, feedbackId: result.feedbackId!, organizationId })));
-          await enqueueWorkspaceClustering(organizationId);
-        } catch {
-          queued = false;
-        }
-        return NextResponse.json({
-          imported: results.filter((result) => !result.rejected).length,
-          rejected: results.filter((result) => result.rejected).map((result) => ({ row: result.index + 2, error: "error" in result ? result.error : "Rejected" })),
-          queued,
-        }, { status: 202 });
-      }
       case "snapshot":
         return NextResponse.json(await withTenantDatabase(organizationId, () => getWorkspaceSnapshot(organizationId)));
       case "action":
-        return await runProductAction(action.action, actor, { requireChallenge: false });
-      case "challenge": {
-        if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can decide on customer problems." }, { status: 403 });
-        const challenge = action.challenge;
-        return await withTenantDatabase(organizationId, async () => {
-          if (challenge.action === "acknowledge") return NextResponse.json(await acknowledgeDecisionChallenge(challenge.challengeId, actor));
-          const rate = await consumeRateLimit({ scope: "decision-challenge-minute", identifier: `${organizationId}:${actor.userId}`, limit: 10, windowMs: 60_000 });
-          if (!rate.allowed) return NextResponse.json({ error: "Too many challenges at once. Try again in a minute." }, { status: 429 });
-          return NextResponse.json(await runDecisionChallenge(challenge.opportunityId, actor));
-        });
-      }
+        return await runProductAction(action.action, actor);
       case "delivery-plan": {
         if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can send work to Jira." }, { status: 403 });
         return NextResponse.json(await withTenantDatabase(organizationId, async () => {

@@ -9,16 +9,6 @@ export const databaseEnvSchema = z.object({
   DATABASE_APPLICATION_ROLE: z.string().trim().regex(/^[a-z_][a-z0-9_]*$/, "Use a PostgreSQL role name").optional(),
 });
 
-export const clerkEnvSchema = z.object({
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: required,
-  CLERK_SECRET_KEY: required,
-  CLERK_WEBHOOK_SIGNING_SECRET: optional,
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: required.default("/sign-in"),
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: required.default("/sign-up"),
-  NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: required.default("/home"),
-  NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: required.default("/access"),
-});
-
 export const inngestEnvSchema = z.object({
   INNGEST_EVENT_KEY: optional,
   INNGEST_SIGNING_KEY: optional,
@@ -33,31 +23,6 @@ export const securityEnvSchema = z.object({
   PROVIDER_CREDENTIALS_ENCRYPTION_KEY: required.min(32),
 });
 
-export const linearOauthEnvSchema = z.object({
-  LINEAR_CLIENT_ID: required,
-  LINEAR_CLIENT_SECRET: required,
-  LINEAR_REDIRECT_URI: z.string().url(),
-});
-
-export const slackOauthEnvSchema = z.object({
-  SLACK_CLIENT_ID: required,
-  SLACK_CLIENT_SECRET: required,
-  SLACK_SIGNING_SECRET: required,
-  SLACK_REDIRECT_URI: z.string().url(),
-});
-
-export const notionOauthEnvSchema = z.object({
-  NOTION_CLIENT_ID: required,
-  NOTION_CLIENT_SECRET: required,
-  NOTION_REDIRECT_URI: z.string().url(),
-});
-
-export const linearWebhookEnvSchema = z.object({
-  LINEAR_WEBHOOK_SECRET: required,
-});
-
-export const linearEnvSchema = linearOauthEnvSchema.extend(linearWebhookEnvSchema.shape);
-
 export const dieOwnerEnvSchema = z.object({
   DIE_OWNER_USERNAME: required,
   DIE_OWNER_PASSWORD_HASH: required.regex(/^scrypt:[^:]+:[^:]+$/, "Use the generated scrypt password hash"),
@@ -70,11 +35,9 @@ export const publicEnvSchema = z.object({
 });
 
 export type DatabaseEnv = z.infer<typeof databaseEnvSchema>;
-export type ClerkEnv = z.infer<typeof clerkEnvSchema>;
 export type InngestEnv = z.infer<typeof inngestEnvSchema>;
 export type AiEnv = z.infer<typeof aiEnvSchema>;
 export type SecurityEnv = z.infer<typeof securityEnvSchema>;
-export type LinearEnv = z.infer<typeof linearEnvSchema>;
 export type DieOwnerEnv = z.infer<typeof dieOwnerEnvSchema>;
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
 
@@ -88,14 +51,8 @@ export function securePostgresConnectionString(connectionString: string) {
   }
   return url.toString();
 }
-export const getClerkEnv = () => clerkEnvSchema.parse(process.env);
 export const getInngestEnv = () => inngestEnvSchema.parse(process.env);
 export const getAiEnv = () => aiEnvSchema.parse(process.env);
 export const getSecurityEnv = () => securityEnvSchema.parse(process.env);
-export const getLinearEnv = () => linearEnvSchema.parse(process.env);
-export const getLinearOauthEnv = () => linearOauthEnvSchema.parse(process.env);
-export const getLinearWebhookEnv = () => linearWebhookEnvSchema.parse(process.env);
-export const getSlackOauthEnv = () => slackOauthEnvSchema.parse(process.env);
-export const getNotionOauthEnv = () => notionOauthEnvSchema.parse(process.env);
 export const getDieOwnerEnv = () => dieOwnerEnvSchema.parse(process.env);
 export const getPublicEnv = () => publicEnvSchema.parse(process.env);

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { getDatabase, withAdminDatabase } from "./client";
 
 // Kept when a workspace is cleared: who may sign in, the audit trail, finished onboarding, and the
-// integrations someone connected, so clearing never disconnects Linear, Slack, or Notion.
+// integration records, so clearing a workspace never removes who may use it.
 const keptTables = [
   "app_users",
   "security_audit_events",

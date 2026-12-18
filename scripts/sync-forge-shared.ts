@@ -9,7 +9,7 @@ const root = new URL("..", import.meta.url).pathname;
 const files = [
   ["packages/product-intelligence/src/account-format.ts", "forge/src/shared/account-format.ts"],
   ["packages/product-intelligence/src/impact.ts", "forge/src/shared/impact.ts"],
-  ["packages/challenge/src/evidence-health.ts", "forge/src/shared/evidence-health.ts"],
+  ["packages/product-intelligence/src/evidence-health.ts", "forge/src/shared/evidence-health.ts"],
   // The workspace contracts, so the Jira pages render exactly what the web app's API returns.
   ["packages/product-intelligence/src/contracts.ts", "forge/src/shared/contracts.ts"],
   ["packages/product-intelligence/src/review-policy.ts", "forge/src/shared/review-policy.ts"],

@@ -34,13 +34,12 @@ describe("Decision Inbox quick decisions", () => {
     expect(actions.some((action) => action.id === "commit")).toBe(false);
   });
 
-  test("match questions are a plain yes or no and never push to Jira", () => {
+  test("match questions are a plain yes or no", () => {
     const value = card({
       kind: "confirm_match", category: "evidence",
       primary: { kind: "request", label: "Add demand to KAN-6", body: { action: "resolve-match-reviews", reviewIds: [opportunityId], resolution: "same_problem" }, done: "Filed." },
       secondary: [
         { kind: "request", label: "Keep separate", placement: "keep", body: { action: "resolve-match-reviews", reviewIds: [opportunityId], resolution: "different_problem" }, done: "Kept." },
-        { kind: "request", label: "Review Jira update", body: { action: "push-jira-evidence", contextItemId: opportunityId, approvalConfirmed: true }, done: "Posted." },
       ],
     });
     const actions = quickActionsFor(value, null);

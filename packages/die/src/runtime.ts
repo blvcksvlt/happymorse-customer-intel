@@ -27,7 +27,6 @@ import {
   opportunitySynthesisSchema,
   recommendationSchema,
   reconsiderationEvaluationSchema,
-  decisionChallengeSchema,
   verificationSchema,
 } from "./contracts";
 import { decryptProviderSecret } from "./crypto";
@@ -353,9 +352,7 @@ async function modelsForTask(task: DieTask, overrideModelId?: string) {
       // Extraction uses the analysis model until a dedicated model is assigned in DIE Console.
       : task === "feedback.extraction" ? ["feedback.analysis"]
         // Ticket planning uses the PRD model until a dedicated model is assigned in DIE Console.
-        : task === "delivery.ticket_plan" ? ["artifact.prd", "opportunity.synthesis"]
-          // The decision challenge uses the recommendation model until a dedicated model is assigned.
-          : task === "decision.challenge" ? ["opportunity.recommendation", "opportunity.synthesis"] : [];
+        : task === "delivery.ticket_plan" ? ["artifact.prd", "opportunity.synthesis"] : [];
   let [route] = await db.select().from(databaseSchema.dieTaskRoutes)
     .where(eq(databaseSchema.dieTaskRoutes.task, task)).limit(1);
   for (const legacyTask of legacyTasks) {
@@ -803,7 +800,6 @@ export function schemaForTask(task: DieTask) {
   if (task === "opportunity.synthesis") return opportunitySynthesisSchema;
   if (task === "opportunity.recommendation") return recommendationSchema;
   if (task === "decision.reconsideration") return reconsiderationEvaluationSchema;
-  if (task === "decision.challenge") return decisionChallengeSchema;
   return undefined;
 }
 

@@ -19,11 +19,6 @@ export const defaultPrompts: Record<DieTask, { name: string; description: string
     description: "Evaluates a free-text reconsideration condition against new evidence.",
     content: "Assess whether the supplied evidence semantically supports the stated reconsideration condition. Be conservative. If it depends on product work, strategy, or facts absent from the evidence, return false. Never infer missing facts. This is an evidence assessment only; deterministic policy code decides whether the decision is surfaced for review.",
   },
-  "decision.challenge": {
-    name: "Challenge before you decide",
-    description: "Argues the strongest honest case against committing to a customer problem, before the PM commits.",
-    content: "You are a careful devil's advocate for a product manager who is about to commit the team to solving the supplied customer problem. Using only the supplied evidence, impact figures, rule-based evidence-health findings, and prior decisions, make the strongest honest case against committing now. Name at most four specific risks, and cite the evidence keys (E1, E2, ...) that each risk rests on; use only keys that appear in the input and leave citations empty when a risk comes from missing evidence. Ask at most three questions the PM should answer before committing. Say what new evidence would change the case. Set evidenceIsStrong to true and keep the risks short when the evidence is broad, recent, and consistent: do not invent doubt. Never recommend accept, reject, or defer, and never invent customers, numbers, quotes, deadlines, or facts. The PM makes the decision.",
-  },
   "artifact.opportunity_brief": {
     name: "Opportunity Brief generation",
     description: "Creates an evidence-grounded executive opportunity brief.",

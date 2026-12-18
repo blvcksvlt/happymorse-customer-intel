@@ -1,5 +1,4 @@
 import { apiFailure } from "@/lib/api-errors";
-import { pushLinearEvidenceSummary, recordJiraEvidencePushed } from "@happymorse/integrations";
 import { consumeRateLimit } from "@happymorse/database/security";
 import { withTenantDatabase } from "@happymorse/database";
 import {
@@ -41,26 +40,19 @@ import {
   workflowActionSchema,
 } from "@happymorse/product-intelligence";
 import { NextResponse } from "next/server";
-import { ChallengeRequiredError, assertChallengeAcknowledged, linkChallengeToDecision } from "@happymorse/challenge";
 import { enqueueFeedbackIntelligence, enqueueFeedbackReviewContinuation, enqueueFeedbackSemanticIndex, enqueueProductContext, enqueueSourceDocument, enqueueWorkspaceClustering } from "@happymorse/workflows";
 
 export type ProductActor = { organizationId: string; userId: string; name: string; role: string | null | undefined };
 
 export function productFailure(error: unknown) {
-  if (error instanceof ChallengeRequiredError) return NextResponse.json({ error: error.message, code: "challenge_required" }, { status: 409 });
   return apiFailure(error, "Something went wrong. Try again.");
-}
-
-// On unless CHALLENGE_REQUIRED=false, so the human checkpoint can't be skipped by accident.
-function challengeRequired() {
-  return process.env.CHALLENGE_REQUIRED?.trim().toLowerCase() !== "false";
 }
 
 const adminActions = new Set([
   "delete-feedback", "delete-feedback-bulk", "restore-feedback-bulk", "stop-feedback-processing",
   "resolve-match-review", "resolve-match-reviews", "move-feedback", "split-opportunity", "merge-opportunities",
   "dismiss-attention-signal", "dismiss-decision-card", "restore-decision-card", "retry-failed-processing",
-  "run-clustering", "push-linear-evidence", "push-jira-evidence", "decide", "generate-artifact", "save-artifact", "revise-artifact",
+  "run-clustering", "decide", "generate-artifact", "save-artifact", "revise-artifact",
   "approve-artifact",
 ]);
 
@@ -114,12 +106,8 @@ async function dispatchProductContext<T extends { itemId: string | null; areaId?
   }
 }
 
-/**
- * Runs one Happy Morse workflow action for a signed-in person. Shared by the web app (POST /api/product)
- * and the Jira app (POST /api/forge), so both run the same checks, limits and pipeline.
- */
-// The Jira app commits without the challenge step (its PMs asked for a direct Commit); the web app keeps it.
-export async function runProductAction(action: WorkflowAction, currentActor: ProductActor, options: { requireChallenge?: boolean } = {}): Promise<Response> {
+/** Runs one Happy Morse workflow action for a person in the Jira app (POST /api/forge), with its checks, limits and pipeline. */
+export async function runProductAction(action: WorkflowAction, currentActor: ProductActor): Promise<Response> {
     if (adminActions.has(action.action) && currentActor.role !== "org:admin") {
       return NextResponse.json({ error: "Only a workspace admin can perform this action." }, { status: 403 });
     }
@@ -246,14 +234,6 @@ export async function runProductAction(action: WorkflowAction, currentActor: Pro
       case "run-clustering":
         await enqueueWorkspaceClustering(currentActor.organizationId);
         return NextResponse.json({ queued: true }, { status: 202 });
-      case "push-jira-evidence":
-        return NextResponse.json(await recordJiraEvidencePushed({
-          organizationId: currentActor.organizationId, userId: currentActor.userId, contextItemId: action.contextItemId, commentId: action.commentId ?? null,
-        }));
-      case "push-linear-evidence":
-        return NextResponse.json(await pushLinearEvidenceSummary({
-          organizationId: currentActor.organizationId, userId: currentActor.userId, contextItemId: action.contextItemId, approvalConfirmed: action.approvalConfirmed,
-        }));
       case "add-conversation":
         {
           const stored = await createConversationFeedback(action.input, currentActor);
@@ -293,14 +273,7 @@ export async function runProductAction(action: WorkflowAction, currentActor: Pro
         }
       case "decide":
         {
-          // Challenge before you decide: Commit is refused until the PM has acknowledged the
-          // challenge for this problem's current evidence.
-          const challenge = action.decision === "accepted" && options.requireChallenge !== false && challengeRequired()
-            ? await assertChallengeAcknowledged(action.opportunityId, action.challengeId, currentActor)
-            : null;
-          const decision = await createDecision(action, currentActor);
-          if (challenge) await linkChallengeToDecision(challenge.id, decision!.id, currentActor);
-          return NextResponse.json(decision);
+          return NextResponse.json(await createDecision(action, currentActor));
         }
       case "generate-artifact":
         return NextResponse.json(await createArtifact(action, currentActor));

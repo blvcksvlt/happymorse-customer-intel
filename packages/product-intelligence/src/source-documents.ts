@@ -72,10 +72,10 @@ export async function processSourceDocument(documentId: string) {
     for (const [index, item] of items.entries()) {
       const result = await ingestFeedback({
         feedbackText: item.quote.trim(),
-        // Relayed feedback (Slack, notes) often names the actual customer; prefer it over the document default.
+        // Relayed feedback (notes, call summaries) often names the actual customer; prefer it over the document default.
         customerName: item.customerName?.trim() || metadata.customerName,
         company: item.company?.trim() || metadata.company,
-        source: ({ slack: "Slack", notion: "Notion" } as Record<string, string>)[document.provider] ?? "Conversation",
+        source: "Conversation",
         date: metadata.occurredAt,
         customerValue: "",
         notes: [`From "${document.title ?? "conversation"}": ${item.summary}`, document.url].filter(Boolean).join("\n"),

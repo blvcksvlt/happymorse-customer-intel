@@ -1,7 +1,7 @@
 import { getDatabase, schema, withTenantDatabase } from "@happymorse/database";
 import { and, desc, eq } from "drizzle-orm";
 import { downloadFileName, verifyDownload } from "@/lib/download-links";
-import { buildArtifactDocx, buildArtifactPdf, cleanArtifactMarkdown } from "@/lib/artifact-export";
+import { buildArtifactDocx, buildArtifactPdf } from "@/lib/artifact-export";
 
 // Serves a Happy Morse document as a file, from a signed link the Jira app asked for (see download-links).
 export async function GET(request: Request) {
@@ -20,11 +20,10 @@ export async function GET(request: Request) {
   });
   if (!document) return new Response("This document no longer exists.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   const input = { title: document.title, subtitle: `${document.type} · Version ${document.version} · Happy Morse`, markdown: document.content, citations: document.citations as never };
-  const types = { md: "text/markdown; charset=utf-8", doc: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", pdf: "application/pdf" } as const;
+  const types = { doc: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", pdf: "application/pdf" } as const;
   let body: BodyInit;
   if (payload.f === "pdf") body = new Uint8Array((await buildArtifactPdf(input)).output("arraybuffer"));
-  else if (payload.f === "doc") { const { document: docx, Packer } = await buildArtifactDocx(input); body = new Uint8Array(await Packer.toBuffer(docx)); }
-  else body = cleanArtifactMarkdown({ title: document.title, markdown: document.content });
+  else { const { document: docx, Packer } = await buildArtifactDocx(input); body = new Uint8Array(await Packer.toBuffer(docx)); }
   return new Response(body, {
     headers: {
       "content-type": types[payload.f],
