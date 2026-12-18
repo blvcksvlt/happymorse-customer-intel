@@ -12,7 +12,7 @@ import { filterBox, notify, panel, searchBox } from "./ui";
 const documentTypes: ArtifactType[] = ["Opportunity Brief", "PRD", "User Stories", "Acceptance Criteria", "Bug Report"];
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type;
 
-function DocumentModal({ artifact, onClose }: { artifact: ArtifactView; onClose: () => void }) {
+export function DocumentModal({ artifact, onClose }: { artifact: ArtifactView; onClose: () => void }) {
   const { request, refresh } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState(artifact.content);

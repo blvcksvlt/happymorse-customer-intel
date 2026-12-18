@@ -35,3 +35,48 @@ export function boundContext(raw: unknown): AgentContext {
   };
 }
 
+
+/** The text of a model message, whether it came back as a string or as content parts. */
+export function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map(textOf).filter(Boolean).join("\n");
+  if (content && typeof content === "object") {
+    const part = content as { type?: unknown; text?: unknown; content?: unknown };
+    if (typeof part.text === "string") return part.text;
+    if (part.content !== undefined) return textOf(part.content);
+  }
+  return "";
+}
+
+/** Tool arguments, or the first JSON object written in plain text, as an object. */
+export function objectFrom(value: unknown): Record<string, unknown> | null {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  for (const candidate of [text, text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)]) {
+    if (!candidate.startsWith("{")) continue;
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch { /* try the next candidate */ }
+  }
+  return null;
+}
+
+type ModelMessage = { content?: unknown; tool_calls?: Array<{ function?: { arguments?: unknown } }> } | undefined;
+
+/** The chat reply from whatever shape the model answered in: a tool call, JSON in text, or plain text. */
+export function readReply(message: ModelMessage, actionIds: string[]): { answer: string; actionId: string | null } {
+  const text = textOf(message?.content).trim();
+  const parsed = objectFrom(message?.tool_calls?.[0]?.function?.arguments) ?? objectFrom(text);
+  const answer = typeof parsed?.answer === "string" && parsed.answer.trim() ? parsed.answer.trim()
+    : text.startsWith("{") || text.startsWith("```") ? "" : text;
+  const actionId = typeof parsed?.actionId === "string" && actionIds.includes(parsed.actionId) ? parsed.actionId : null;
+  return { answer: (answer || "I couldn’t answer that. Try asking another way.").slice(0, 4_000), actionId };
+}
+
+/** The Quick decision picks from a tool call or JSON in text. */
+export function readChoices(message: ModelMessage): unknown {
+  const parsed = objectFrom(message?.tool_calls?.[0]?.function?.arguments) ?? objectFrom(textOf(message?.content));
+  return Array.isArray(parsed?.choices) ? parsed.choices : null;
+}

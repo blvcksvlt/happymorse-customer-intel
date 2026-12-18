@@ -11,13 +11,9 @@ import { samplingFor } from "./llm-options";
 
 const model = process.env.HM_LLM_MODEL?.trim() || "claude-sonnet-5-5";
 
-import { type AgentContext, type ChatTurn, clip } from "./inbox-agent-rules";
+import { type AgentContext, type ChatTurn, clip, readChoices, readReply } from "./inbox-agent-rules";
 
 export { boundContext, type AgentContext, type ChatTurn } from "./inbox-agent-rules";
-
-function args(value: unknown) {
-  return typeof value === "string" ? JSON.parse(value) : value;
-}
 
 const pickTool = {
   type: "function" as const,
@@ -47,7 +43,8 @@ const pickTool = {
 const pickInstructions = `You help a product manager answer one question in a Jira app called Happy Morse.
 Pick the two actions from the list that best answer the question, as two clear, opposite choices.
 Put the action the evidence supports first. Use only action ids from the list.
-Write short button labels in plain language: no jargon like "resolve", "context item" or "evidence push".`;
+Write short button labels in plain language: no jargon like "resolve", "context item" or "evidence push".
+If you cannot use the tool, answer with only a JSON object: {"choices": [{"id": "...", "label": "..."}, {"id": "...", "label": "..."}]}.`;
 
 export async function pickQuickDecisions(context: AgentContext): Promise<{ choices: unknown; cached: boolean }> {
   const key = `quick:${createHash("sha256").update(`${context.card.id}|${context.card.fingerprint}|${context.actions.map((action) => action.id).join(",")}`).digest("hex").slice(0, 40)}`;
@@ -61,8 +58,7 @@ export async function pickQuickDecisions(context: AgentContext): Promise<{ choic
       { role: "user", content: JSON.stringify({ card: context.card, problem: context.problem ? { ...context.problem, reports: context.problem.reports.slice(0, 8) } : null, actions: context.actions }) },
     ],
   });
-  const call = response.choices[0]?.message.tool_calls?.[0];
-  const choices = call ? args(call.function.arguments)?.choices : null;
+  const choices = readChoices(response.choices[0]?.message);
   if (Array.isArray(choices)) await kvs.set(key, { choices });
   return { choices, cached: false };
 }
@@ -87,7 +83,11 @@ const chatInstructions = `You are Happy Morse, inside Jira, helping a product ma
 Answer only from the card, the problem and the customer reports you are given. If they don't say, say you don't know.
 Be brief and concrete: name companies, counts, ARR and dates. Never invent reports, customers or numbers.
 When the person asks you to do something, offer exactly one action from the list by setting actionId, and say in the answer what it will do.
-They confirm it with a button; you never claim an action is done. If no action in the list does what they ask, say so and say what the closest one is.`;
+They confirm it with a button; you never claim an action is done. If no action in the list does what they ask, say so and say what the closest one is.
+Documents (PRD, problem brief, user stories, acceptance criteria, bug report) and Jira work can only be made once the problem is committed.
+If they ask for one and it is not in the list, say it needs committing first and offer the "Work on it now" action (id "commit") when it is listed.
+Answer in plain text only. Never show ids, JSON, model names or other technical details.
+If you cannot use the reply tool, answer with only a JSON object: {"answer": "...", "actionId": "..." or null}.`;
 
 export async function inboxChat(context: AgentContext, history: ChatTurn[], message: string) {
   const turns = history.slice(-10).map((turn) => ({ role: turn.role, content: clip(turn.content, 2_000) }));
@@ -102,9 +102,5 @@ export async function inboxChat(context: AgentContext, history: ChatTurn[], mess
       { role: "user", content: clip(message, 2_000) },
     ],
   });
-  const call = response.choices[0]?.message.tool_calls?.[0];
-  const parsed = call ? args(call.function.arguments) as { answer?: unknown; actionId?: unknown } : null;
-  const answer = typeof parsed?.answer === "string" && parsed.answer.trim() ? parsed.answer.trim() : (response.choices[0]?.message.content as string | undefined)?.toString().trim() || "I couldn’t answer that. Try asking another way.";
-  const actionId = typeof parsed?.actionId === "string" && context.actions.some((action) => action.id === parsed.actionId) ? parsed.actionId : null;
-  return { answer: answer.slice(0, 4_000), actionId };
+  return readReply(response.choices[0]?.message, context.actions.map((action) => action.id));
 }
