@@ -1,4 +1,4 @@
-import type { DecisionCard, DecisionCardAction, OpportunityView, WorkflowAction } from "../../shared/contracts";
+import type { ArtifactType, DecisionCard, DecisionCardAction, OpportunityView, WorkflowAction } from "../../shared/contracts";
 
 // The fixed set of real actions a Decision Inbox card can lead to. The agent only ever picks from this
 // list (for the two Quick decision buttons, or when asked in the chat), so it can never invent an action.
@@ -6,12 +6,22 @@ import type { DecisionCard, DecisionCardAction, OpportunityView, WorkflowAction 
 export type QuickRun =
   | { type: "request"; body: WorkflowAction; done: string; undo?: { body: WorkflowAction; done: string } }
   | { type: "decide"; opportunityId: string; choice: "accepted" | "deferred" | "rejected" }
-  | { type: "send_to_jira"; opportunityId: string };
+  | { type: "send_to_jira"; opportunityId: string }
+  | { type: "document"; opportunityId: string; artifactType: ArtifactType };
 
 export type QuickAction = { id: string; label: string; consequence: string; run: QuickRun };
 
 const problemKinds = new Set<DecisionCard["kind"]>(["revisit", "new_problem", "growing", "delivery_canceled"]);
 const decided = new Set(["accepted", "rejected", "deferred"]);
+// Documents a committed problem can have, drafted from its customer evidence.
+const documents: Array<{ id: string; type: ArtifactType; label: string; consequence: string }> = [
+  { id: "doc-prd", type: "PRD", label: "Write a PRD", consequence: "Drafts a PRD from the customer reports, every claim cited. You can edit or approve it." },
+  { id: "doc-brief", type: "Opportunity Brief", label: "Write a problem brief", consequence: "Drafts a one-page problem brief from the customer reports. You can edit or approve it." },
+  { id: "doc-stories", type: "User Stories", label: "Write user stories", consequence: "Drafts user stories from the customer reports. You can edit or approve them." },
+  { id: "doc-criteria", type: "Acceptance Criteria", label: "Write acceptance criteria", consequence: "Drafts acceptance criteria from the customer reports. You can edit or approve them." },
+  { id: "doc-bug", type: "Bug Report", label: "Write a bug report", consequence: "Drafts a bug report from the customer reports. You can edit or approve it." },
+];
+
 const externalPushes = new Set(["push-jira-evidence", "push-linear-evidence"]);
 
 /** The problem a card is about, when it is about one. */
@@ -68,7 +78,10 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       actions.push({ id: "decline", label: "Decline", consequence: "Records why it won’t be done, so it isn’t reopened without new evidence.", run: { type: "decide", opportunityId: opportunity.id, choice: "rejected" } });
     }
     if (opportunity.status === "accepted") {
-      actions.push({ id: "send_to_jira", label: "Create Jira work", consequence: "Plans a parent issue and child issues with the customer evidence. You review them before anything is created.", run: { type: "send_to_jira", opportunityId: opportunity.id } });
+      actions.push({ id: "send_to_jira", label: "Create Jira work", consequence: "Plans a parent issue and child issues on your Jira board with the customer evidence. You review them before anything is created.", run: { type: "send_to_jira", opportunityId: opportunity.id } });
+      for (const document of documents) {
+        actions.push({ id: document.id, label: document.label, consequence: document.consequence, run: { type: "document", opportunityId: opportunity.id, artifactType: document.type } });
+      }
     }
   }
   if (!actions.some((action) => action.run.type === "request" && action.run.body.action === "dismiss-decision-card")) {

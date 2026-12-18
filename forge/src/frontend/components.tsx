@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Checkbox, Heading, Inline, Link, Lozenge, SectionMessage, Stack, Text, xcss } from "@forge/react";
 import type { ChallengeRecord, HealthView, Quote, ScoreView } from "../types";
+import { readableCounterCase } from "./counter-case";
 
 // Pieces shared by the issue panel, the ranked backlog page and the admin page.
 
@@ -71,7 +72,7 @@ export function HealthFindings({ health }: { health: HealthView }) {
 /** The challenge: rule findings, the AI counter-case, and the box the PM ticks once they weighed it. */
 export function ChallengeView(props: { record: ChallengeRecord; acknowledged: boolean; onAcknowledge: () => void; busy: boolean; acknowledgeLabel?: string }) {
   const { record } = props;
-  const counter = record.counterCase;
+  const counter = readableCounterCase(record.counterCase);
   return (
     <Stack space="space.200">
       <Heading size="xsmall">How strong is the evidence?</Heading>
@@ -80,13 +81,12 @@ export function ChallengeView(props: { record: ChallengeRecord; acknowledged: bo
       <Heading size="xsmall">The case against committing now</Heading>
       {counter ? (
         <Stack space="space.100">
-          <Text>{counter.caseAgainst}</Text>
-          {counter.risks.map((risk) => <Text key={risk.point} size="small">{`• ${risk.point}${risk.citations.length ? ` (${risk.citations.join(", ")})` : ""}`}</Text>)}
+          {counter.caseAgainst ? <Text>{counter.caseAgainst}</Text> : null}
+          {counter.risks.map((risk, index) => <Text key={index} size="small">{`• ${risk}`}</Text>)}
           {counter.questions.length > 0 && <Text weight="semibold">Answer first</Text>}
-          {counter.questions.map((question) => <Text key={question} size="small">{`• ${question}`}</Text>)}
-          <Text size="small" color="color.text.subtle">{`What would change this: ${counter.whatWouldChangeIt}`}</Text>
-          {counter.droppedCitations > 0 && <Text size="small" color="color.text.subtle">{`${counter.droppedCitations} point(s) were removed because they cited reports the model was not given.`}</Text>}
-          <Text size="small" color="color.text.subtle">{`Written by ${record.model ?? "an AI model"} (Forge LLMs, hosted by Atlassian)${record.inputTokens != null ? ` · ${record.inputTokens} in / ${record.outputTokens ?? 0} out tokens` : ""}. Never a recommendation: you decide.`}</Text>
+          {counter.questions.map((question, index) => <Text key={index} size="small">{`• ${question}`}</Text>)}
+          {counter.whatWouldChangeIt ? <Text size="small" color="color.text.subtle">{`What would change this: ${counter.whatWouldChangeIt}`}</Text> : null}
+          <Text size="small" color="color.text.subtle">Written by AI from the customer reports. It may be wrong, and it is never a recommendation: you decide.</Text>
         </Stack>
       ) : (
         <SectionMessage appearance="warning">

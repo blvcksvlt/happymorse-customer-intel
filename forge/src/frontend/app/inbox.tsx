@@ -8,6 +8,7 @@ import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, ope
 import { type QuickAction, acceptPicks, cardOpportunityId, defaultPicks, quickActionsFor } from "./quick-actions";
 import { DecisionPanel, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
+import { DocumentModal, documentLabel } from "./documents";
 
 // Decision Inbox: the questions Happy Morse needs a person to answer, most important first.
 // Review shows what Happy Morse found, a Quick decision with two buttons the agent picks from a fixed
@@ -59,6 +60,8 @@ function useRunner(onFinished: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<{ opportunity: OpportunityView; choice: Choice } | null>(null);
   const [planning, setPlanning] = useState<string | null>(null);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const document = documentId ? snapshot.artifacts.find((item) => item.id === documentId) ?? null : null;
 
   async function run(action: QuickAction) {
     const step = action.run;
@@ -70,6 +73,18 @@ function useRunner(onFinished: () => void) {
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
     setBusy(action.id);
+    if (step.type === "document") {
+      try {
+        const created = await request({ action: "generate-artifact", opportunityId: step.opportunityId, artifactType: step.artifactType }) as { artifactId?: string; id?: string };
+        await refresh();
+        const id = created.artifactId ?? created.id;
+        if (id) setDocumentId(String(id));
+        notify(`${documentLabel(step.artifactType)} drafted. It’s also on the problem’s page under Documents.`);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
+      } finally { setBusy(null); }
+      return;
+    }
     try {
       await request(step.body);
       await refresh();
@@ -97,6 +112,7 @@ function useRunner(onFinished: () => void) {
           </ModalBody>
         </Modal>
       ) : null}
+      {document ? <DocumentModal artifact={document} onClose={() => setDocumentId(null)} /> : null}
       {planning ? <PlanModal entityType="opportunity" entityId={planning} onClose={(published) => {
         setPlanning(null);
         if (published) notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
@@ -135,7 +151,7 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
       <Stack space="space.200">
         <Stack space="space.050">
           <Heading size="small">Ask Happy Morse</Heading>
-          <Text>Not a simple yes or no? Ask anything about this problem and its customers, or tell Happy Morse what to do instead of the buttons above, for example “Decline this, it’s out of scope” or “Create Jira work for it”. It answers from the customer reports and asks you to confirm before it does anything.</Text>
+          <Text>Not a simple yes or no? Ask anything about this problem and its customers, or tell Happy Morse what to do instead of the buttons above, for example “Decline this, it’s out of scope”, “Write a PRD for this” or “Add it to the Jira board”. It answers from the customer reports and asks you to confirm before it does anything.</Text>
         </Stack>
         {messages.length === 0 ? (
           <ButtonGroup>{starters.map((starter) => <Button key={starter} spacing="compact" onClick={() => { void send(starter); }}>{starter}</Button>)}</ButtonGroup>
@@ -149,7 +165,7 @@ function AskHappyMorse({ card, opportunity, actions, onRun, busy }: { card: Deci
                 <Text>{message.content}</Text>
                 {action ? (
                   <Stack space="space.050">
-                    <Inline><Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? "Working…" : `Do it: ${action.label}`}</Button></Inline>
+                    <Inline><Button appearance="primary" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Button></Inline>
                     <Text size="small" color="color.text.subtle">{action.consequence}</Text>
                   </Stack>
                 ) : null}
