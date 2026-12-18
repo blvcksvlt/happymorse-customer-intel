@@ -1,4 +1,4 @@
-import Resolver from "@forge/resolver";
+import type { AsyncEvent } from "@forge/events";
 import { api } from "./backend";
 import { loadDemo } from "./demo";
 import { siteUrl } from "./jira";
@@ -32,10 +32,8 @@ export async function issueEvent(event: { eventType?: string; issue?: { id?: str
 }
 
 /** Long jobs that would not fit in a UI call: a full backlog sync, and loading the demo. */
-const consumer = new Resolver();
-consumer.define("run", async ({ payload }) => {
-  const body = (payload ?? {}) as { kind?: string; projectKey?: string };
+export async function jobConsumer(event: AsyncEvent) {
+  const body = (event.body ?? {}) as { kind?: string; projectKey?: string };
   if (body.kind === "demo" && body.projectKey) await loadDemo(body.projectKey);
   else if (body.kind === "full-sync") await fullSync();
-});
-export const jobConsumer = consumer.getDefinitions();
+}

@@ -172,9 +172,7 @@ modules:
   consumer:
     - key: happymorse-jobs-consumer
       queue: happymorse-jobs
-      resolver:
-        function: jobs
-        method: run
+      function: jobs
 
   function:
     - key: resolver
