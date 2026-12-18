@@ -4,7 +4,7 @@ import type { ProductContextItemView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 
 type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
 
@@ -43,15 +43,15 @@ function SyncModal({ onClose }: { onClose: (started: boolean) => void }) {
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={() => onClose(false)}>Cancel</Button>
-        <Button appearance="primary" isDisabled={busy || !state || selected.length === 0} onClick={async () => {
+        <Btn appearance="subtle" onClick={() => onClose(false)}>Cancel</Btn>
+        <Btn appearance="primary" isDisabled={busy || !state || selected.length === 0} onClick={async () => {
           setBusy(true);
           const keys = allChecked ? [] : selected;
           const result = await call<{ error?: string }>("syncBacklog", { projectKeys: keys }).catch(() => ({ error: "The sync could not start. Try again." }));
           setBusy(false);
           if (result.error) { setError(result.error); return; }
           onClose(true);
-        }}>{busy ? "Starting…" : selected.length === 0 ? "Choose a project" : `Sync ${plural(allChecked ? projects.length : selected.length, "project")}`}</Button>
+        }}>{busy ? "Starting…" : selected.length === 0 ? "Choose a project" : `Sync ${plural(allChecked ? projects.length : selected.length, "project")}`}</Btn>
       </ModalFooter>
     </Modal>
   );
@@ -64,7 +64,7 @@ function SyncButton({ appearance = "default" }: { appearance?: "default" | "prim
   if (!user.admin) return null;
   return (
     <>
-      <Button appearance={appearance} iconBefore="refresh" isDisabled={syncing} onClick={() => setOpen(true)}>{syncing ? "Syncing…" : "Sync Jira"}</Button>
+      <Btn appearance={appearance} iconBefore="refresh" isDisabled={syncing} onClick={() => setOpen(true)}>{syncing ? "Syncing…" : "Sync Jira"}</Btn>
       <ModalTransition>
         {open ? <SyncModal onClose={async (started) => {
           setOpen(false);
@@ -109,8 +109,8 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
         meta={<><Lozenge>{typeLabel(item.type)}</Lozenge><Lozenge>{item.status}</Lozenge></>}
         title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
         actions={<>
-          {item.url ? <Button iconBefore="shortcut" onClick={() => openUrl(item.url!)}>Open in Jira</Button> : null}
-          {shareable ? <Button appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update evidence comment" : "Share evidence on the issue"}</Button> : null}
+          {item.url ? <Btn iconBefore="shortcut" onClick={() => openUrl(item.url!)}>Open in Jira</Btn> : null}
+          {shareable ? <Btn appearance="primary" iconBefore="comment" isDisabled={busy || !issueKey} onClick={() => { void share(); }}>{busy ? "Posting…" : item.demand.pushedAt ? "Update evidence comment" : "Share evidence on the issue"}</Btn> : null}
         </>}
       />
       <Section title="Customer demand">

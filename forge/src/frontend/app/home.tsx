@@ -3,7 +3,7 @@ import { BarChart, Box, Button, DonutChart, EmptyState, Heading, HorizontalBarCh
 import { useWorkspace } from "./workspace";
 import { coverageRows, dateRange, decisionFlow, impactRows, postShipRows, problemTrendRows, rangeOptions, snapshotForRange, type RangeKey } from "./analytics";
 import { plural } from "./format";
-import { PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
+import { Btn, PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
 
 // Home: customer-demand analytics, product coverage and decision health, drawn with Atlassian charts.
 
@@ -23,7 +23,7 @@ function Empty({ message, action, onAction }: { message: string; action?: string
   return (
     <Stack space="space.100">
       <Text color="color.text.subtle">{message}</Text>
-      {action && onAction ? <Inline><Button appearance="subtle" onClick={onAction}>{action}</Button></Inline> : null}
+      {action && onAction ? <Inline><Btn appearance="subtle" onClick={onAction}>{action}</Btn></Inline> : null}
     </Stack>
   );
 }

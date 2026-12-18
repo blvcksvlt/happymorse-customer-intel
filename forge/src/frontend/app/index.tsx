@@ -10,7 +10,7 @@ import { ProblemsPage } from "./problems";
 import { BacklogPage } from "./backlog";
 import { HistoryPage } from "./history";
 import { ArtifactsPage } from "./documents";
-import { NoticeBar } from "./ui";
+import { Btn, NoticeBar } from "./ui";
 
 // Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Customer Problems,
 // Product Backlog, Decision History) as one Jira app with Jira's own sidebar, built from Atlassian
@@ -50,7 +50,7 @@ function App() {
       <Box xcss={page}>
         <SectionMessage appearance="error" title="Happy Morse could not load">
           <Text>{error}</Text>
-          <Inline><Button onClick={() => { setError(""); refresh().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Try again.")); }}>Try again</Button></Inline>
+          <Inline><Btn onClick={() => { setError(""); refresh().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Try again.")); }}>Try again</Btn></Inline>
         </SectionMessage>
       </Box>
     );

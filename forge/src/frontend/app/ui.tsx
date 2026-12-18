@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Heading, Inline, Lozenge, Pressable, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import { Box, Button, Heading, Icon, Inline, Lozenge, Pressable, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
 import { showFlag, router } from "@forge/bridge";
 import type { WorkflowAction, WorkspaceSnapshot } from "../../shared/contracts";
 import type { Request } from "./workspace";
@@ -107,8 +107,8 @@ export function NoticeBar() {
                 <Text weight="medium">{notice.message}</Text>
               </Inline>
               <Inline space="space.050" alignBlock="center">
-                {notice.undo ? <Button appearance="primary" spacing="compact" onClick={() => { const undo = notice.undo!; setNotice(null); undo(); }}>Undo</Button> : null}
-                <Button appearance="subtle" spacing="compact" onClick={() => setNotice(null)}>Dismiss</Button>
+                {notice.undo ? <Btn appearance="primary" spacing="compact" onClick={() => { const undo = notice.undo!; setNotice(null); undo(); }}>Undo</Btn> : null}
+                <Btn appearance="subtle" spacing="compact" onClick={() => setNotice(null)}>Dismiss</Btn>
               </Inline>
             </Inline>
           </Box>
@@ -127,18 +127,31 @@ export function openUrl(url: string) {
 export function PageHeader({ title, description, back, meta, actions }: {
   title: string; description?: string; back?: { label: string; onClick: () => void }; meta?: React.ReactNode; actions?: React.ReactNode;
 }) {
-  return (
-    <Stack space="space.200">
-      {back ? <Inline><Button iconBefore="arrow-left" onClick={back.onClick}>{back.label}</Button></Inline> : null}
-      <Inline spread="space-between" alignBlock="start" space="space.300">
+  // Detail pages: Back on the left and the page's buttons on the right, on one row above the title.
+  if (back) {
+    return (
+      <Stack space="space.200">
+        <Inline spread="space-between" alignBlock="center" space="space.200">
+          <Btn iconBefore="arrow-left" onClick={back.onClick}>{back.label}</Btn>
+          {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
+        </Inline>
         <Stack space="space.100">
           {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
           <Heading size="large">{title}</Heading>
           {description ? <Text color="color.text.subtle">{description}</Text> : null}
         </Stack>
-        {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
-      </Inline>
-    </Stack>
+      </Stack>
+    );
+  }
+  return (
+    <Inline spread="space-between" alignBlock="start" space="space.300">
+      <Stack space="space.100">
+        {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
+        <Heading size="large">{title}</Heading>
+        {description ? <Text color="color.text.subtle">{description}</Text> : null}
+      </Stack>
+      {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
+    </Inline>
   );
 }
 
@@ -227,7 +240,7 @@ export function WorkspaceStatusNotice({ snapshot, request, onRefresh }: { snapsh
 }
 
 export function ActionLink({ label, onClick }: { label: string; onClick: () => void | Promise<void> }) {
-  return <Button appearance="subtle" spacing="compact" onClick={() => { void onClick(); }}>{label}</Button>;
+  return <Btn appearance="subtle" spacing="compact" onClick={() => { void onClick(); }}>{label}</Btn>;
 }
 
 export function Quote({ text, who }: { text: string; who: string }) {
@@ -337,10 +350,56 @@ export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading =
       </Box>
       {rows.length > shown ? (
         <Inline space="space.150" alignBlock="center">
-          <Button onClick={() => setShown(shown + rowsPerPage)}>{`Show ${Math.min(rowsPerPage, rows.length - shown)} more`}</Button>
+          <Btn onClick={() => setShown(shown + rowsPerPage)}>{`Show ${Math.min(rowsPerPage, rows.length - shown)} more`}</Btn>
           <Text size="small" color="color.text.subtle">{`Showing ${shown} of ${rows.length}`}</Text>
         </Inline>
       ) : null}
     </Stack>
+  );
+}
+
+// Buttons. Every button has an outline and a tint, so it never reads as plain text:
+//   - primary / warning / danger / discovery: Atlassian's solid buttons, for the one main action.
+//   - default: blue tint with a blue outline. Navigation and everyday actions (Back, Open problem, Edit).
+//   - happyMorse: purple tint with a purple outline. Things Happy Morse does or answers for you.
+//   - subtle: grey tint with a grey outline. Cancel, Dismiss, Show more.
+type Glyph = React.ComponentProps<typeof Icon>["glyph"];
+type BtnProps = {
+  appearance?: "default" | "subtle" | "primary" | "warning" | "danger" | "discovery" | "happyMorse";
+  iconBefore?: string; iconAfter?: string; isDisabled?: boolean; spacing?: "default" | "compact"; shouldFitContainer?: boolean;
+  onClick?: () => void; children?: React.ReactNode;
+};
+const tint = (background: string, hovered: string, border: string, compact: boolean, fit: boolean) => xcss({
+  backgroundColor: background as never, borderWidth: "border.width", borderStyle: "solid", borderColor: border as never, borderRadius: "border.radius.100",
+  paddingBlock: compact ? "space.025" : "space.075", paddingInline: compact ? "space.100" : "space.150", ...(fit ? { width: "100%" } : {}),
+  ":hover": { backgroundColor: hovered as never },
+});
+const tints = {
+  default: { bg: "color.background.information", hover: "color.background.information.hovered", border: "color.border.information", text: "color.text.information" },
+  happyMorse: { bg: "color.background.discovery", hover: "color.background.discovery.hovered", border: "color.border.discovery", text: "color.text.discovery" },
+  subtle: { bg: "color.background.neutral", hover: "color.background.neutral.hovered", border: "color.border", text: "color.text" },
+  disabled: { bg: "color.background.disabled", hover: "color.background.disabled", border: "color.border.disabled", text: "color.text.disabled" },
+} as const;
+const tintStyles = new Map<string, ReturnType<typeof xcss>>();
+function tintStyle(name: keyof typeof tints, compact: boolean, fit: boolean) {
+  const key = `${name}|${compact}|${fit}`;
+  if (!tintStyles.has(key)) { const t = tints[name]; tintStyles.set(key, tint(t.bg, t.hover, t.border, compact, fit)); }
+  return tintStyles.get(key)!;
+}
+
+export function Btn({ appearance = "default", iconBefore, iconAfter, isDisabled, spacing = "default", shouldFitContainer, onClick, children }: BtnProps) {
+  if (appearance === "primary" || appearance === "warning" || appearance === "danger" || appearance === "discovery") {
+    return <Button appearance={appearance} iconBefore={iconBefore as never} iconAfter={iconAfter as never} isDisabled={isDisabled} spacing={spacing} shouldFitContainer={shouldFitContainer} onClick={onClick}>{children}</Button>;
+  }
+  const name = isDisabled ? "disabled" : appearance;
+  const color = tints[name].text;
+  return (
+    <Pressable xcss={tintStyle(name, spacing === "compact", Boolean(shouldFitContainer))} isDisabled={isDisabled} onClick={onClick}>
+      <Inline space="space.075" alignBlock="center" alignInline="center">
+        {iconBefore ? <Icon glyph={iconBefore as Glyph} label="" size="small" /> : null}
+        <Text as="span" weight="medium" color={color}>{children}</Text>
+        {iconAfter ? <Icon glyph={iconAfter as Glyph} label="" size="small" /> : null}
+      </Inline>
+    </Pressable>
   );
 }

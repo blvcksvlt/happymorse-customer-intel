@@ -3,7 +3,7 @@ import { Box, Button, Heading, Inline, Lozenge, Modal, ModalBody, ModalFooter, M
 import type { DeliveryPlan } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace, waitForJob } from "./workspace";
-import { notify, panel } from "./ui";
+import { Btn, notify, panel } from "./ui";
 
 // Send an approved customer problem to Jira: Happy Morse plans a parent issue and child issues from
 // the problem and its documents, the PM reviews and edits the plan, then picks the project.
@@ -78,7 +78,7 @@ export function PlanModal({ entityType, entityId, onClose }: { entityType: "oppo
                   <Stack space="space.100">
                     <Inline spread="space-between" alignBlock="center">
                       <Heading size="xsmall">{ticket.kind === "bug" ? "Bug" : ticket.kind === "task" ? "Task" : "Story"}</Heading>
-                      <Button appearance="subtle" spacing="compact" onClick={() => setPlan({ ...plan, children: plan.children.filter((_, position) => position !== index) })}>Remove</Button>
+                      <Btn appearance="subtle" spacing="compact" onClick={() => setPlan({ ...plan, children: plan.children.filter((_, position) => position !== index) })}>Remove</Btn>
                     </Inline>
                     <Textfield value={ticket.title} onChange={(event) => setPlan({ ...plan, children: plan.children.map((item, position) => position === index ? { ...item, title: event.target.value } : item) })} />
                     <Text size="small" color="color.text.subtle">{ticket.description.slice(0, 400)}</Text>
@@ -100,10 +100,10 @@ export function PlanModal({ entityType, entityId, onClose }: { entityType: "oppo
         </Stack>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={() => onClose()}>Cancel</Button>
-        <Button appearance="primary" isDisabled={!plan || !projectKey || busy} onClick={() => { void publish(); }}>
+        <Btn appearance="subtle" onClick={() => onClose()}>Cancel</Btn>
+        <Btn appearance="primary" isDisabled={!plan || !projectKey || busy} onClick={() => { void publish(); }}>
           {busy ? "Creating issues…" : plan && plan.children.length === 0 ? "Create the issue in Jira" : `Create ${plan ? plan.children.length + 1 : ""} issues in Jira`}
-        </Button>
+        </Btn>
       </ModalFooter>
     </Modal>
   );
@@ -116,7 +116,7 @@ export function SendToJira({ entityType, entityId }: { entityType: "opportunity"
       <Stack space="space.100">
         <Heading size="small">Send to Jira</Heading>
         <Text>Creates a parent issue with child issues from this problem and its documents, including the customer evidence. You review everything first.</Text>
-        <Inline><Button appearance="discovery" onClick={() => setOpen(true)}>Plan the Jira issues</Button></Inline>
+        <Inline><Btn appearance="discovery" onClick={() => setOpen(true)}>Plan the Jira issues</Btn></Inline>
       </Stack>
       <ModalTransition>
         {open ? <PlanModal entityType={entityType} entityId={entityId} onClose={(published) => {
