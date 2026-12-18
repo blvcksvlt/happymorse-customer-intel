@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, ButtonGroup, Checkbox, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { Box, ButtonGroup, Checkbox, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import type { ArtifactType, OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
@@ -50,36 +50,6 @@ function suggestedRevisit(opportunity: OpportunityView) {
   if (enterpriseCompanies > 0) return { type: "enterprise_count" as const, threshold: enterpriseCompanies + 2, label: `when ${enterpriseCompanies + 2} enterprise customers have reported it (${enterpriseCompanies} today)` };
   const companies = opportunity.affectedAccounts.length;
   return { type: "customer_count" as const, threshold: companies + 3, label: `when ${companies + 3} companies have reported it (${companies} today)` };
-}
-
-function ReportActions({ opportunity, feedbackId }: { opportunity: OpportunityView; feedbackId: string }) {
-  const { snapshot, request, refresh, user } = useWorkspace();
-  const [moving, setMoving] = useState(false);
-  const [target, setTarget] = useState("");
-  const [busy, setBusy] = useState(false);
-  if (!user.admin) return null;
-  async function run(body: Parameters<typeof request>[0], done: string) {
-    setBusy(true);
-    try { await request(body); await refresh(); notify(done); setMoving(false); }
-    catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-    finally { setBusy(false); }
-  }
-  const others = snapshot.opportunities.filter((item) => item.id !== opportunity.id && !item.status.includes("merged")).map((item) => ({ label: item.title, value: item.id }));
-  return (
-    <Stack space="space.100">
-      <ButtonGroup>
-        <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setMoving(!moving)}>Move to another problem</Btn>
-        {opportunity.feedbackCount > 1 ? <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "split-opportunity", opportunityId: opportunity.id, feedbackIds: [feedbackId] }, "Split into a new problem."); }}>It’s a separate problem</Btn> : null}
-        <Btn appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "none" } }, "Removed from this problem."); }}>It doesn’t belong here</Btn>
-      </ButtonGroup>
-      {moving ? (
-        <Inline space="space.100" alignBlock="center">
-          <Box xcss={searchBox}><Select options={others} placeholder="Choose a problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
-          <Btn isDisabled={busy || !target} onClick={() => { void run({ action: "move-feedback", feedbackIds: [feedbackId], fromOpportunityId: opportunity.id, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Btn>
-        </Inline>
-      ) : null}
-    </Stack>
-  );
 }
 
 export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { opportunity: OpportunityView; choice: Choice; onCancel: () => void; onDecided: (message: string) => void }) {
@@ -140,44 +110,31 @@ export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { op
   );
 }
 
-function MergeAction({ opportunity }: { opportunity: OpportunityView }) {
+/** Mirrors "Filed under" on a report: pick another problem and move every report here into it. */
+function CombineSection({ opportunity }: { opportunity: OpportunityView }) {
   const { snapshot, request, refresh, navigate, user } = useWorkspace();
-  const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { setTarget(""); }, [opportunity.id]);
   if (!user.admin) return null;
-  const others = snapshot.opportunities.filter((item) => item.id !== opportunity.id).map((item) => ({ label: item.title, value: item.id }));
+  const others = snapshot.opportunities.filter((item) => item.id !== opportunity.id && item.status !== "merged").map((item) => ({ label: item.title, value: item.id }));
+  if (others.length === 0) return null;
   return (
-    <>
-      <Btn appearance="subtle" onClick={() => setOpen(true)}>Combine with another problem</Btn>
-      <ModalTransition>
-        {open ? (
-          <Modal onClose={() => setOpen(false)}>
-            <ModalHeader><ModalTitle>Combine problems</ModalTitle></ModalHeader>
-            <ModalBody>
-              <Stack space="space.150">
-                <Text>{`Move all reports from “${opportunity.title}” into another problem. Its decisions and documents stay in history.`}</Text>
-                <Select options={others} placeholder="Choose the problem to keep" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} />
-              </Stack>
-            </ModalBody>
-            <ModalFooter>
-              <Btn appearance="subtle" onClick={() => setOpen(false)}>Cancel</Btn>
-              <Btn appearance="primary" isDisabled={busy || !target} onClick={async () => {
-                setBusy(true);
-                try {
-                  await request({ action: "merge-opportunities", targetOpportunityId: target, sourceOpportunityIds: [opportunity.id], reason: "Combined from the problem page." });
-                  await refresh();
-                  setOpen(false);
-                  notify("Combined.");
-                  navigate("problems", target);
-                } catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-                finally { setBusy(false); }
-              }}>Combine</Btn>
-            </ModalFooter>
-          </Modal>
-        ) : null}
-      </ModalTransition>
-    </>
+    <Section title="Same as another problem?" description="Move all of its reports into the other problem. Decisions and documents stay in history.">
+      <Inline space="space.100" alignBlock="center">
+        <Box xcss={searchBox}><Select options={others} placeholder="Combine with a customer problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
+        <Btn isDisabled={busy || !target} onClick={async () => {
+          setBusy(true);
+          try {
+            await request({ action: "merge-opportunities", targetOpportunityId: target, sourceOpportunityIds: [opportunity.id], reason: "Combined from the problem page." });
+            await refresh();
+            notify("Combined.");
+            navigate("problems", target);
+          } catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
+          finally { setBusy(false); }
+        }}>{busy ? "Combining…" : "Combine"}</Btn>
+      </Inline>
+    </Section>
   );
 }
 
@@ -237,13 +194,12 @@ export const choiceTitle = (choice: Choice, title: string) => choice === "accept
 function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
   const { snapshot, navigate, user } = useWorkspace();
   const [showAll, setShowAll] = useState(false);
-  const [fixing, setFixing] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
   // A document asked for before committing: drafted once the commit is recorded.
   const [thenDraft, setThenDraft] = useState<ArtifactType | null>(null);
   const [planning, setPlanning] = useState(false);
   const { draft, drafting } = useDraft();
-  useEffect(() => { setShowAll(false); setChoice(null); setThenDraft(null); setFixing(false); }, [opportunity.id]);
+  useEffect(() => { setShowAll(false); setChoice(null); setThenDraft(null); }, [opportunity.id]);
   const voices = useMemo(() => customerVoices(opportunity), [opportunity]);
   const visible = showAll ? voices : voices.slice(0, 3);
   const decided = decidedStatuses.includes(opportunity.status);
@@ -304,20 +260,13 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
       <Section
         title="What customers said"
         description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}
-        actions={user.admin ? <Btn appearance="subtle" onClick={() => setFixing(!fixing)}>{fixing ? "Done" : "Fix grouping"}</Btn> : null}
       >
         <Stack space="space.150">
           {visible.map(({ best, reports, arr }) => (
-            <Stack key={best.id} space="space.075">
-              <Quote text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
-              {fixing ? <ReportActions opportunity={opportunity} feedbackId={best.id} /> : null}
-            </Stack>
+            <Quote key={best.id} text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
           ))}
           {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
-            <Stack key={item.id} space="space.075">
-              <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
-              {fixing ? <ReportActions opportunity={opportunity} feedbackId={item.id} /> : null}
-            </Stack>
+            <Quote key={item.id} text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
           )) : null}
           {opportunity.feedbackCount > visible.length || showAll ? <Inline><Btn appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Btn></Inline> : null}
         </Stack>
@@ -348,7 +297,7 @@ function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
         ))}
       </Section>
 
-      {user.admin ? <Inline space="space.100"><MergeAction opportunity={opportunity} /></Inline> : null}
+      <CombineSection opportunity={opportunity} />
 
       <ModalTransition>
         {choice ? (
