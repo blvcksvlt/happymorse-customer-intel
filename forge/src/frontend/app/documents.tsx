@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
+import { documentMarkdown } from "../../shared/artifact-format";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
@@ -122,7 +123,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     if (!jira) return;
     setBusy("jira");
     try {
-      const result = await call<{ jira?: { parentKey: string; url: string | null; version: number }; error?: string }>("updateArtifactOnJira", { artifactId: artifact.id, version: artifact.currentVersion, title: artifact.title, content: artifact.content });
+      const result = await call<{ jira?: { parentKey: string; url: string | null; version: number }; error?: string }>("updateArtifactOnJira", { artifactId: artifact.id, version: artifact.currentVersion, title: artifact.title, content: documentMarkdown(artifact.content, artifact.citations) });
       if (result.error || !result.jira) throw new Error(result.error ?? "Jira couldn’t be updated. Try again.");
       setJira(result.jira);
       notify(`${result.jira.parentKey} now has version ${artifact.currentVersion}.`);
@@ -204,7 +205,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
       >
         {editing
           ? <TextArea value={content} onChange={(event) => setContent(event.target.value)} minimumRows={24} />
-          : <AdfRenderer document={markdownToAdf(artifact.content) as never} />}
+          : <AdfRenderer document={markdownToAdf(documentMarkdown(artifact.content, artifact.citations)) as never} />}
       </Section>
 
 

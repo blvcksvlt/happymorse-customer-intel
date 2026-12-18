@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToAdf } from "../src/markdown";
+import { documentMarkdown, textChartsToTables } from "../src/shared/artifact-format";
 import { feedbackChannel } from "../src/intake-rules";
 import { allReports, buckets, compareCompanies, compareRange, demandRows, growingProblems, growthRows, previousRange, rangeFor } from "../src/frontend/app/analytics";
 import { withoutRepeatedFacts } from "../src/frontend/app/format";
@@ -18,10 +19,19 @@ describe("markdownToAdf", () => {
     expect(markdownToAdf("").content.length).toBe(1);
   });
 
-  test("keeps code blocks and flattens tables", () => {
-    const doc = markdownToAdf("```\nconst a = 1;\n```\n| A | B |\n|---|---|\n| 1 | 2 |");
-    expect((doc.content[0] as { type: string }).type).toBe("codeBlock");
-    expect(doc.content).toHaveLength(3);
+  test("keeps code blocks and tables", () => {
+    const doc = markdownToAdf("```\nconst a = 1;\n```\n| A | B |\n|---|---|\n| 1 | 2 |\nAfter");
+    expect(doc.content.map((node) => (node as { type: string }).type)).toEqual(["codeBlock", "table", "paragraph"]);
+    const table = doc.content[1] as { content: Array<{ content: Array<{ type: string }> }> };
+    expect(table.content).toHaveLength(2);
+    expect(table.content[0]!.content[0]!.type).toBe("tableHeader");
+  });
+
+  test("evidence numbers are superscript and links are links", () => {
+    const doc = markdownToAdf("Staff need a password.[^1,2] See [KAN-10](https://x.atlassian.net/browse/KAN-10).");
+    const parts = (doc.content[0] as { content: Array<{ text: string; marks?: Array<{ type: string; attrs?: Record<string, string> }> }> }).content;
+    expect(parts[1]).toEqual({ type: "text", text: "1,2", marks: [{ type: "subsup", attrs: { type: "sup" } }] });
+    expect(parts[3]!.marks![0]).toEqual({ type: "link", attrs: { href: "https://x.atlassian.net/browse/KAN-10" } });
   });
 });
 
@@ -115,4 +125,30 @@ describe("inbox review", () => {
 
 test("a fact value only matches as a whole number", () => {
   expect(withoutRepeatedFacts(["14 companies asked"], [{ label: "Companies", value: "4" }])).toEqual(["14 companies asked"]);
+});
+
+describe("documents as people read them", () => {
+  const citations = {
+    E1: { kind: "feedback" as const, id: "1", label: "Aisha Rahman, Halvorsen", detail: "Enterprise · $310k ARR", quote: "Blocked our renewal" },
+    E2: { kind: "feedback" as const, id: "2", label: "Kenji Watanabe, Northcote", detail: "Enterprise" },
+    W1: { kind: "work" as const, id: "w1", label: "KAN-10 SAML", detail: "To Do", url: "https://x.atlassian.net/browse/KAN-10" },
+  };
+  test("text charts become tables, and their caption goes", () => {
+    const out = textChartsToTables("Each block represents approximately $25,000 in ARR. [E1]\n\n```\nMetro   █████  $420,000\nNorth   ███    $265,000\n```\nAfter");
+    expect(out).toBe("\n| Item | Amount |\n| --- | --- |\n| Metro | $420,000 |\n| North | $265,000 |\nAfter");
+  });
+  test("ordinary code blocks stay", () => {
+    expect(textChartsToTables("```\nconst a = 1;\n```")).toBe("```\nconst a = 1;\n```");
+  });
+  test("evidence is numbered in order of first use, only on claims, with a Sources list", () => {
+    const out = documentMarkdown("## Context\nAccepted. [E1] [W1]\n\n## Problem\nNo password. [E2] [E1]\n\n## Non-goals\nNone. [W1]\n\n## Requirements\n- SAML. [W1] [E9]", citations);
+    expect(out).toContain("## Context\nAccepted.\n");
+    expect(out).toContain("No password.[^1,2]");
+    expect(out).toContain("None.\n");
+    expect(out).toContain("- SAML.[^3]");
+    expect(out).toContain("## Sources\n\n1. **Kenji Watanabe, Northcote** · Enterprise\n2. **Aisha Rahman, Halvorsen** · Enterprise · $310k ARR · “Blocked our renewal”\n3. [KAN-10 SAML](https://x.atlassian.net/browse/KAN-10) · To Do");
+  });
+  test("no citations, no Sources", () => {
+    expect(documentMarkdown("## Problem\nPlain. [E1]", {})).toBe("## Problem\nPlain.");
+  });
 });
