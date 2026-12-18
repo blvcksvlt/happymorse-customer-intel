@@ -158,7 +158,11 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
       <PageHeader title="Product Backlog" description="Your Jira work, with the customer demand behind each item." actions={items.length > 0 ? <SyncButton /> : null} />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {items.length === 0 ? (
-        <EmptyState header="Your Jira backlog hasn’t synced yet" description={user.admin ? "Choose the Jira projects Happy Morse should read, and their issues appear here." : "Ask a Jira administrator to sync the projects Happy Morse should read."} primaryAction={<SyncButton appearance="primary" />} />
+        <Stack space="space.200" alignInline="center">
+          {/* The sync button has its own dialog, so it sits under the empty state rather than inside it. */}
+          <EmptyState header="Your Jira backlog hasn’t synced yet" description={user.admin ? "Choose the Jira projects Happy Morse should read, and their issues appear here." : "Ask a Jira administrator to sync the projects Happy Morse should read."} />
+          <SyncButton appearance="primary" />
+        </Stack>
       ) : (
         <>
           <Section>

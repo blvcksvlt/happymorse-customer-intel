@@ -154,6 +154,10 @@ export async function upsertComment(as: Caller, issueIdOrKey: string, body: AdfD
   return { id: await addComment(as, issueIdOrKey, body), updated: false };
 }
 
+export async function updateIssueDescription(as: Caller, issueIdOrKey: string, description: AdfDoc) {
+  await jira(as, route`/rest/api/3/issue/${issueIdOrKey}`, { method: "PUT", body: { fields: { description } } });
+}
+
 export async function addComment(as: Caller, issueIdOrKey: string, body: AdfDoc) {
   const created = await jira<{ id?: string }>(as, route`/rest/api/3/issue/${issueIdOrKey}/comment`, { method: "POST", body: { body } });
   return created?.id ?? null;

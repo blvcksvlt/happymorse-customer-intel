@@ -1149,13 +1149,12 @@ async function addArtifactVersion(input: {
 }, actor: ProductActor) {
   const db = getDatabase();
   const artifact = await getArtifact(actor.organizationId, input.artifactId);
-  if (artifact.status === "approved") throw new Error("Approved artifacts cannot be changed");
+  // Changing an approved document is allowed: the new version goes back to draft and needs approving again.
   return db.transaction(async (tx) => {
     // Lock the artifact so concurrent edits get sequential version numbers.
     const [locked] = await tx.select({ currentVersion: schema.artifacts.currentVersion, status: schema.artifacts.status }).from(schema.artifacts)
       .where(and(eq(schema.artifacts.organizationId, actor.organizationId), eq(schema.artifacts.id, artifact.id))).for("update").limit(1);
     if (!locked) throw new Error("Artifact was not found");
-    if (locked.status === "approved") throw new Error("Approved artifacts cannot be changed");
     const nextVersion = locked.currentVersion + 1;
     const values = {
       organizationId: actor.organizationId,
@@ -1176,7 +1175,7 @@ async function addArtifactVersion(input: {
     if (!created) return { version: locked.currentVersion, created: false };
     await tx
       .update(schema.artifacts)
-      .set({ currentVersion: nextVersion, updatedAt: new Date() })
+      .set({ currentVersion: nextVersion, updatedAt: new Date(), ...(locked.status === "approved" ? { status: "draft", approvedByUserId: null, approvedAt: null } : {}) })
       .where(and(eq(schema.artifacts.organizationId, actor.organizationId), eq(schema.artifacts.id, artifact.id)));
     return { version: nextVersion, created: true };
   });
