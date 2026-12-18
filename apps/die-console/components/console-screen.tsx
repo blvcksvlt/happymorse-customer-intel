@@ -28,7 +28,7 @@ const providerLabels: Record<DieProvider, string> = {
 const taskLabels: Record<DieTask, string> = {
   "feedback.analysis": "Feedback analysis",
   "feedback.extraction": "Feedback extraction (long conversations)",
-  "delivery.ticket_plan": "Delivery ticket plan (Linear)",
+  "delivery.ticket_plan": "Jira work plan",
   "retrieval.embedding": "Semantic embedding",
   "feedback.matching": "Feedback matching",
   "feature.match": "Feature match",
@@ -40,7 +40,6 @@ const taskLabels: Record<DieTask, string> = {
   "opportunity.synthesis": "Opportunity synthesis",
   "opportunity.recommendation": "Opportunity recommendation",
   "decision.reconsideration": "Decision reconsideration",
-  "decision.challenge": "Challenge before you decide",
   "artifact.opportunity_brief": "Opportunity brief",
   "artifact.prd": "PRD generation",
   "artifact.user_stories": "User stories",

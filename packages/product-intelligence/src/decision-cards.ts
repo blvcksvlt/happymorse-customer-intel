@@ -72,7 +72,6 @@ function plural(count: number, one: string, many = `${one}s`) {
 
 function workSourceLabel(source: string) {
   const normalized = source.trim().toLowerCase();
-  if (normalized.includes("linear")) return "Linear";
   if (normalized.includes("jira")) return "Jira";
   if (normalized.includes("azure")) return "Azure DevOps";
   if (normalized.includes("github")) return "GitHub";
@@ -157,16 +156,6 @@ function workPhrase(item: ProductContextItemView) {
 
 function workLabel(item: ProductContextItemView) {
   return item.demand.identifier ? `${item.demand.identifier} ${item.title}` : item.title;
-}
-
-function linearEvidencePreview(item: ProductContextItemView, linked: FeedbackView[], now: Date) {
-  const headline = `**${item.feedbackCount} customer ${item.feedbackCount === 1 ? "request" : "requests"} from ${item.demand.accountCount} ${item.demand.accountCount === 1 ? "account" : "accounts"}${item.demand.totalArr > 0 ? ` totalling ${formatArr(item.demand.totalArr, item.demand.currency)} ARR` : ""}.**`;
-  const quotes = [...linked]
-    .sort((left, right) => (right.account?.arr ?? 0) - (left.account?.arr ?? 0) || right.occurredAt.localeCompare(left.occurredAt))
-    .slice(0, 5)
-    .map((feedback) => `> ${feedback.feedbackText.replace(/\s+/g, " ").slice(0, 280)}\n> — ${feedback.customerName}, ${feedback.company}${feedback.account?.arr ? ` (${formatArr(feedback.account.arr, item.demand.currency)} ARR)` : ""}`)
-    .join("\n\n");
-  return `## Customer evidence (Happy Morse)\n\n${headline}\n\n${quotes}\n\n_Updated ${now.toISOString().slice(0, 10)} after PM approval._`;
 }
 
 // Countable facts only. Interpretation belongs in the card's view, never here.
@@ -336,10 +325,6 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
     const linked = linkedFeedbackFor(item);
     const quotes = quotesFrom(strongestEvidence(linked.map((feedback) => ({ ...feedback, arr: feedback.account?.arr ?? null, severity: feedback.analysis?.severity })), 2));
     const arr = money(item.demand.totalArr, item.demand.currency);
-    // Linear and Jira issues can receive the evidence as a comment, after the PM confirms it.
-    const tracker = item.source === "linear" ? "Linear" : item.source === "jira" ? "Jira" : null;
-    const isLinear = tracker !== null;
-    const pushAction = tracker === "Jira" ? "push-jira-evidence" as const : "push-linear-evidence" as const;
     const label = workLabel(item);
     if (item.demand.completed && item.demand.newDemandSinceCompletion > 0) {
       const count = item.demand.newDemandSinceCompletion;
@@ -369,26 +354,12 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
           ],
           detail: null,
         },
-        consequence: isLinear
-          ? `Prepares a comment on ${label} in ${tracker} with these reports. You see the exact comment and confirm before anything is posted.`
-          : "Opens the work item so you can read the reports. Nothing is sent outside Happy Morse.",
-        outcome: isLinear
-          ? { source: `${plural(count, "new report")}`, verb: "Preview update", destination: `${tracker} · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
-          : { source: `${plural(count, "new report")}`, verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
+        consequence: "Opens the work item so you can read the reports. Nothing is sent outside Happy Morse.",
+        outcome: { source: `${plural(count, "new report")}`, verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
         primaryRecommended: leads("none"),
         rank: 120 + count * 5,
         occurredAt: item.demand.lastEvidenceAt ?? item.updatedAt,
-        primary: isLinear
-          ? {
-            kind: "request",
-            label: `Review ${tracker} update`,
-            body: { action: pushAction, contextItemId: item.id, approvalConfirmed: true },
-            confirm: `Post a summary of these ${plural(count, "customer report")} as a comment on ${label} in ${tracker}?`,
-            preview: { title: `Comment on ${label}`, body: linearEvidencePreview(item, linked, input.now) },
-            confirmLabel: `Post to ${tracker}`,
-            done: `Shared in ${tracker}.`,
-          }
-          : { kind: "open_work", label: "Review work item", contextItemId: item.id },
+        primary: { kind: "open_work", label: "Review work item", contextItemId: item.id },
         secondary: [
           ...(item.url ? [{ kind: "open_url" as const, label: "Open work item", url: item.url, placement: "utility" as const }] : []),
           dismiss(card, "Not now", "keep"),
@@ -397,7 +368,6 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
       continue;
     }
     if (item.demand.completed || item.demand.accountCount < 2) continue;
-    if (isLinear && item.demand.pushedAt && !item.demand.evidenceChangedSincePush) continue;
     const impact = computeImpact(linked.map((feedback) => ({
       occurredAt: new Date(feedback.occurredAt), company: feedback.company, accountId: feedback.account?.id ?? null, arr: feedback.account?.arr ?? null,
       currency: feedback.account?.currency ?? null, segment: feedback.account?.segment ?? null, severity: feedback.analysis?.severity ?? null, urgency: feedback.analysis?.urgency ?? null,
@@ -446,26 +416,12 @@ function workCards(input: DecisionCardInput): DecisionCard[] {
         ],
         detail: null,
       },
-      consequence: isLinear
-        ? `Prepares a customer demand comment on ${label} in ${tracker}. You see the exact comment and confirm before anything is posted.`
-        : `Opens ${label} with its linked customer evidence. Nothing is sent outside Happy Morse.`,
-      outcome: isLinear
-        ? { source: "Customer demand", verb: "Preview update", destination: `${tracker} · ${item.demand.identifier ?? item.title}`, destinationKind: "external", note: "Posts only after confirmation." }
-        : { source: "Customer demand", verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
+      consequence: `Opens ${label} with its linked customer evidence. Nothing is sent outside Happy Morse.`,
+      outcome: { source: "Customer demand", verb: "Review", destination: label, destinationKind: "work", note: "Nothing is sent outside Happy Morse." },
       primaryRecommended: leads("none"),
       rank: impact.score + (gap ? 25 : 0),
       occurredAt: item.demand.lastEvidenceAt ?? item.updatedAt,
-      primary: isLinear
-        ? {
-          kind: "request",
-          label: `Review ${tracker} update`,
-          body: { action: pushAction, contextItemId: item.id, approvalConfirmed: true },
-          confirm: `Post a customer demand summary as a comment on ${label} in ${tracker}?`,
-          preview: { title: `Comment on ${label}`, body: linearEvidencePreview(item, linked, input.now) },
-          confirmLabel: shared ? `Update ${tracker}` : `Post to ${tracker}`,
-          done: `Shared in ${tracker}.`,
-        }
-        : { kind: "open_work", label: "Review work item", contextItemId: item.id },
+      primary: { kind: "open_work", label: "Review work item", contextItemId: item.id },
       secondary: [
         { kind: "open_work", label: "View evidence", contextItemId: item.id, placement: "utility" },
         { kind: "copy", label: "Copy update", text: copyText, placement: "utility" },
@@ -787,7 +743,7 @@ function cancelledDeliveryCards(input: DecisionCardInput): DecisionCard[] {
   return input.opportunities.flatMap((opportunity) => {
     if (opportunity.status !== "accepted") return [];
     return opportunity.delivery.filter((delivery) => delivery.overall === "canceled").map((delivery) => {
-      const tool = "Linear";
+      const tool = "Jira";
       const label = delivery.parent?.key ?? delivery.parent?.title ?? "the ticket";
       const card = { id: `delivery-canceled:${opportunity.id}:${delivery.provider}`, fingerprint: `${label}|${delivery.parent?.stateName ?? "canceled"}` };
       const arr = money(opportunity.totalArr, opportunity.currency);

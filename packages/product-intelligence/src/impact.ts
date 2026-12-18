@@ -103,7 +103,7 @@ export type LinkedWorkSummary = { title: string; status: string; source: string;
 export function opportunityHeadline(input: { title: string; accountCount: number; totalArr: number; currency: string | null; linkedWork: LinkedWorkSummary; trend: string }) {
   const who = `${input.accountCount} ${input.accountCount === 1 ? "customer" : "customers"}${input.totalArr > 0 ? ` worth ${formatArr(input.totalArr, input.currency)} ARR` : ""}`;
   const work = input.linkedWork
-    ? `already tracked in ${input.linkedWork.source === "linear" ? "Linear" : input.linkedWork.source === "jira" ? "Jira" : "existing work"}${input.linkedWork.identifier ? ` (${input.linkedWork.identifier})` : ""}, ${input.linkedWork.status.toLowerCase()}${input.linkedWork.planningSummary ? `, ${input.linkedWork.planningSummary.charAt(0).toLowerCase()}${input.linkedWork.planningSummary.slice(1)}` : ""}`
+    ? `already tracked in ${input.linkedWork.source === "jira" ? "Jira" : "existing work"}${input.linkedWork.identifier ? ` (${input.linkedWork.identifier})` : ""}, ${input.linkedWork.status.toLowerCase()}${input.linkedWork.planningSummary ? `, ${input.linkedWork.planningSummary.charAt(0).toLowerCase()}${input.linkedWork.planningSummary.slice(1)}` : ""}`
     : "not tracked as work yet";
   const trend = input.trend === "growing" ? " Reports are growing." : input.trend === "new" ? " New in the last two weeks." : "";
   return `${who} affected; ${work}.${trend}`;

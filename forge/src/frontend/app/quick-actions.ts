@@ -23,9 +23,6 @@ const documents: Array<{ id: string; type: ArtifactType; label: string; conseque
   { id: "doc-bug", type: "Bug Report", label: "Write a bug report", consequence: "Drafts a bug report from the customer reports. You can edit it or send it to Jira." },
 ];
 
-// Posting evidence to an issue is left to the issue's Customer evidence panel, never an inbox button.
-const externalPushes = new Set(["push-jira-evidence"]);
-
 const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
 
 function cardWorkIds(card: DecisionCard) {
@@ -91,11 +88,11 @@ function primaryLabel(card: DecisionCard, action: DecisionCardAction) {
 
 export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView | null, workFeedbackIds: string[] = []): QuickAction[] {
   const actions: QuickAction[] = [];
-  if (card.primary.kind === "request" && !externalPushes.has(card.primary.body.action)) {
+  if (card.primary.kind === "request") {
     actions.push({ id: "primary", label: primaryLabel(card, card.primary), consequence: card.consequence, run: { type: "request", body: card.primary.body, done: card.primary.done, undo: card.primary.undo } });
   }
   card.secondary.forEach((action, index) => {
-    if (action.kind !== "request" || externalPushes.has(action.body.action) || action.placement === "utility") return;
+    if (action.kind !== "request" || action.placement === "utility") return;
     actions.push({
       id: `secondary-${index}`,
       label: secondaryLabel(card, action),

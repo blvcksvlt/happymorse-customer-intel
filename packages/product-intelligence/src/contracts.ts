@@ -119,9 +119,6 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
     }),
   }),
   z.object({ action: z.literal("run-clustering") }),
-  z.object({ action: z.literal("push-linear-evidence"), contextItemId: z.string().uuid(), approvalConfirmed: z.literal(true) }),
-  // Posted from the Jira app, which holds the Jira credentials; the server records what was shared.
-  z.object({ action: z.literal("push-jira-evidence"), contextItemId: z.string().uuid(), approvalConfirmed: z.literal(true), commentId: z.string().trim().max(100).nullable().optional() }),
   z.object({
     action: z.literal("import-feedback"),
     inputs: z.array(feedbackInputSchema).min(1).max(250),
@@ -143,8 +140,6 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
       date: z.string().trim().nullable(),
       condition: z.string().trim().max(2_000).nullable(),
     }),
-    // Challenge before you decide: the acknowledged challenge that unlocks Commit.
-    challengeId: z.string().uuid().nullable().optional(),
   }),
   z.object({
     action: z.literal("generate-artifact"),
@@ -262,7 +257,7 @@ export type ProductContextItemView = SemanticIndexView & {
     pushedFeedbackCount: number | null;
     evidenceChangedSincePush: boolean;
   };
-  // Team planning from Linear (priority, cycle, due date); null for work not synced from Linear.
+  // The work's priority and progress in Jira; null for work Happy Morse didn't read from Jira.
   planning: WorkPlanning | null;
   planningSummary: string | null;
   createdAt: string;
@@ -582,8 +577,8 @@ export type WorkspaceSnapshot = {
   artifacts: ArtifactView[];
 };
 
-// Approved work, planned as delivery tickets (Linear) or a document page (Notion).
-export type DeliveryProvider = "linear" | "notion";
+// Approved work, planned as a parent Jira issue with child issues.
+export type DeliveryProvider = "jira";
 export type DeliveryPriority = "urgent" | "high" | "medium" | "low";
 
 export type DeliveryTicket = {
@@ -623,38 +618,11 @@ export type PublicationView = {
 
 // Progress of the tickets created from a problem (or its documents) in one tool.
 export type DeliveryStatusView = {
-  provider: "linear";
+  provider: DeliveryProvider;
   parent: { title: string; key: string | null; url: string | null; stateName: string | null; stateType: PublicationView["stateType"] } | null;
   tickets: { total: number; done: number; inProgress: number; notStarted: number; canceled: number };
   overall: "not_started" | "in_progress" | "done" | "canceled";
   updatedAt: string;
 };
 
-export const deliveryTicketSchema = z.object({
-  key: z.string().trim().min(1).max(40),
-  title: z.string().trim().min(1).max(250),
-  description: z.string().max(30_000),
-  acceptanceCriteria: z.array(z.string().trim().max(1_000)).max(30),
-  kind: z.enum(["story", "task", "bug"]),
-});
 
-export const deliveryPublishSchema = z.object({
-  action: z.literal("publish"),
-  provider: z.enum(["linear", "notion"]),
-  entityType: z.enum(["opportunity", "artifact"]),
-  entityId: z.string().uuid(),
-  approvalConfirmed: z.literal(true),
-  destination: z.object({
-    teamId: z.string().trim().max(100).optional(),
-    projectId: z.string().trim().max(100).optional(),
-    pageId: z.string().trim().max(100).optional(),
-  }),
-  plan: z.object({
-    priority: z.enum(["urgent", "high", "medium", "low"]),
-    parent: z.object({ title: z.string().trim().min(1).max(250), description: z.string().max(60_000) }),
-    children: z.array(deliveryTicketSchema).max(25),
-    document: z.object({ title: z.string().trim().min(1).max(250), markdown: z.string().max(200_000) }),
-  }),
-});
-
-export type DeliveryPublishInput = z.infer<typeof deliveryPublishSchema>;

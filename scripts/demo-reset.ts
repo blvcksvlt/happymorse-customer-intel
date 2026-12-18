@@ -1,36 +1,26 @@
-// Prepares or resets the shared "Try the demo" workspace with synthetic data.
+// Prepares or resets the template workspace that "Load sample data" in the Jira app copies from.
 //
-//   bun --env-file=.env scripts/demo-reset.ts --setup   # once: creates the Clerk demo user and workspace, prints their IDs
-//   bun --env-file=.env scripts/demo-reset.ts           # clears the demo workspace and loads the backlog and feedback in demo-data/
+//   bun --env-file=.env scripts/demo-reset.ts --setup   # once: prints IDs for a new template workspace
+//   bun --env-file=.env scripts/demo-reset.ts           # clears the template and loads the backlog and feedback in demo-data/
 //
-// Needs DATABASE_URL and CLERK_SECRET_KEY. The reset also needs DEMO_USER_ID and DEMO_ORGANIZATION_ID
-// (printed by --setup) and INNGEST_EVENT_KEY so the reloaded feedback is analyzed. Only the demo
-// workspace is touched: every delete is filtered by its organization ID.
+// Needs DATABASE_URL, DEMO_USER_ID and DEMO_ORGANIZATION_ID (printed by --setup), and INNGEST_EVENT_KEY so
+// the reloaded feedback is analyzed. Point FORGE_DEMO_TEMPLATE_ORGANIZATION_ID at the same workspace.
+// Only that workspace is touched: every delete is filtered by its organization ID.
 import { readFileSync } from "node:fs";
-import { createClerkClient } from "@clerk/backend";
-import { closeDatabase, getDatabase, schema, withAdminDatabase, withTenantDatabase } from "@happymorse/database";
-import { saveOnboardingProfile } from "@happymorse/database/onboarding";
+import { randomUUID } from "node:crypto";
+import { closeDatabase, withTenantDatabase } from "@happymorse/database";
 import { clearWorkspaceData } from "@happymorse/database/workspace-reset";
 import { feedbackInputSchema, importFeedback, importProductContext, productContextInputSchema, type FeedbackInput, type ProductContextInput } from "@happymorse/product-intelligence";
 import { enqueueFeedbackIntelligence, enqueueProductContext, enqueueWorkspaceClustering } from "@happymorse/workflows";
 
-const DEMO_EMAIL = process.env.DEMO_EMAIL ?? "demo@example.com";
 const DEMO_FEEDBACK = process.env.DEMO_FEEDBACK_CSV ?? new URL("../demo-data/field-service-feedback.csv", import.meta.url).pathname;
-// The demo company's product backlog, standing in for Linear so no integration is needed.
+// The demo company's product backlog, standing in for Jira issues until the Jira app creates them.
 const DEMO_BACKLOG = process.env.DEMO_BACKLOG_CSV ?? new URL("../demo-data/field-service-backlog.csv", import.meta.url).pathname;
 
-const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-
-async function setup() {
-  const existing = await clerk.users.getUserList({ emailAddress: [DEMO_EMAIL] });
-  const user = existing.data[0] ?? await clerk.users.createUser({
-    emailAddress: [DEMO_EMAIL], firstName: "Demo", lastName: "Judge", skipPasswordRequirement: true,
-  });
-  const memberships = await clerk.users.getOrganizationMembershipList({ userId: user.id });
-  const organization = memberships.data[0]?.organization
-    ?? await clerk.organizations.createOrganization({ name: "Wrenfield (demo)", createdBy: user.id });
-  console.log(`DEMO_USER_ID=${user.id}`);
-  console.log(`DEMO_ORGANIZATION_ID=${organization.id}`);
+// A workspace is just an ID: nothing has to exist before the reset fills it.
+function setup() {
+  console.log(`DEMO_USER_ID=demo-template`);
+  console.log(`DEMO_ORGANIZATION_ID=demo-${randomUUID()}`);
   console.log("Add both to your environment, then run this script again without --setup.");
 }
 
@@ -66,16 +56,6 @@ async function reset() {
   if (!userId || !organizationId) throw new Error("Set DEMO_USER_ID and DEMO_ORGANIZATION_ID (run with --setup first).");
 
   await clearWorkspaceData(organizationId);
-  // The demo user skips the invite gate and onboarding.
-  await withAdminDatabase(async () => {
-    const now = new Date();
-    await getDatabase().insert(schema.appUsers).values({ clerkUserId: userId, primaryEmail: DEMO_EMAIL, firstName: "Demo", lastName: "Judge", signedUpAt: now, accessGrantedAt: now })
-      .onConflictDoUpdate({ target: schema.appUsers.clerkUserId, set: { accessGrantedAt: now, status: "active", deletedAt: null } });
-  });
-  await saveOnboardingProfile({
-    organizationId, userId, role: "Product manager", goals: ["Prioritize customer problems"], feedbackSources: ["CSV import"],
-    companySize: "51-200", productType: "B2B SaaS", startingAction: "import-feedback",
-  });
 
   // The backlog goes in first, so arriving feedback can be matched to existing work.
   const backlog: ProductContextInput[] = parseCsv(readFileSync(DEMO_BACKLOG, "utf8")).map((row) => productContextInputSchema.parse(row));
@@ -95,7 +75,7 @@ async function reset() {
 }
 
 try {
-  if (process.argv.includes("--setup")) await setup();
+  if (process.argv.includes("--setup")) setup();
   else await reset();
 } finally {
   await closeDatabase();

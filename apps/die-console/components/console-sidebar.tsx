@@ -6,8 +6,6 @@ import { usePathname } from "next/navigation";
 
 const navigation: Array<{ label: string; href: string; icon: ConsoleIconName }> = [
   { label: "Overview", href: "/", icon: "overview" },
-  { label: "Users", href: "/users", icon: "users" },
-  { label: "Invite codes", href: "/invite-codes", icon: "invites" },
   { label: "Prompts", href: "/prompts", icon: "prompts" },
   { label: "Models", href: "/models", icon: "models" },
   { label: "Playground", href: "/playground", icon: "playground" },

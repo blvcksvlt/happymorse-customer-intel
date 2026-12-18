@@ -17,7 +17,7 @@ The single source of truth for Happy Morse visual design and reusable UI primiti
 - `src/components/primitives.tsx` — stable Happy Morse APIs backed by Carbon buttons, tags, fields, icon buttons, tiles, and toggles.
 - `src/components/icons.tsx` — the semantic Happy Morse icon map backed by Carbon Icons.
 
-The Happy Morse product imports `@happymorse/design-system/product.css` once. The DIE Console imports `@happymorse/design-system/die-app.css` once. Both application bodies carry the `cds--white` theme class. Do not add visual CSS inside an application or screen component. Add new patterns here and prefer Carbon components and tokens over one-off controls, colors, radii, or motion. Marketing-page styles are the sole exception and stay in `packages/landing-page`.
+The DIE Console imports `@happymorse/design-system/die-app.css` once, and its body carries the `cds--white` theme class. Do not add visual CSS inside an application or screen component. Add new patterns here and prefer Carbon components and tokens over one-off controls, colors, radii, or motion.
 
 The product palette is `#9ac5e5`, `#4fb19d`, `#edce7a`, `#c98c9a`, and `#e5c6c3`. Keep Carbon neutrals for text, surfaces, and borders; use the palette through the scoped role variables in `product-experience.css` and `carbon-console.css` so contrast and action hierarchy remain consistent.
 

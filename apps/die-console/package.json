@@ -10,7 +10,6 @@
     "generate-totp-secret": "bun scripts/generate-totp-secret.ts"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.9.15",
     "@happymorse/database": "workspace:*",
     "@happymorse/design-system": "workspace:*",
     "@happymorse/die": "workspace:*",

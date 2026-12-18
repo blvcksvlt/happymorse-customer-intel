@@ -1,4 +1,4 @@
-name: Challenge before you decide
+name: Checks
 
 on:
   pull_request:
@@ -14,10 +14,9 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun test
-        working-directory: packages/challenge
-      - run: bunx tsc --noEmit -p packages/challenge
+      - run: bun test packages apps
       - run: bunx tsc --noEmit -p apps/web
+      - run: bunx tsc --noEmit -p apps/die-console
       - name: Forge app uses the current scoring code
         run: bun scripts/sync-forge-shared.ts --check
 

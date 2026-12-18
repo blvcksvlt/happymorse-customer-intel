@@ -3,9 +3,8 @@ import { getOpportunityEvidence, ingestProductContext, type ProductContextInput 
 import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { linkWorkToOpportunity, recordExternalIssueState, type ExternalStateType } from "./publications";
-import { evidenceDemand } from "./linear";
 
-// Jira through the Happy Morse Forge app. Unlike Linear there is no OAuth connection here: the Forge
+// Jira through the Happy Morse Forge app. There is no OAuth connection here: the Forge
 // app reads and writes Jira as itself and sends issues to these functions after the Forge invocation
 // token is verified (apps/web/lib/forge-auth.ts). Each Jira site has its own workspace.
 
@@ -88,7 +87,7 @@ function jiraMetadata(issue: JiraIssue) {
 }
 
 /**
- * Saves Jira issues as existing work (Product Backlog), the same way a Linear sync does. Returns the
+ * Saves Jira issues as existing work (Product Backlog). Returns the
  * items and areas whose text changed, which the caller queues for embedding and matching.
  */
 export async function syncJiraIssues(issues: JiraIssue[], actor: ForgeActor, siteUrl: string) {
@@ -281,18 +280,10 @@ export async function listUnplannedProblems(organizationId: string, limit = 15) 
   return problems;
 }
 
-export async function getProblemWithEvidence(organizationId: string, opportunityId: string) {
-  const [row] = await getDatabase().select().from(schema.opportunities)
-    .where(and(eq(schema.opportunities.organizationId, organizationId), eq(schema.opportunities.id, opportunityId))).limit(1);
-  if (!row) throw new Error("That customer problem was not found.");
-  const evidence = await getOpportunityEvidence(organizationId, row.id);
-  return { problem: toProblem(row), evidence: evidence.map((item) => toEvidence({ ...item, confidence: item.confidence ?? null }, "problem")) };
-}
-
 /**
  * Records a Jira issue the Forge app created for a customer problem: the issue becomes existing work
- * linked to the problem, so later reports about it attach to the issue instead of a new problem. One
- * publication row per problem, so creating again is refused instead of making a duplicate.
+ * linked to the problem, so later reports about it attach to the issue instead of a new problem. A
+ * publication row records it, so its Jira status shows on the problem.
  */
 export async function recordJiraIssueForProblem(input: { actor: ForgeActor; opportunityId: string; issue: JiraIssue; siteUrl: string }) {
   const { actor } = input;
@@ -310,16 +301,6 @@ export async function recordJiraIssueForProblem(input: { actor: ForgeActor; oppo
     url: input.siteUrl ? issueUrl(input.siteUrl, input.issue.key) : null, contextItemId: item.id, createdByUserId: actor.userId,
   }).onConflictDoNothing();
   return { contextItemId: item.id, indexItemIds: synced.indexItemIds };
-}
-
-/** The Jira issue already created for a problem, so the app never creates a second one. */
-export async function existingJiraIssueForProblem(organizationId: string, opportunityId: string) {
-  const [row] = await getDatabase().select().from(schema.externalPublications).where(and(
-    eq(schema.externalPublications.organizationId, organizationId), eq(schema.externalPublications.provider, provider),
-    eq(schema.externalPublications.entityType, "opportunity"), eq(schema.externalPublications.entityId, opportunityId),
-    eq(schema.externalPublications.status, "created"),
-  )).limit(1);
-  return row ? { issueId: row.externalId, key: row.externalKey, url: row.url } : null;
 }
 
 /** Demo backlog items that do not have a Jira issue yet, for the Forge app to create in the chosen project. */
@@ -348,26 +329,5 @@ export async function attachBacklogToJira(organizationId: string, links: Array<{
   return attached;
 }
 
-/** The Jira app posted customer evidence as a comment on a Jira issue; remember what was shared. */
-export async function recordJiraEvidencePushed(input: { organizationId: string; userId: string; contextItemId: string; commentId?: string | null }) {
-  const db = getDatabase();
-  const [item] = await db.select({ id: schema.productContextItems.id, url: schema.productContextItems.url }).from(schema.productContextItems).where(and(
-    eq(schema.productContextItems.organizationId, input.organizationId),
-    eq(schema.productContextItems.id, input.contextItemId),
-    eq(schema.productContextItems.source, provider),
-  )).limit(1);
-  if (!item) throw new Error("This Jira issue is not in Happy Morse");
-  const demand = await evidenceDemand({ organizationId: input.organizationId, contextItemId: item.id });
-  if (demand.feedbackCount === 0) throw new Error("No customer evidence is linked to this issue yet");
-  const pushed = {
-    commentId: input.commentId ?? null, pushedAt: new Date().toISOString(), pushedByUserId: input.userId,
-    feedbackCount: demand.feedbackCount, accountCount: demand.accountCount, totalArr: demand.totalArr,
-  };
-  await db.update(schema.productContextItems).set({
-    metadata: sql`${schema.productContextItems.metadata} || ${JSON.stringify({ happymorseEvidence: pushed })}::jsonb`,
-    updatedAt: new Date(),
-  }).where(and(eq(schema.productContextItems.organizationId, input.organizationId), eq(schema.productContextItems.id, item.id)));
-  return { ...pushed, url: item.url };
-}
 
 export { jiraFeedbackCompany, jiraFeedbackDetails, jiraFeedbackRows, jiraFeedbackSchema, type JiraFeedback } from "./jira-feedback";
