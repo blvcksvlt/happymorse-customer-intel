@@ -1002,7 +1002,7 @@ export async function createDecision(input: {
   return created;
 }
 
-const citationRules = "Cite supporting evidence inline using its citation key in square brackets, e.g. [E1] for customer feedback, [W1] for linked work, [D1] for prior decisions. Every requirement, goal, problem statement, success measure, and user story must cite at least one key. Never invent keys. Anything not supported by a citation belongs under Open Questions.";
+const citationRules = "Cite supporting evidence inline using its citation key in square brackets, e.g. [E1] for customer feedback, [W1] for linked work, [D1] for prior decisions. Every requirement, goal, problem statement, success measure, and user story must cite at least one key. Do not cite in Context, Non-goals, Risks, Assumptions or Open Questions. Never invent keys. Anything not supported by a citation belongs under Open Questions. Never draw charts, graphs or diagrams with characters such as █ or inside code blocks: when numbers are worth comparing, use a short Markdown table.";
 
 // Numbered citations let every claim in a generated artifact be traced to a real customer or record.
 async function artifactEvidence(organizationId: string, opportunityId: string) {

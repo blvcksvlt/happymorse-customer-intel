@@ -1,5 +1,7 @@
 import {
+  documentMarkdown,
   parseMarkdown,
+  type DocumentCitation,
   type MarkdownBlock,
   type MarkdownInline,
   type MarkdownList,
@@ -8,7 +10,7 @@ import {
 // Builds the PDF and Word versions of a Happy Morse document. Shared by the web app (which saves them in
 // the browser) and the Jira app's download links (which the server sends as files).
 
-export type ExportCitation = { kind: "feedback" | "work" | "decision"; id: string; label: string; detail: string; quote?: string; url?: string | null };
+export type ExportCitation = DocumentCitation;
 export type ExportInput = { title: string; subtitle: string; markdown: string; citations?: Record<string, ExportCitation> };
 
 export function safeFilename(title: string) {
@@ -27,8 +29,9 @@ export function stripInternalAppLinks(markdown: string) {
     .trim();
 }
 
-export function exportBlocks(markdown: string, title: string) {
-  const blocks = parseMarkdown(stripInternalAppLinks(markdown));
+/** The document as readers see it (see documentMarkdown), as blocks, without a repeated title. */
+export function exportBlocks(markdown: string, title: string, citations: ExportInput["citations"] = {}) {
+  const blocks = parseMarkdown(documentMarkdown(stripInternalAppLinks(markdown), citations));
   if (blocks[0]?.type === "heading" && blocks[0].level === 1 && inlineText(blocks[0].inline).trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase()) return blocks.slice(1);
   return blocks;
 }
@@ -101,7 +104,7 @@ export async function buildArtifactPdf(input: ExportInput) {
   pdf.setProperties({ title: input.title, subject: input.subtitle, creator: "Happy Morse" });
   text(input.title, { size: 24, style: "bold", color: [20, 53, 47], after: 6, lineHeight: 1.2 });
   text(input.subtitle, { size: 9.5, style: "bold", color: [70, 91, 87], after: 24 });
-  for (const block of exportBlocks(input.markdown, input.title)) {
+  for (const block of exportBlocks(input.markdown, input.title, input.citations)) {
     if (block.type === "heading") text(inlineText(block.inline), { size: block.level <= 2 ? 16 : block.level === 3 ? 13 : 11, style: "bold", color: [20, 53, 47], after: block.level <= 2 ? 10 : 7 });
     else if (block.type === "paragraph") text(inlineText(block.inline));
     else if (block.type === "quote") text(inlineText(block.inline), { style: "italic", color: [70, 91, 87], indent: 16, after: 10 });
@@ -109,15 +112,6 @@ export async function buildArtifactPdf(input: ExportInput) {
     else if (block.type === "rule") y += 10;
     else if (block.type === "table") table(block);
     else list(block);
-  }
-  const citations = Object.entries(input.citations ?? {});
-  if (citations.length) {
-    text("Evidence", { size: 16, style: "bold", color: [20, 53, 47], after: 10 });
-    citations.forEach(([key, citation]) => {
-      text(`[${key}] ${citation.label}`, { style: "bold", after: 2 });
-      text(citation.detail, { size: 9.5, color: [70, 91, 87], indent: 12, after: citation.quote ? 3 : 9 });
-      if (citation.quote) text(`“${citation.quote}”`, { size: 9.5, style: "italic", color: [70, 91, 87], indent: 12, after: 9 });
-    });
   }
   return pdf;
 }
@@ -130,11 +124,12 @@ export async function buildArtifactDocx(input: ExportInput) {
   const border = { style: BorderStyle.SINGLE, size: 1, color: "D9D9D9" };
   const cellBorders = { top: border, bottom: border, left: border, right: border };
   const runs = (parts: MarkdownInline[], color = "202B29") => parts.map((part) => new TextRun({
-    text: part.type === "citation" ? `[${part.text}]` : part.text,
-    bold: part.type === "strong" || part.type === "citation",
+    text: part.text,
+    bold: part.type === "strong",
     italics: part.type === "em",
+    superScript: part.type === "citation",
     font: part.type === "code" ? "Aptos Mono" : "Aptos",
-    color: part.type === "citation" ? ink : color,
+    color: part.type === "citation" || part.type === "link" ? ink : color,
     size: 22,
   }));
   const children: Array<InstanceType<typeof Paragraph> | InstanceType<typeof Table>> = [];
@@ -152,7 +147,7 @@ export async function buildArtifactDocx(input: ExportInput) {
       if (item.children) appendList(item.children, depth + 1);
     });
   }
-  for (const block of exportBlocks(input.markdown, input.title)) {
+  for (const block of exportBlocks(input.markdown, input.title, input.citations)) {
     if (block.type === "heading") {
       const heading = block.level <= 2 ? HeadingLevel.HEADING_1 : block.level === 3 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3;
       children.push(new Paragraph({ heading, spacing: { before: 260, after: 120 }, keepNext: true, children: [new TextRun({ text: inlineText(block.inline), bold: true, color: "000000", font: "Aptos Display", size: block.level <= 2 ? 30 : block.level === 3 ? 26 : 23 })] }));
@@ -165,8 +160,9 @@ export async function buildArtifactDocx(input: ExportInput) {
       const makeRow = (row: MarkdownInline[][], header: boolean, index: number) => new TableRow({ tableHeader: header, cantSplit: true, children: Array.from({ length: columns }, (_, column) => {
         const parts = row[column] ?? [];
         const cellRuns = header ? parts.map((part) => new TextRun({
-          text: part.type === "citation" ? `[${part.text}]` : part.text,
+          text: part.text,
           bold: true,
+          superScript: part.type === "citation",
           italics: part.type === "em",
           font: part.type === "code" ? "Aptos Mono" : "Aptos",
           color: "FFFFFF",
@@ -184,15 +180,6 @@ export async function buildArtifactDocx(input: ExportInput) {
       children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [makeRow(block.header, true, 0), ...block.rows.map((row, index) => makeRow(row, false, index))] }));
       children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
     } else appendList(block);
-  }
-  const citations = Object.entries(input.citations ?? {});
-  if (citations.length) {
-    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 140 }, keepNext: true, children: [new TextRun({ text: "Evidence", bold: true, color: "000000", font: "Aptos Display", size: 30 })] }));
-    citations.forEach(([key, citation]) => {
-      children.push(new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: `[${key}] ${citation.label}`, bold: true, color: ink, font: "Aptos", size: 21 })] }));
-      children.push(new Paragraph({ indent: { left: 260 }, spacing: { after: citation.quote ? 60 : 160 }, children: [new TextRun({ text: citation.detail, color: muted, font: "Aptos", size: 20 })] }));
-      if (citation.quote) children.push(new Paragraph({ indent: { left: 260 }, spacing: { after: 160 }, children: [new TextRun({ text: `“${citation.quote}”`, italics: true, color: muted, font: "Aptos", size: 20 })] }));
-    });
   }
   const document = new Document({ creator: "Happy Morse", title: wordTitle, sections: [{
     properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } } },

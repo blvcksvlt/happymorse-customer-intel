@@ -93,7 +93,7 @@ export function artifactContentToMarkdown(raw: string, fallbackTitle?: string) {
   return /^```(?:markdown|md)/i.test(trimmed) ? unfenced : trimmed;
 }
 
-export type MarkdownInline = { type: "text" | "strong" | "em" | "code" | "citation"; text: string };
+export type MarkdownInline = { type: "text" | "strong" | "em" | "code" | "citation" | "link"; text: string; href?: string };
 export type MarkdownListItem = { inline: MarkdownInline[]; children: MarkdownList | null };
 export type MarkdownList = { type: "list"; ordered: boolean; items: MarkdownListItem[] };
 export type MarkdownBlock =
@@ -107,12 +107,15 @@ export type MarkdownBlock =
 
 export function parseInline(text: string): MarkdownInline[] {
   const parts: MarkdownInline[] = [];
-  const pattern = /(\[(?:E|W|D)\d+\]|`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+  const pattern = /(\[[^\]^][^\]]*\]\(https?:\/\/[^)\s]+\)|\[\^[\d,]+\]|\[(?:E|W|D)\d+\]|`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index! > last) parts.push({ type: "text", text: text.slice(last, match.index) });
     const token = match[0];
-    if (/^\[(E|W|D)\d+\]$/.test(token)) parts.push({ type: "citation", text: token.slice(1, -1) });
+    const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(token);
+    if (link) parts.push({ type: "link", text: link[1]!, href: link[2]! });
+    else if (token.startsWith("[^")) parts.push({ type: "citation", text: token.slice(2, -1) });
+    else if (/^\[(E|W|D)\d+\]$/.test(token)) parts.push({ type: "citation", text: token.slice(1, -1) });
     else if (token.startsWith("`")) parts.push({ type: "code", text: token.slice(1, -1) });
     else if (token.startsWith("**") || token.startsWith("__")) parts.push({ type: "strong", text: token.slice(2, -2) });
     else parts.push({ type: "em", text: token.slice(1, -1) });
@@ -210,7 +213,8 @@ function inlineHtml(parts: MarkdownInline[]) {
   return parts.map((part) => {
     const text = escapeHtml(part.text);
     return part.type === "strong" ? `<strong>${text}</strong>` : part.type === "em" ? `<em>${text}</em>` : part.type === "code" ? `<code>${text}</code>`
-      : part.type === "citation" ? `<sup class="citation">[${text}]</sup>` : text;
+      : part.type === "citation" ? `<sup class="citation">${text}</sup>`
+        : part.type === "link" && part.href ? `<a href="${escapeHtml(part.href)}">${text}</a>` : text;
   }).join("");
 }
 
@@ -264,4 +268,93 @@ export function annotateUncitedClaims(markdown: string) {
     return annotated.join("\n");
   }
   return [...annotated, "", "## Open Questions", ...questions].join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+// How a document is shown and exported: charts drawn with block characters become tables, and the
+// [E1]-style evidence keys become small numbers that point to a Sources list at the end.
+
+export type DocumentCitation = { kind: "feedback" | "work" | "decision"; id: string; label: string; detail: string; quote?: string | null; url?: string | null };
+
+const chartGlyphs = /[\u2580-\u259F\u25A0\u25AA\u25AC]{2,}|[\u2580-\u259F]/;
+const chartRow = /^\s*(?:\d+[.)]\s+)?(.*?)\s*[\u2580-\u259F\u25A0\u25AA\u25AC]+\s*(.*?)\s*$/;
+const chartCaption = /^\s*each (?:block|bar|square|character)s? (?:represents?|equals?|is)\b/i;
+
+function chartTable(rows: string[]) {
+  const cells = rows.map((row) => chartRow.exec(row)).filter((match): match is RegExpExecArray => Boolean(match && match[1]))
+    .map((match) => [match[1]!.replace(/\|/g, "/"), match[2]!.replace(/\|/g, "/")] as const);
+  if (cells.length === 0) return [];
+  const money = cells.every(([, value]) => /^[$€£¥]/.test(value));
+  return [`| Item | ${money ? "Amount" : "Count"} |`, "| --- | --- |", ...cells.map(([label, value]) => `| ${label} | ${value || "–"} |`)];
+}
+
+/** Charts the AI drew with block characters (█) only print as broken text, so each becomes a two-column table. */
+export function textChartsToTables(markdown: string) {
+  const lines = markdown.split("\n");
+  const out: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (line.trim().startsWith("```")) {
+      let end = index + 1;
+      while (end < lines.length && !lines[end]!.trim().startsWith("```")) end += 1;
+      const body = lines.slice(index + 1, end).filter((row) => row.trim());
+      if (body.length && body.every((row) => chartGlyphs.test(row))) {
+        out.push(...chartTable(body));
+        index = end;
+        continue;
+      }
+      out.push(...lines.slice(index, end + 1));
+      index = end;
+      continue;
+    }
+    if (chartGlyphs.test(line) && !line.trim().startsWith("|")) {
+      const rows: string[] = [];
+      while (index < lines.length && chartGlyphs.test(lines[index]!)) rows.push(lines[index++]!);
+      index -= 1;
+      out.push(...chartTable(rows));
+      continue;
+    }
+    if (chartCaption.test(line)) continue;
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
+/** Sections that describe or ask rather than claim, where an evidence number proves nothing. */
+const uncitedSections = /context|background|overview|non[- ]?goal|out of scope|risk|open question|assumption|dependenc/i;
+const citationRun = /(?:\s*\[(?:E|W|D)\d+\])+/g;
+
+function sourceLine(citation: DocumentCitation) {
+  const clean = (value: string) => value.replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim();
+  const title = citation.url ? `[${clean(citation.label)}](${citation.url})` : `**${clean(citation.label)}**`;
+  const quote = citation.quote ? ` · “${clean(citation.quote)}”` : "";
+  return `${title} · ${clean(citation.detail)}${quote}`;
+}
+
+/**
+ * The document as people read it, in the app, in Jira, and as PDF or Word: no text charts, evidence
+ * numbered in the order it is first cited (only on claims), and a Sources list with what each number is.
+ */
+export function documentMarkdown(markdown: string, citations: Record<string, DocumentCitation> = {}) {
+  const order: string[] = [];
+  let section = "";
+  let fenced = false;
+  const body = textChartsToTables(markdown).split("\n").map((line) => {
+    if (line.trim().startsWith("```")) { fenced = !fenced; return line; }
+    if (fenced) return line;
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) { section = heading[2]!; return line.replace(citationRun, ""); }
+    const cite = !uncitedSections.test(section);
+    return line.replace(citationRun, (run) => {
+      if (!cite) return "";
+      const numbers = [...run.matchAll(/\[((?:E|W|D)\d+)\]/g)].map((match) => match[1]!).filter((key) => citations[key]).map((key) => {
+        if (!order.includes(key)) order.push(key);
+        return order.indexOf(key) + 1;
+      });
+      const unique = [...new Set(numbers)].sort((a, b) => a - b);
+      return unique.length ? `[^${unique.join(",")}]` : "";
+    }).replace(/\s+$/, "");
+  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (order.length === 0) return body;
+  return `${body}\n\n## Sources\n\n${order.map((key, index) => `${index + 1}. ${sourceLine(citations[key]!)}`).join("\n")}\n`;
 }
