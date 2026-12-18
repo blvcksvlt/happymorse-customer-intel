@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from "react";
-import { Box, EmptyState, Heading, Inline, LineChart, Pressable, Select, SectionMessage, Stack, StackBarChart, Text, xcss } from "@forge/react";
+import { Box, DatePicker, EmptyState, Heading, HorizontalStackBarChart, Inline, Label, LineChart, Pressable, Select, SectionMessage, Stack, Text, xcss } from "@forge/react";
 import { useWorkspace } from "./workspace";
-import { allReports, changeText, compareWindows, decisionSpeed, decisionSpeedRows, demandRows, growingProblems, periods, planningRows, problemLines, windowOptions, type WindowKey } from "./analytics";
+import { allReports, buckets, changeText, compareCompanies, compareRange, dayValue, demandRows, growingProblems, growthRows, rangeFor, rangeOptions, type RangeKey } from "./analytics";
 import { plural } from "./format";
 import { Btn, PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
 
-// Home: is customer demand rising, which problems are growing, is planning keeping up, and how fast
-// the team decides. Every chart is a trend over time, drawn with Atlassian charts.
+// Home: what needs a decision, and how customer demand changed over the chosen dates, compared with
+// the same number of days just before. Charts are Atlassian charts.
 
-const chartColumn = xcss({ flexGrow: 1, minWidth: "360px" });
 const kpi = xcss({ padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", minWidth: "220px", flexGrow: 1 });
+const dateBox = xcss({ width: "160px" });
 
 function greeting() {
   const hour = new Date().getHours();
@@ -25,35 +25,34 @@ function Empty({ message, action, onAction }: { message: string; action?: string
   );
 }
 
-const days = (value: number | null) => value === null ? "–" : value < 1 ? "Under a day" : plural(Math.round(value), "day");
-
 export function HomePage() {
   const { snapshot, request, refresh, navigate, user } = useWorkspace();
-  const [windowKey, setWindowKey] = useState<WindowKey>("12w");
-  const buckets = useMemo(() => periods(windowKey), [windowKey]);
+  const [rangeKey, setRangeKey] = useState<RangeKey>("30d");
+  const [from, setFrom] = useState(() => dayValue(Date.now() - 13 * 86_400_000));
+  const [to, setTo] = useState(() => dayValue(Date.now()));
+  const range = useMemo(() => rangeFor(rangeKey, new Date(), { from, to }), [rangeKey, from, to]);
+  const periods = useMemo(() => range ? buckets(range) : [], [range]);
   const reports = useMemo(() => allReports(snapshot), [snapshot]);
-  const demand = useMemo(() => demandRows(reports, buckets), [reports, buckets]);
-  const growing = useMemo(() => growingProblems(snapshot.opportunities), [snapshot]);
-  const lines = useMemo(() => problemLines(snapshot.opportunities, growing.slice(0, 4).map((item) => item.id), buckets), [snapshot, growing, buckets]);
-  const planning = useMemo(() => planningRows(snapshot.opportunities, buckets), [snapshot, buckets]);
-  const speedRows = useMemo(() => decisionSpeedRows(snapshot, buckets), [snapshot, buckets]);
-  const speed = useMemo(() => decisionSpeed(snapshot), [snapshot]);
-  const recentReports = compareWindows(reports.map((item) => item.occurredAt));
+  const demand = useMemo(() => demandRows(reports, periods), [reports, periods]);
+  const growing = useMemo(() => range ? growingProblems(snapshot.opportunities, range) : [], [snapshot, range]);
+  const growth = useMemo(() => growthRows(growing.slice(0, 6)), [growing]);
+  const newReports = range ? compareRange(reports.map((item) => item.occurredAt), range) : null;
+  const companies = range ? compareCompanies(reports, range) : null;
   const hasDemand = demand.some((row) => row.value > 0);
-  const hasPlanning = planning.some((row) => row.reports > 0);
   const setupNeeded = snapshot.feedback.length === 0 || snapshot.productContext.length === 0;
-  const period = windowOptions.find((item) => item.value === windowKey)!.label.toLowerCase();
+  const during = range ? (rangeKey === "custom" ? `from ${range.label}` : `in ${range.label}`) : "";
+  const today = dayValue(Date.now());
 
   const kpis = [
     { label: "Needs your decision", value: String(snapshot.decisionCards.length), note: snapshot.decisionCards.length === 0 ? "Nothing waiting" : "Open questions in the inbox", route: "inbox" as const },
-    { label: "New reports, last 28 days", value: String(recentReports.recent), note: changeText(recentReports.change, recentReports.previous), route: "feedback" as const },
-    { label: "Growing problems", value: String(growing.length), note: "More companies reporting than the 28 days before", route: "problems" as const },
-    { label: "Time to decide, last 90 days", value: days(speed.recent), note: speed.previous === null ? "Median from first report to decision" : `${days(speed.previous)} in the 90 days before`, route: "history" as const },
+    { label: "New reports", value: newReports ? String(newReports.recent) : "–", note: newReports ? changeText(newReports.change, newReports.previous) : "Choose a date range", route: "feedback" as const },
+    { label: "Companies reporting", value: companies ? String(companies.recent) : "–", note: companies ? changeText(companies.change, companies.previous) : "Choose a date range", route: "feedback" as const },
+    { label: "Growing problems", value: range ? String(growing.length) : "–", note: "More companies than the period before", route: "problems" as const },
   ];
 
   return (
     <Stack space="space.300">
-      <PageHeader title="Home" description={`${greeting()}, ${user.name.split(" ")[0]}. How customer demand is changing, and whether your plans keep up.`} />
+      <PageHeader title="Home" description={`${greeting()}, ${user.name.split(" ")[0]}. What needs your decision, and how customer demand is changing.`} />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {setupNeeded ? (
         <SectionMessage appearance="discovery" title="Finish setting up Happy Morse">
@@ -78,51 +77,43 @@ export function HomePage() {
           </Pressable>
         ))}
       </Inline>
-      <Inline spread="space-between" alignBlock="end">
+      <Inline spread="space-between" alignBlock="end" shouldWrap space="space.200">
         <Stack space="space.050">
           <Heading size="medium">Trends</Heading>
-          <Text size="small" color="color.text.subtle">{`Each chart shows the ${period}, ${windowKey === "12w" ? "week by week" : "month by month"}.`}</Text>
+          <Text size="small" color="color.text.subtle">{range ? `Customer demand ${during}, compared with the same number of days before.` : "Choose a start and end date."}</Text>
         </Stack>
-        <Box xcss={filterBox}>
-          <Select options={windowOptions} value={windowOptions.find((item) => item.value === windowKey)} onChange={(value: { value: WindowKey } | null) => setWindowKey(value?.value ?? "12w")} />
-        </Box>
+        <Inline space="space.100" alignBlock="end">
+          {rangeKey === "custom" ? <>
+            <Box xcss={dateBox}><Stack space="space.050"><Label labelFor="home-from">From</Label><DatePicker id="home-from" value={from} maxDate={to || today} onChange={(value: string) => setFrom(value)} /></Stack></Box>
+            <Box xcss={dateBox}><Stack space="space.050"><Label labelFor="home-to">To</Label><DatePicker id="home-to" value={to} minDate={from} maxDate={today} onChange={(value: string) => setTo(value)} /></Stack></Box>
+          </> : null}
+          <Box xcss={filterBox}>
+            <Stack space="space.050">
+              <Label labelFor="home-range">Date range</Label>
+              <Select inputId="home-range" options={rangeOptions} value={rangeOptions.find((item) => item.value === rangeKey)} onChange={(value: { value: RangeKey } | null) => setRangeKey(value?.value ?? "30d")} />
+            </Stack>
+          </Box>
+        </Inline>
       </Inline>
 
-      <Section title="Customer demand" description="New customer reports, and how many different companies sent them. Rising lines mean more customers are telling you something.">
+      <Section title="Customer demand" description="How many customer reports arrived each day, and how many different companies sent them. When companies rise with reports, the demand is spreading, not one loud customer.">
         {hasDemand
           ? <LineChart data={demand} xAccessor="period" yAccessor="value" colorAccessor="series" height={260} />
-          : <Empty message={`No customer reports in the ${period}.`} action="View feedback" onAction={() => navigate("feedback")} />}
+          : <Empty message={range ? `No customer reports ${during}.` : "Choose a date range to see demand."} action="View feedback" onAction={() => navigate("feedback")} />}
       </Section>
 
-      <Inline space="space.200" shouldWrap alignBlock="start">
-        <Box xcss={chartColumn}>
-          <Section title="Growing problems" description="The problems more companies reported in the last 28 days than in the 28 days before, and their reports over time.">
-            {growing.length === 0
-              ? <Empty message="No problem is growing right now." action="View problems" onAction={() => navigate("problems")} />
-              : <Stack space="space.150">
-                <LineChart data={lines} xAccessor="period" yAccessor="reports" colorAccessor="problem" height={240} />
-                {growing.slice(0, 4).map((item) => (
-                  <Inline key={item.id} space="space.100" alignBlock="center" spread="space-between">
-                    <TitleLink onClick={() => navigate("problems", item.id)}>{item.title}</TitleLink>
-                    <Text size="small" color="color.text.subtle">{`${plural(item.recent, "company", "companies")} (was ${item.previous})`}</Text>
-                  </Inline>
-                ))}
-              </Stack>}
-          </Section>
-        </Box>
-        <Box xcss={chartColumn}>
-          <Section title="Is planning keeping up?" description="New reports on problems you committed to or have Jira work for, against problems with no plan yet. A growing grey share means demand is outrunning your plans.">
-            {hasPlanning
-              ? <StackBarChart data={planning} xAccessor="period" yAccessor="reports" colorAccessor="status" height={260} />
-              : <Empty message={`No reports on customer problems in the ${period}.`} action="View problems" onAction={() => navigate("problems")} />}
-          </Section>
-        </Box>
-      </Inline>
-
-      <Section title="Time to decide" description="Median days from a problem’s first customer report to your decision, for the decisions made in each period. Lower is faster.">
-        {speedRows.length === 0
-          ? <Empty message={`No decisions in the ${period}.`} action="Open Decision Inbox" onAction={() => navigate("inbox")} />
-          : <LineChart data={speedRows.map((row) => ({ ...row, series: "Median days" }))} xAccessor="period" yAccessor="days" colorAccessor="series" height={220} />}
+      <Section title="Growing problems" description="Problems more companies reported than in the period before. Each bar is the companies reporting it now: new ones, and ones that also reported it before.">
+        {growing.length === 0
+          ? <Empty message={range ? `No problem grew ${during}.` : "Choose a date range to see growing problems."} action="View problems" onAction={() => navigate("problems")} />
+          : <Stack space="space.150">
+            <HorizontalStackBarChart data={growth} xAccessor="problem" yAccessor="companies" colorAccessor="kind" height={Math.max(160, growing.slice(0, 6).length * 56 + 80)} />
+            {growing.slice(0, 6).map((item) => (
+              <Inline key={item.id} space="space.100" alignBlock="center" spread="space-between">
+                <TitleLink onClick={() => navigate("problems", item.id)}>{item.title}</TitleLink>
+                <Text size="small" color="color.text.subtle">{`${plural(item.recent, "company", "companies")}, was ${item.previous}`}</Text>
+              </Inline>
+            ))}
+          </Stack>}
       </Section>
       {snapshot.feedback.length === 0 && snapshot.opportunities.length === 0 ? <EmptyState header="No customer feedback yet" description="Once reports arrive from Jira, Happy Morse analyzes them, groups them into problems and shows how demand changes here." /> : null}
     </Stack>
