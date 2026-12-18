@@ -10,10 +10,11 @@ import { ProblemsPage } from "./problems";
 import { BacklogPage } from "./backlog";
 import { HistoryPage } from "./history";
 import { ArtifactsPage } from "./documents";
+import { SettingsPage } from "./settings";
 import { Btn, NoticeBar } from "./ui";
 
 // Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Customer Problems,
-// Product Backlog, Decision History) as one Jira app with Jira's own sidebar, built from Atlassian
+// Product Backlog, Artifacts, Decision History, Settings) as one Jira app with Jira's own sidebar, built from Atlassian
 // components. The Happy Morse service does the analysis; this page shows it and acts on it.
 
 const page = xcss({ paddingBlock: "space.300", paddingInline: "space.400", maxWidth: "1280px" });
@@ -77,7 +78,8 @@ function App() {
               : route === "backlog" ? <BacklogPage selectedId={id} />
                 : route === "artifacts" ? <ArtifactsPage selectedId={id} />
                   : route === "history" ? <HistoryPage />
-                  : <HomePage />}
+                    : route === "settings" ? <SettingsPage />
+                      : <HomePage />}
       </Box>
     </WorkspaceContext.Provider>
   );

@@ -1,122 +1,135 @@
-import type { OpportunityView, ProductContextItemView, WorkspaceSnapshot } from "../../shared/contracts";
+import type { FeedbackView, OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 
-// The Home analytics, computed the way the web app computes them, as rows for Atlassian charts.
+// The Home trends, as rows for Atlassian charts. Every chart answers "is it getting better or worse?":
+// demand over time, which problems are growing, whether planning keeps up with demand, and how fast
+// decisions are made. Pure functions, so they are unit-tested without Jira.
 
 const dayMs = 86_400_000;
 
-export type RangeKey = "7d" | "28d" | "90d" | "year" | "all";
-export type DateRange = { key: RangeKey; label: string; start: number | null; end: number | null };
-
-export const rangeOptions: Array<{ value: RangeKey; label: string }> = [
-  { value: "7d", label: "Last 7 days" },
-  { value: "28d", label: "Last 28 days" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "year", label: "This year" },
-  { value: "all", label: "All time" },
+export type WindowKey = "12w" | "6m" | "12m";
+export const windowOptions: Array<{ value: WindowKey; label: string }> = [
+  { value: "12w", label: "Last 12 weeks" },
+  { value: "6m", label: "Last 6 months" },
+  { value: "12m", label: "Last 12 months" },
 ];
 
-export function dateRange(key: RangeKey, now = new Date()): DateRange {
-  const label = rangeOptions.find((item) => item.value === key)!.label;
-  if (key === "all") return { key, label, start: null, end: null };
+export type Period = { label: string; start: number; end: number };
+
+/** Weekly periods for 12 weeks, monthly ones for 6 or 12 months; the last one ends today. */
+export function periods(key: WindowKey, now = new Date()): Period[] {
   const end = new Date(now);
   end.setHours(23, 59, 59, 999);
-  const start = new Date(now);
-  if (key === "year") start.setMonth(0, 1);
-  else start.setDate(start.getDate() - (key === "7d" ? 7 : key === "28d" ? 28 : 90) + 1);
-  start.setHours(0, 0, 0, 0);
-  return { key, label, start: start.getTime(), end: end.getTime() };
-}
-
-function within(value: string | null | undefined, range: DateRange) {
-  if (!value) return false;
-  const time = new Date(value).getTime();
-  if (Number.isNaN(time)) return false;
-  return (range.start === null || time >= range.start) && (range.end === null || time <= range.end);
-}
-
-/** The workspace limited to evidence and decisions from the period (work stages stay current). */
-export function snapshotForRange(snapshot: WorkspaceSnapshot, range: DateRange): WorkspaceSnapshot {
-  if (range.start === null && range.end === null) return snapshot;
-  const feedback = snapshot.feedback.filter((item) => within(item.occurredAt, range));
-  const opportunities = snapshot.opportunities.flatMap((item) => {
-    const supportingFeedback = item.supportingFeedback.filter((evidence) => within(evidence.occurredAt, range));
-    if (supportingFeedback.length === 0) return [];
-    const affectedAccounts = [...new Set(supportingFeedback.map((evidence) => evidence.company).filter(Boolean))];
-    const totalArr = [...new Map(supportingFeedback.filter((evidence) => evidence.arr !== null).map((evidence) => [evidence.company, evidence.arr ?? 0])).values()].reduce((sum, value) => sum + value, 0);
-    const share = supportingFeedback.length / Math.max(1, item.supportingFeedback.length);
-    return [{ ...item, supportingFeedback, feedbackCount: supportingFeedback.length, affectedAccounts, totalArr, impactScore: item.impactScore * share }];
-  });
-  const byWork = new Map<string, typeof feedback>();
-  feedback.forEach((item) => item.matchedContext.forEach((context) => byWork.set(context.id, [...(byWork.get(context.id) ?? []), item])));
-  const productContext = snapshot.productContext.map((item) => {
-    const matches = byWork.get(item.id) ?? [];
-    const accounts = [...new Map(matches.map((match) => [match.company, match.account?.arr ?? 0])).entries()];
-    return { ...item, feedbackCount: matches.length, affectedAccounts: accounts.map(([company]) => company), demand: { ...item.demand, accountCount: accounts.length, totalArr: accounts.reduce((sum, [, arr]) => sum + arr, 0), lastEvidenceAt: matches.map((match) => match.occurredAt).sort().at(-1) ?? null, newDemandSinceCompletion: item.demand.completed ? matches.length : 0 } };
-  });
-  return {
-    ...snapshot,
-    feedback,
-    opportunities,
-    inbox: opportunities.filter((item) => item.inboxState),
-    decisionCards: snapshot.decisionCards.filter((item) => within(item.occurredAt, range)),
-    matchReviews: snapshot.matchReviews.filter((item) => within(item.createdAt, range)),
-    decisions: snapshot.decisions.filter((item) => within(item.createdAt, range)),
-    productContext,
-  };
-}
-
-/** Distinct companies per interval for the four most-reported problems. */
-export function problemTrendRows(opportunities: OpportunityView[], range: DateRange) {
-  const problems = opportunities.filter((item) => item.supportingFeedback.length > 0).sort((a, b) => b.feedbackCount - a.feedbackCount).slice(0, 4);
-  if (problems.length === 0) return { rows: [] as Array<{ period: string; problem: string; companies: number }>, problems };
-  const times = problems.flatMap((problem) => problem.supportingFeedback.map((item) => new Date(item.occurredAt).getTime())).filter(Number.isFinite);
-  const domainStart = range.start ?? Math.min(...times);
-  const domainEnd = range.end ?? Math.max(...times);
-  const span = Math.max(dayMs, domainEnd - domainStart + 1);
-  const count = Math.min(8, Math.max(2, Math.ceil(span / dayMs)));
-  const size = span / count;
-  const label = (time: number) => new Date(time).toLocaleDateString("en-US", span > 366 * dayMs ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
-  const rows: Array<{ period: string; problem: string; companies: number }> = [];
-  for (let index = 0; index < count; index += 1) {
-    const start = domainStart + index * size;
-    const end = index === count - 1 ? domainEnd + 1 : domainStart + (index + 1) * size;
-    for (const problem of problems) {
-      const companies = new Set(problem.supportingFeedback.filter((item) => {
-        const time = new Date(item.occurredAt).getTime();
-        return time >= start && time < end;
-      }).map((item) => item.company)).size;
-      rows.push({ period: label(start), problem: shortTitle(problem.title), companies });
+  const result: Period[] = [];
+  if (key === "12w") {
+    for (let index = 11; index >= 0; index -= 1) {
+      const stop = end.getTime() - index * 7 * dayMs;
+      const start = stop - 7 * dayMs + 1;
+      result.push({ label: new Date(start).toLocaleDateString("en-US", { month: "short", day: "numeric" }), start, end: stop });
     }
+    return result;
   }
-  return { rows, problems };
+  const months = key === "6m" ? 6 : 12;
+  for (let index = months - 1; index >= 0; index -= 1) {
+    const start = new Date(end.getFullYear(), end.getMonth() - index, 1);
+    const stop = new Date(end.getFullYear(), end.getMonth() - index + 1, 1).getTime() - 1;
+    result.push({ label: start.toLocaleDateString("en-US", { month: "short", year: "2-digit" }), start: start.getTime(), end: Math.min(stop, end.getTime()) });
+  }
+  return result;
+}
+
+const timeOf = (value: string | null | undefined) => {
+  const time = value ? new Date(value).getTime() : Number.NaN;
+  return Number.isFinite(time) ? time : null;
+};
+const inPeriod = (value: string | null | undefined, period: { start: number; end: number }) => {
+  const time = timeOf(value);
+  return time !== null && time >= period.start && time <= period.end;
+};
+
+type Report = { id: string; company: string; occurredAt: string };
+
+/** Every customer report once: the feedback list, or the problems' reports when the list is empty. */
+export function allReports(snapshot: Pick<WorkspaceSnapshot, "feedback" | "opportunities">): Report[] {
+  if (snapshot.feedback.length) return snapshot.feedback.map((item: FeedbackView) => ({ id: item.id, company: item.company, occurredAt: item.occurredAt }));
+  const seen = new Map<string, Report>();
+  snapshot.opportunities.forEach((item) => item.supportingFeedback.forEach((report) => seen.set(report.id, { id: report.id, company: report.company, occurredAt: report.occurredAt })));
+  return [...seen.values()];
+}
+
+/** New reports and distinct companies reporting, per period. */
+export function demandRows(reports: Report[], buckets: Period[]) {
+  return buckets.flatMap((period) => {
+    const inside = reports.filter((item) => inPeriod(item.occurredAt, period));
+    return [
+      { period: period.label, series: "Reports", value: inside.length },
+      { period: period.label, series: "Companies reporting", value: new Set(inside.map((item) => item.company.trim().toLowerCase()).filter(Boolean)).size },
+    ];
+  });
+}
+
+function percentChange(now: number, before: number) {
+  if (before === 0) return now === 0 ? 0 : null;
+  return Math.round(((now - before) / before) * 100);
+}
+
+/** The last `days` against the `days` before them, as a number and a plain sentence. */
+export function compareWindows(values: string[], now = Date.now(), days = 28) {
+  const recentStart = now - days * dayMs;
+  const previousStart = now - 2 * days * dayMs;
+  const recent = values.filter((value) => { const time = timeOf(value); return time !== null && time > recentStart && time <= now; }).length;
+  const previous = values.filter((value) => { const time = timeOf(value); return time !== null && time > previousStart && time <= recentStart; }).length;
+  return { recent, previous, change: percentChange(recent, previous) };
+}
+
+export function changeText(change: number | null, previous: number, days = 28) {
+  if (change === null) return `New: none in the ${days} days before`;
+  if (change === 0) return previous === 0 ? "None in either period" : `Same as the ${days} days before`;
+  return `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on the ${days} days before`;
+}
+
+export type Momentum = { id: string; title: string; recent: number; previous: number; change: number };
+
+/** Problems by how many more companies reported them in the last `days` than in the `days` before. */
+export function growingProblems(opportunities: OpportunityView[], now = Date.now(), days = 28): Momentum[] {
+  const recentStart = now - days * dayMs;
+  const previousStart = now - 2 * days * dayMs;
+  return opportunities.filter((item) => item.status !== "merged").map((item) => {
+    const companies = (from: number, to: number) => new Set(item.supportingFeedback.filter((report) => {
+      const time = timeOf(report.occurredAt);
+      return time !== null && time > from && time <= to;
+    }).map((report) => report.company.trim().toLowerCase())).size;
+    const recent = companies(recentStart, now);
+    const previous = companies(previousStart, recentStart);
+    return { id: item.id, title: item.title, recent, previous, change: recent - previous };
+  }).filter((item) => item.change > 0).sort((a, b) => b.change - a.change || b.recent - a.recent);
 }
 
 export function shortTitle(title: string, length = 40) {
   return title.length > length ? `${title.slice(0, length - 1)}…` : title;
 }
 
-export function impactRows(opportunities: OpportunityView[]) {
-  return [...opportunities].sort((a, b) => b.impactScore - a.impactScore).slice(0, 6)
-    .map((item) => ({ problem: shortTitle(item.title), impact: Math.round(item.impactScore), companies: item.affectedAccounts.length, id: item.id }));
+/** Reports per period for the given problems, one line each. */
+export function problemLines(opportunities: OpportunityView[], ids: string[], buckets: Period[]) {
+  const chosen = ids.map((id) => opportunities.find((item) => item.id === id)).filter((item): item is OpportunityView => Boolean(item));
+  return buckets.flatMap((period) => chosen.map((item) => ({
+    period: period.label, problem: shortTitle(item.title, 32), reports: item.supportingFeedback.filter((report) => inPeriod(report.occurredAt, period)).length,
+  })));
 }
 
-export function workStage(item: ProductContextItemView) {
-  if (item.demand.completed || /done|complete|shipped|released|closed/i.test(item.status)) return "Shipped";
-  if (/progress|started|doing|development|active|review/i.test(item.status)) return "In progress";
-  if (/planned|roadmap|scheduled|cycle|quarter|selected|q[1-4]/i.test(item.status)) return "Planned";
-  return "Backlog";
-}
+/** A problem counts as planned once it is committed or has Jira work linked to it. */
+const isPlanned = (item: OpportunityView) => item.status === "accepted" || Boolean(item.linkedWork) || item.delivery.length > 0;
 
-/** Company–work relationships by where the work stands; problems with no linked work count as uncovered. */
-export function coverageRows(snapshot: WorkspaceSnapshot) {
-  const buckets = new Map<string, number>([["No linked work", 0], ["Backlog", 0], ["Planned", 0], ["In progress", 0], ["Shipped", 0]]);
-  buckets.set("No linked work", snapshot.opportunities.filter((item) => !item.linkedWork).reduce((sum, item) => sum + (item.affectedAccounts.length || 1), 0));
-  snapshot.productContext.forEach((item) => {
-    if (item.demand.accountCount <= 0) return;
-    const stage = workStage(item);
-    buckets.set(stage, (buckets.get(stage) ?? 0) + item.demand.accountCount);
+/** New reports per period on planned problems against unplanned ones: is planning keeping up? */
+export function planningRows(opportunities: OpportunityView[], buckets: Period[]) {
+  const live = opportunities.filter((item) => item.status !== "merged");
+  return buckets.flatMap((period) => {
+    const count = (planned: boolean) => live.filter((item) => isPlanned(item) === planned)
+      .reduce((sum, item) => sum + item.supportingFeedback.filter((report) => inPeriod(report.occurredAt, period)).length, 0);
+    return [
+      { period: period.label, status: "Not planned", reports: count(false) },
+      { period: period.label, status: "Committed or in Jira", reports: count(true) },
+    ];
   });
-  return [...buckets.entries()].map(([stage, value]) => ({ stage, value }));
 }
 
 function median(values: number[]) {
@@ -126,25 +139,30 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-export function decisionFlow(snapshot: WorkspaceSnapshot, now = Date.now()) {
-  const rows = [
-    { outcome: "Committed", value: snapshot.decisions.filter((item) => item.decision === "accepted").length },
-    { outcome: "Not now", value: snapshot.decisions.filter((item) => item.decision === "deferred").length },
-    { outcome: "Declined", value: snapshot.decisions.filter((item) => item.decision === "rejected").length },
-  ];
+/** Days from a problem's first report to each decision on it. */
+function decisionDays(snapshot: Pick<WorkspaceSnapshot, "decisions" | "opportunities">) {
   const byId = new Map(snapshot.opportunities.map((item) => [item.id, item]));
-  const cycle = snapshot.decisions.flatMap((item) => {
-    const opportunity = byId.get(item.opportunityId);
-    return opportunity ? [Math.max(0, (new Date(item.createdAt).getTime() - new Date(opportunity.firstSeenAt).getTime()) / dayMs)] : [];
+  return snapshot.decisions.flatMap((decision) => {
+    const opportunity = byId.get(decision.opportunityId);
+    const made = timeOf(decision.createdAt);
+    const first = timeOf(opportunity?.firstSeenAt);
+    return made !== null && first !== null ? [{ made, days: Math.max(0, (made - first) / dayMs) }] : [];
   });
-  const oldestOpen = snapshot.opportunities.filter((item) => !item.latestDecision).reduce<number | null>((oldest, item) => {
-    const age = Math.max(0, (now - new Date(item.firstSeenAt).getTime()) / dayMs);
-    return oldest === null || age > oldest ? age : oldest;
-  }, null);
-  return { rows, medianDays: median(cycle), oldestOpen, needsReview: snapshot.decisions.filter((item) => item.needsReview).length };
 }
 
-export function postShipRows(items: ProductContextItemView[]) {
-  return items.filter((item) => item.demand.completed && item.feedbackCount > 0).sort((a, b) => b.feedbackCount - a.feedbackCount).slice(0, 5)
-    .map((item) => ({ work: shortTitle(`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`), reports: item.feedbackCount, id: item.id }));
+/** Median days to a decision, per period in which decisions were made. */
+export function decisionSpeedRows(snapshot: Pick<WorkspaceSnapshot, "decisions" | "opportunities">, buckets: Period[]) {
+  const all = decisionDays(snapshot);
+  return buckets.flatMap((period) => {
+    const value = median(all.filter((item) => item.made >= period.start && item.made <= period.end).map((item) => item.days));
+    return value === null ? [] : [{ period: period.label, days: Math.round(value * 10) / 10 }];
+  });
+}
+
+/** Median days to decide in the last `days`, and in the `days` before. */
+export function decisionSpeed(snapshot: Pick<WorkspaceSnapshot, "decisions" | "opportunities">, now = Date.now(), days = 90) {
+  const all = decisionDays(snapshot);
+  const recent = median(all.filter((item) => item.made > now - days * dayMs && item.made <= now).map((item) => item.days));
+  const previous = median(all.filter((item) => item.made > now - 2 * days * dayMs && item.made <= now - days * dayMs).map((item) => item.days));
+  return { recent, previous };
 }

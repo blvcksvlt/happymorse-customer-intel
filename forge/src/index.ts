@@ -8,14 +8,7 @@ import { backfillFeedback } from "./intake";
 import { runRemoteTask, type RemoteTask } from "./remote-jobs";
 
 export { handler as resolver } from "./resolvers";
-export {
-  challengeIssueAction,
-  challengeProblemAction,
-  createIssueForProblemAction,
-  issueEvidenceAction,
-  rankBacklogAction,
-  unplannedProblemsAction,
-} from "./actions";
+export { issueEvidenceAction, rankBacklogAction, unplannedProblemsAction } from "./actions";
 
 /** App installed or upgraded: register the site with Happy Morse and import the backlog. */
 export async function installed() {

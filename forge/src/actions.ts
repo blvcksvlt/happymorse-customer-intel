@@ -1,11 +1,9 @@
-import { api } from "./backend";
-import { runChallenge } from "./challenge";
 import { getIssue } from "./jira";
 import { rankedBacklog, rankIssues } from "./insights";
-import { ChallengeRequired, createIssueForProblem, problemSubject, problemView, unplannedProblems } from "./problems";
-import type { ChallengeRecord, IssueInsight } from "./types";
+import { unplannedProblems } from "./problems";
+import type { IssueInsight } from "./types";
 
-// Rovo actions. The Happy Morse agent uses all of them; the GET ones are also exposed as MCP tools
+// Rovo actions. The Happy Morse agent uses all of them, and they are also exposed as MCP tools
 // (rovo:mcp) so other agents can use them. Each returns compact JSON the model can quote from. The
 // Jira context Rovo passes (issue, project, account) is trusted over inputs the model fills in.
 
@@ -33,22 +31,6 @@ function compactIssue(item: IssueInsight, rank?: number) {
     why: item.score?.explanation ?? ["No customer reports matched to this issue yet"],
     evidenceStrength: item.health?.strength ?? null,
     customerProblems: item.problems.map((problem) => problem.title),
-  };
-}
-
-function compactChallenge(record: ChallengeRecord) {
-  return {
-    evidenceFingerprint: record.fingerprint,
-    evidenceStrength: record.health.strength,
-    evidenceSummary: record.health.summary,
-    ruleFindings: record.health.findings.map((finding) => `${finding.level === "caution" ? "Caution" : "Note"}: ${finding.title}. ${finding.detail}`),
-    caseAgainst: record.counterCase?.caseAgainst ?? null,
-    risks: record.counterCase?.risks ?? [],
-    questionsToAnswerFirst: record.counterCase?.questions ?? [],
-    whatWouldChangeIt: record.counterCase?.whatWouldChangeIt ?? null,
-    evidenceIsStrong: record.counterCase?.evidenceIsStrong ?? null,
-    aiStatus: record.aiStatus,
-    note: "Show the PM the rule findings and the case against committing. Never decide for them.",
   };
 }
 
@@ -87,19 +69,6 @@ export async function issueEvidenceAction(payload: ActionPayload) {
   }
 }
 
-export async function challengeIssueAction(payload: ActionPayload) {
-  try {
-    const key = str(payload.issueKey) || payload.context?.jira?.issueKey || payload.context?.jira?.issueId || "";
-    if (!key) return { error: "Name the Jira issue, for example PROJ-12." };
-    const issue = await getIssue("user", key);
-    const [evidence] = await api.issueEvidence([issue.id]);
-    const record = await runChallenge(`issue:${issue.id}`, { title: issue.summary, description: issue.description, evidence: evidence?.evidence ?? [] });
-    return { issue: issue.key, ...compactChallenge(record) };
-  } catch (error) {
-    return failure(error);
-  }
-}
-
 export async function unplannedProblemsAction(payload: ActionPayload) {
   try {
     const limit = Math.min(Math.max(Number(payload.limit) || 5, 1), 15);
@@ -119,36 +88,6 @@ export async function unplannedProblemsAction(payload: ActionPayload) {
       })),
     };
   } catch (error) {
-    return failure(error);
-  }
-}
-
-export async function challengeProblemAction(payload: ActionPayload) {
-  try {
-    const opportunityId = str(payload.problemId);
-    if (!/^[0-9a-f-]{36}$/i.test(opportunityId)) return { error: "Use a problemId from the list of customer problems." };
-    const { problem, evidence } = await api.problem(opportunityId);
-    const record = await runChallenge(problemSubject(problem.id), { title: problem.title, description: `${problem.problemStatement}\n\n${problem.summary}`, evidence });
-    const view = problemView(problem, evidence);
-    return { problemId: problem.id, title: problem.title, impactScore: view.score?.score ?? 0, ...compactChallenge(record) };
-  } catch (error) {
-    return failure(error);
-  }
-}
-
-export async function createIssueForProblemAction(payload: ActionPayload) {
-  try {
-    const opportunityId = str(payload.problemId);
-    const projectKey = str(payload.projectKey) || payload.context?.jira?.projectKey || "";
-    if (!projectKey) return { error: "Which Jira project should the issue go in?" };
-    const result = await createIssueForProblem("user", {
-      opportunityId, projectKey, accountId: payload.context?.accountId ?? null, challengeFingerprint: str(payload.challengeFingerprint) || null,
-    });
-    return result.created ? { created: result.key, url: result.url } : { alreadyExists: result.key, url: result.url };
-  } catch (error) {
-    if (error instanceof ChallengeRequired) {
-      return { error: error.message, nextStep: "Call the challenge-customer-problem action, show the PM its findings, and ask them to confirm they weighed them. Then pass its evidenceFingerprint as challengeFingerprint." };
-    }
     return failure(error);
   }
 }

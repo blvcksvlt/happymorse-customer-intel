@@ -25,17 +25,3 @@ export function parseCsvRows(text: string): string[][] {
   if (row.some((value) => value.trim())) rows.push(row);
   return rows;
 }
-
-export function parseCsv(text: string): Array<Record<string, string>> {
-  const [header, ...body] = parseCsvRows(text.replace(/^\uFEFF/, ""));
-  if (!header) return [];
-  const names = header.map((name) => name.trim());
-  return body.map((values) => Object.fromEntries(names.map((name, index) => [name, (values[index] ?? "").trim()])));
-}
-
-const feedbackColumns = ["feedbackText", "customerName", "company", "source", "date", "customerValue", "notes", "externalSourceId", "arr", "segment", "plan"];
-
-/** Keeps the columns the import understands and drops empty optional values. */
-export function feedbackRows(text: string) {
-  return parseCsv(text).map((row) => Object.fromEntries(feedbackColumns.filter((column) => row[column]).map((column) => [column, row[column]!])));
-}

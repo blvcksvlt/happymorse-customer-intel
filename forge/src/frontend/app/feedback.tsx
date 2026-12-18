@@ -284,7 +284,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
       {snapshot.feedback.length === 0 ? (
         <EmptyState header="No customer feedback yet"
-          description="Choose your Jira Service Management projects in Jira settings → Apps → Happy Morse, create issues of the Customer feedback type (or label them customer-feedback), or use Add feedback to upload a CSV." />
+          description="Choose your Jira Service Management projects in Settings, create issues of the Customer feedback type (or label them customer-feedback), or use Add feedback to upload a CSV." />
       ) : (
         <Section>
           <Toolbar count={`${items.length} of ${snapshot.feedback.length}${snapshot.unassignedFeedbackCount ? ` · ${snapshot.unassignedFeedbackCount} not filed yet` : ""}`}>

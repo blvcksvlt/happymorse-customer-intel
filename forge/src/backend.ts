@@ -42,7 +42,7 @@ export type WorkspaceStatus = {
 
 export type IssueEvidence = { issueId: string; contextItemId: string | null; evidence: BackendEvidence[]; problems: BackendProblem[] };
 
-/** The person using the app, as Happy Morse records them on decisions and challenges. */
+/** The person using the app, as Happy Morse records them on decisions. */
 export type ActingUser = { name: string; admin: boolean };
 
 export type JiraFeedbackItem = {
@@ -58,25 +58,14 @@ export type JiraFeedbackItem = {
   url: string;
 };
 
-export type ChallengeResult = {
-  id: string;
-  health: { strength: "solid" | "mixed" | "thin"; summary: string; findings: Array<{ id: string; level: "caution" | "note"; title: string; detail: string }> };
-  counterCase: null | { caseAgainst: string; risks: Array<{ point: string; citations: string[] }>; questions: string[]; whatWouldChangeIt: string; evidenceIsStrong: boolean };
-  ai: { status: "ok" | "unavailable" | "skipped"; model: string | null; provider: string | null; inputTokens: number | null; outputTokens: number | null; reused: boolean };
-  droppedCitations: number;
-  acknowledgedAt: string | null;
-};
-
 export const workspace = {
   snapshot: () => backend<WorkspaceSnapshot>("snapshot"),
   action: (action: WorkflowAction, user: ActingUser) => backend<Record<string, unknown>>("action", { action, user }),
-  runChallenge: (opportunityId: string, user: ActingUser) => backend<ChallengeResult>("challenge", { challenge: { action: "run", opportunityId }, user }),
-  acknowledgeChallenge: (challengeId: string, user: ActingUser) => backend<ChallengeResult>("challenge", { challenge: { action: "acknowledge", challengeId }, user }),
   deliveryPlan: (entityType: "opportunity" | "artifact", entityId: string, user: ActingUser) => backend<DeliveryPlan>("delivery-plan", { entityType, entityId, user }),
   deliveryPublished: (input: { siteUrl: string; entityType: "opportunity" | "artifact"; entityId: string; parent: JiraIssueRecord; children: JiraIssueRecord[] }, user: ActingUser) =>
     backend<{ contextItemId: string }>("delivery-published", { ...input, user }),
   feedbackIntake: (items: JiraFeedbackItem[]) => backend<{ outcome: string; results: unknown[] }>("feedback-intake", { items }),
-  artifactDownload: (artifactId: string, format: "md" | "doc" | "pdf", user: ActingUser) => backend<{ url: string }>("artifact-download", { artifactId, format, user }),
+  artifactDownload: (artifactId: string, format: "doc" | "pdf", user: ActingUser) => backend<{ url: string }>("artifact-download", { artifactId, format, user }),
 };
 
 export const api = {
@@ -86,10 +75,6 @@ export const api = {
     backend<{ saved: number; failed: Array<{ key: string; reason: string }>; deleted: number; indexing: number; queued: boolean }>("backlog-sync", { siteUrl, issues, deletedIssueIds }),
   issueEvidence: async (issueIds: string[]) => (await backend<{ issues: IssueEvidence[] }>("issue-evidence", { issueIds })).issues,
   unplannedProblems: async (limit = 15) => (await backend<{ problems: Array<{ problem: BackendProblem; evidence: BackendEvidence[] }> }>("unplanned-problems", { limit })).problems,
-  problem: (opportunityId: string) => backend<{ problem: BackendProblem; evidence: BackendEvidence[] }>("problem", { opportunityId }),
-  problemIssue: async (opportunityId: string) => (await backend<{ issue: { issueId: string | null; key: string | null; url: string | null } | null }>("problem-issue", { opportunityId })).issue,
-  problemIssueCreated: (opportunityId: string, siteUrl: string, issue: JiraIssueRecord) => backend<{ contextItemId: string }>("problem-issue-created", { opportunityId, siteUrl, issue }),
   demoLoad: () => backend<{ copied: boolean; backlog: Array<{ id: string; type: string; title: string; description: string; status: string }> }>("demo-load"),
   demoAttach: (siteUrl: string, links: Array<{ itemId: string; issue: JiraIssueRecord }>) => backend<{ attached: number }>("demo-attach", { siteUrl, links }),
-  importFeedback: (rows: Array<Record<string, string>>) => backend<{ imported: number; rejected: Array<{ row: number; error: string }>; queued: boolean }>("import-feedback", { rows }),
 };
