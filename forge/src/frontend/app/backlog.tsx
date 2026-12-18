@@ -1,9 +1,83 @@
-import React, { useState } from "react";
-import { Box, Button, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, Select, Stack, Text, Textfield } from "@forge/react";
+import React, { useEffect, useState } from "react";
+import { Box, Button, Checkbox, DynamicTable, EmptyState, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, Textfield } from "@forge/react";
 import type { ProductContextItemView } from "../../shared/contracts";
+import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
 import { Facts, PageHeader, Quote, WorkspaceStatusNotice, filterBox, notify, searchBox, subtlePanel } from "./ui";
+
+type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Picks the Jira projects Happy Morse reads and starts a backlog sync. */
+function SyncModal({ onClose }: { onClose: (started: boolean) => void }) {
+  const [state, setState] = useState<SyncState | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call<SyncState & { error?: string }>("getBacklogSync").then((result) => {
+      if (result.error) { setError(result.error); return; }
+      setState(result);
+      setSelected(result.settings.projectKeys);
+    }).catch(() => setError("Jira projects could not be loaded. Try again."));
+  }, []);
+  const toggle = (key: string, on: boolean) => setSelected((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
+  const projects = state?.projects ?? [];
+  const allChecked = projects.length > 0 && projects.every((project) => selected.includes(project.key));
+  return (
+    <Modal onClose={() => onClose(false)}>
+      <ModalHeader><ModalTitle>Sync Jira work</ModalTitle></ModalHeader>
+      <ModalBody>
+        <Stack space="space.200">
+          <Text>Choose the projects whose issues Happy Morse should read. Customer feedback is matched to work in these projects.</Text>
+          {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+          {!state && !error ? <ProgressBar isIndeterminate ariaLabel="Loading projects" /> : null}
+          {state && projects.length === 0 ? <Text color="color.text.subtle">No Jira projects found on this site.</Text> : null}
+          {projects.length > 1 ? <Checkbox label="All projects" isChecked={allChecked} onChange={(event) => setSelected(event.target.checked ? projects.map((project) => project.key) : [])} /> : null}
+          <Stack space="space.050">
+            {projects.map((project) => <Checkbox key={project.key} label={`${project.name} (${project.key})`} isChecked={selected.includes(project.key)} onChange={(event) => toggle(project.key, Boolean(event.target.checked))} />)}
+          </Stack>
+          {state?.lastSyncAt ? <Text size="small" color="color.text.subtle">{`Last synced ${formatDate(state.lastSyncAt)}.`}</Text> : null}
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={() => onClose(false)}>Cancel</Button>
+        <Button appearance="primary" isDisabled={busy || !state || selected.length === 0} onClick={async () => {
+          setBusy(true);
+          const keys = allChecked ? [] : selected;
+          const result = await call<{ error?: string }>("syncBacklog", { projectKeys: keys }).catch(() => ({ error: "The sync could not start. Try again." }));
+          setBusy(false);
+          if (result.error) { setError(result.error); return; }
+          onClose(true);
+        }}>{busy ? "Starting…" : selected.length === 0 ? "Choose a project" : `Sync ${plural(allChecked ? projects.length : selected.length, "project")}`}</Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function SyncButton({ appearance = "default" }: { appearance?: "default" | "primary" }) {
+  const { refresh, user } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  if (!user.admin) return null;
+  return (
+    <>
+      <Button appearance={appearance} iconBefore="refresh" isDisabled={syncing} onClick={() => setOpen(true)}>{syncing ? "Syncing…" : "Sync Jira"}</Button>
+      <ModalTransition>
+        {open ? <SyncModal onClose={async (started) => {
+          setOpen(false);
+          if (!started) return;
+          setSyncing(true);
+          notify("Sync started. Work items appear here as they are read.");
+          for (let attempt = 0; attempt < 12; attempt += 1) { await wait(5000); await refresh().catch(() => undefined); }
+          setSyncing(false);
+        }} /> : null}
+      </ModalTransition>
+    </>
+  );
+}
 
 // Product Backlog: the Jira work Happy Morse knows about, with the customer demand behind each item.
 
@@ -66,7 +140,7 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
 }
 
 export function BacklogPage({ selectedId }: { selectedId?: string }) {
-  const { snapshot, request, refresh, navigate } = useWorkspace();
+  const { snapshot, request, refresh, navigate, user } = useWorkspace();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const items = [...snapshot.productContext].filter((item) => !["product_area", "product_strategy"].includes(item.type))
@@ -82,13 +156,14 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
     <Stack space="space.300">
       <PageHeader kicker="Product Backlog" title="Product Backlog" description="Your Jira work, with the customer demand behind each item. Customer reports are filed here instead of creating duplicate problems." />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
+      {items.length > 0 ? <Inline alignInline="end"><SyncButton /></Inline> : null}
       <Inline space="space.400">
         <Stack space="space.025"><Heading size="medium">{String(items.length)}</Heading><Text size="small" color="color.text.subtle">Work items</Text></Stack>
         <Stack space="space.025"><Heading size="medium">{String(items.filter((item) => item.feedbackCount > 0).length)}</Heading><Text size="small" color="color.text.subtle">With customer demand</Text></Stack>
         <Stack space="space.025"><Heading size="medium">{String(items.reduce((sum, item) => sum + item.feedbackCount, 0))}</Heading><Text size="small" color="color.text.subtle">Customer reports filed</Text></Stack>
       </Inline>
       {items.length === 0 ? (
-        <EmptyState header="Your Jira backlog hasn’t synced yet" description="Happy Morse reads your Jira issues after install. Use Sync now in Jira settings → Apps → Happy Morse." />
+        <EmptyState header="Your Jira backlog hasn’t synced yet" description={user.admin ? "Choose the Jira projects Happy Morse should read, and their issues appear here." : "Ask a Jira administrator to sync the projects Happy Morse should read."} primaryAction={<SyncButton appearance="primary" />} />
       ) : (
         <Stack space="space.200">
           <Inline space="space.150" alignBlock="center" shouldWrap>
