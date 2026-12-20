@@ -121,6 +121,9 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
   );
 }
 
+/** A Jira issue key such as KAN-12, if this item is a Jira issue. */
+const jiraKey = (item: ProductContextItemView) => [item.demand.identifier, item.externalId].find((value) => value && /^[A-Z][A-Z0-9_]+-\d+$/.test(value)) ?? null;
+
 export function BacklogPage({ selectedId }: { selectedId?: string }) {
   const { snapshot, request, refresh, navigate, user } = useWorkspace();
   const [query, setQuery] = useState("");
@@ -128,6 +131,12 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
   const items = [...snapshot.productContext].filter((item) => !["product_area", "product_strategy"].includes(item.type))
     .sort((left, right) => right.feedbackCount - left.feedbackCount || right.updatedAt.localeCompare(left.updatedAt));
   const selected = items.find((item) => item.id === selectedId);
+  // Jira issues open in Jira; anything else (e.g. a Confluence page) opens here.
+  const openWork = (item: ProductContextItemView) => {
+    const key = jiraKey(item);
+    if (key) openIssue(key, item.url);
+    else navigate("backlog", item.id);
+  };
   if (selected) return <WorkDetail item={selected} />;
   const statuses = [...new Set(items.map((item) => item.status))].sort();
   const options = [{ label: "All statuses", value: "all" }, ...statuses.map((value) => ({ label: value, value }))];
@@ -171,7 +180,7 @@ export function BacklogPage({ selectedId }: { selectedId?: string }) {
               rows={filtered.map((item) => ({
                 key: item.id,
                 cells: [
-                  { key: "work", content: <Cell main={<TitleLink onClick={() => navigate("backlog", item.id)}>{`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}</TitleLink>} sub={typeLabel(item.type)} /> },
+                  { key: "work", content: <Cell main={<TitleLink onClick={() => openWork(item)}>{`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}</TitleLink>} sub={typeLabel(item.type)} /> },
                   { key: "status", content: <Lozenge>{item.status}</Lozenge> },
                   { key: "companies", content: <Text>{item.feedbackCount ? String(item.demand.accountCount) : "–"}</Text> },
                   { key: "arr", content: <Text>{formatMoney(item.demand.totalArr, item.demand.currency) || "–"}</Text> },

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ArtifactView, DecisionView, OpportunityView } from "../src/shared/contracts";
-import { jiraRows, problemActivity } from "../src/frontend/app/problem-tabs";
+import { jiraRows, problemActivity, workActivity, workRow } from "../src/frontend/app/problem-tabs";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const problem = {
@@ -24,5 +24,21 @@ describe("problem page tabs", () => {
     expect(items.map((item) => item.what)).toEqual([
       "PRD updated to version 2", "KAN-14 in Jira: 0 of 1 done", "Problem brief written", "Committed by Akshat Rana", "Latest customer report", "First customer report",
     ]);
+  });
+});
+
+describe("Jira work question tabs", () => {
+  const item = {
+    title: "Timesheet totals off by one hour", status: "To Do", url: "https://x/browse/KAN-6", externalId: "10006", planningSummary: "Medium priority",
+    sourceUpdatedAt: "2026-11-20T00:00:00Z", demand: { identifier: "KAN-6", pushedAt: null, pushedFeedbackCount: null },
+  } as unknown as Parameters<typeof workRow>[0];
+
+  test("the work item is one Jira row", () => {
+    expect(workRow(item)).toEqual({ key: "KAN-6", title: "Timesheet totals off by one hour", status: "To Do", url: "https://x/browse/KAN-6", progress: null, plan: "Medium priority" });
+  });
+
+  test("activity shows the reports and the last change in Jira, newest first", () => {
+    const items = workActivity(item, [{ occurredAt: "2026-11-04T00:00:00Z" }, { occurredAt: "2026-10-01T00:00:00Z" }]);
+    expect(items.map((entry) => entry.what)).toEqual(["KAN-6 updated in Jira", "Latest customer report", "First customer report"]);
   });
 });
