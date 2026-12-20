@@ -5,6 +5,8 @@ export type AgentContext = {
   card: { id: string; fingerprint: string; kind: string; question: string; summary: string; view: string; evidence: Array<{ label: string; value: string }>; reasons: string[]; quotes: Array<{ text: string; who: string }> };
   problem: null | { title: string; summary: string; status: string; companies: number; totalArr: number; linkedWork: string | null; reports: Array<{ company: string; customer: string; date: string; arr: number | null; severity: string | null; text: string }> };
   actions: AgentAction[];
+  /** Other problems this one could be combined with, when combining is one of the actions. */
+  otherProblems: Array<{ id: string; title: string }>;
 };
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -31,6 +33,7 @@ export function boundContext(raw: unknown): AgentContext {
         arr: typeof item?.arr === "number" ? item.arr : null, severity: item?.severity ? clip(item.severity, 20) : null, text: clip(item?.text, 400),
       })),
     } : null,
+    otherProblems: (Array.isArray(input.otherProblems) ? input.otherProblems : []).slice(0, 40).map((item) => ({ id: clip(item?.id, 60), title: clip(item?.title, 160) })),
     actions: (Array.isArray(input.actions) ? input.actions : []).slice(0, 24).map((item) => ({ id: clip(item?.id, 40), label: clip(item?.label, 80), consequence: clip(item?.consequence, 300) })),
   };
 }
@@ -66,11 +69,12 @@ export function objectFrom(value: unknown): Record<string, unknown> | null {
 type ModelMessage = { content?: unknown; tool_calls?: Array<{ function?: { arguments?: unknown } }> } | undefined;
 
 /** The chat reply from whatever shape the model answered in: a tool call, JSON in text, or plain text. */
-export function readReply(message: ModelMessage, actionIds: string[]): { answer: string; actionId: string | null } {
+export function readReply(message: ModelMessage, actionIds: string[], problemIds: string[] = []): { answer: string; actionId: string | null; targetProblemId: string | null } {
   const text = textOf(message?.content).trim();
   const parsed = objectFrom(message?.tool_calls?.[0]?.function?.arguments) ?? objectFrom(text);
   const answer = typeof parsed?.answer === "string" && parsed.answer.trim() ? parsed.answer.trim()
     : text.startsWith("{") || text.startsWith("```") ? "" : text;
   const actionId = typeof parsed?.actionId === "string" && actionIds.includes(parsed.actionId) ? parsed.actionId : null;
-  return { answer: (answer || "I couldn’t answer that. Try asking another way.").slice(0, 4_000), actionId };
+  const targetProblemId = typeof parsed?.targetProblemId === "string" && problemIds.includes(parsed.targetProblemId) ? parsed.targetProblemId : null;
+  return { answer: (answer || "I couldn’t answer that. Try asking another way.").slice(0, 4_000), actionId, targetProblemId };
 }

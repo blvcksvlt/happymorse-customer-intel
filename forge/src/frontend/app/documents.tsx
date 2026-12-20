@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
-import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam, type OpportunityView } from "../../shared/contracts";
+import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { documentMarkdown } from "../../shared/artifact-format";
 import { call } from "../call";
@@ -15,17 +15,6 @@ import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBo
 export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report", "Business Case", "Customer Update", "Support Article", "Release Notes", "Sales Talk Track"];
 const teams: DocumentTeam[] = ["Product", "Business", "Customer success", "Support", "Sales", "Marketing"];
 
-/** The documents worth asking for at each stage of a problem, so the right ones are suggested at the right time. */
-export function suggestedDocuments(opportunity: OpportunityView): string {
-  if (opportunity.status === "accepted") {
-    const shipped = opportunity.delivery.some((item) => item.overall === "done") || /\b(done|closed|released|shipped)\b/i.test(opportunity.linkedWork?.status ?? "");
-    return shipped
-      ? "It has shipped: ask for release notes, or a customer update to tell everyone who asked."
-      : "Next, ask for a PRD or user stories for the team, a customer update for customer success, a sales talk track or a support article.";
-  }
-  if (opportunity.status === "deferred" || opportunity.status === "rejected") return "Ask for a customer update to tell the customers who asked, honestly, where it stands.";
-  return "Still deciding? Ask for a business case: the revenue at stake, the cost of waiting and a recommendation.";
-}
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type === "PRD" ? "PRD" : type.charAt(0) + type.slice(1).toLowerCase();
 
 /** Drafts a document for a committed problem and opens it. */
@@ -227,32 +216,6 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         }} /> : null}
       </ModalTransition>
     </Stack>
-  );
-}
-
-/** The documents section on a problem's page. New ones are asked for in Ask Happy Morse, above it. */
-export function Documents({ opportunity }: { opportunity: OpportunityView }) {
-  const { snapshot, navigate } = useWorkspace();
-  const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
-  const committed = opportunity.status === "accepted";
-  return (
-    <Section
-      tone="happyMorse"
-      title="Documents"
-      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Ask Happy Morse for a PRD, problem brief or user stories. Drafting one commits to the problem first."}
-    >
-      {documents.length > 0 ? (
-        <Stack space="space.100">
-          {documents.map((item) => (
-            <Inline key={item.id} space="space.150" alignBlock="center">
-              <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
-              <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
-            </Inline>
-          ))}
-        </Stack>
-      ) : null}
-      {opportunity.status !== "merged" ? <Text size="small" color="color.text.subtle">{suggestedDocuments(opportunity)}</Text> : null}
-    </Section>
   );
 }
 

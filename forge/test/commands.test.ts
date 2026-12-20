@@ -49,7 +49,7 @@ describe("plain commands work without the AI", () => {
   test("negations, questions and mixed answers go to the AI instead", () => {
     for (const text of ["don't commit", "do not decline this", "never write a PRD", "Should we commit?", "Who is asking, and how much revenue?",
       "What did customers say?", "why is this growing", "is a PRD a good idea?", "decline or maybe not now", "write a PRD and user stories",
-      "tell me about the biggest customer", "merge it", "track it"]) {
+      "tell me about the biggest customer", "track it"]) {
       expect(id(text)).toBeNull();
     }
   });
@@ -103,5 +103,29 @@ describe("chat wording", () => {
     expect(actionPhrase("No, keep them apart")).toBe("Keep them apart");
     expect(actionPhrase("Write a PRD")).toBe("Write a PRD");
     expect(chatLines("Both match.\n\n- Northpeak: freezes\n* Rural: lost notes")).toEqual(["Both match.", "• Northpeak: freezes", "• Rural: lost notes"]);
+  });
+});
+
+describe("combining from the chat", () => {
+  test("asking to combine offers the combine action, and guesses the problem meant", async () => {
+    const { guessProblem } = await import("../src/frontend/app/commands");
+    expect(id("combine with another problem")).toBe("combine");
+    expect(id("this is the same as the invoice export problem")).toBe("combine");
+    expect(id("duplicate of offline mode")).toBe("combine");
+    const problems = [{ id: "a", title: "Bulk invoice export" }, { id: "b", title: "Offline mode for the technician app" }, { id: "c", title: "SSO with Okta" }];
+    expect(guessProblem("same as the invoice export problem", problems)).toBe("a");
+    expect(guessProblem("combine with offline", problems)).toBe("b");
+    expect(guessProblem("combine with another problem", problems)).toBeNull();
+  });
+
+  test("suggestions follow where the problem stands", async () => {
+    const { problemStarters } = await import("../src/frontend/app/starters");
+    for (const status of ["needs_review", "accepted", "deferred"]) {
+      for (const starter of problemStarters(status)) {
+        const match = matchCommand(starter, problemCard, status === "accepted" ? committedActions : openActions);
+        // Every suggestion either runs a real action, opens the menu, or is a question for the AI.
+        if (!starter.endsWith("?")) expect(match).not.toBeNull();
+      }
+    }
   });
 });

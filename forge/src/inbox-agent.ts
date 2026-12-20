@@ -22,8 +22,9 @@ const replyTool = {
       properties: {
         answer: { type: "string", description: "The answer, in short plain sentences. Cite companies and dates from the reports." },
         actionId: { type: ["string", "null"], description: "Set only when the person asks to do something and an action in the list does it. Otherwise null." },
+        targetProblemId: { type: ["string", "null"], description: "With the combine action only: the id from otherProblems that the person means. Null if unclear." },
       },
-      required: ["answer", "actionId"],
+      required: ["answer", "actionId", "targetProblemId"],
     },
   },
 };
@@ -36,11 +37,12 @@ When the person asks you to do something, offer exactly one action from the list
 They confirm it with a button; you never claim an action is done. If no action in the list does what they ask, say so and say what the closest one is.
 When they ask for a document, offer the matching action. Product: PRD, problem brief, user stories, acceptance criteria, bug report. Business: business case. Customer success: customer update (one email per company). Support: support article. Marketing: release notes. Sales: sales talk track.
 If that action's description says it commits the problem first, say so in one short sentence.
+When they say this problem is the same as another one, offer the combine action and set targetProblemId to the matching problem from otherProblems; if more than one could fit, leave it null and say they can pick it.
 "Add it to the Jira board" means the "Create Jira work" action, or "Work on it now" first if that is the one listed.
 If no listed action can do what they ask, say so in one sentence and what they can do instead. Don't describe or list the other actions unless asked.
 Put each list item on its own line.
 Answer in plain text only. Never show ids, JSON, model names or other technical details.
-If you cannot use the reply tool, answer with only a JSON object: {"answer": "...", "actionId": "..." or null}.`;
+If you cannot use the reply tool, answer with only a JSON object: {"answer": "...", "actionId": "..." or null, "targetProblemId": "..." or null}.`;
 
 // One retry when the model call fails fast, staying well inside the resolver's time limit.
 const retryWithinMs = 8_000;
@@ -65,5 +67,5 @@ export async function inboxChat(context: AgentContext, history: ChatTurn[], mess
     if (Date.now() - started > retryWithinMs) throw error;
     response = await ask();
   }
-  return readReply(response.choices[0]?.message, context.actions.map((action) => action.id));
+  return readReply(response.choices[0]?.message, context.actions.map((action) => action.id), context.otherProblems.map((item) => item.id));
 }

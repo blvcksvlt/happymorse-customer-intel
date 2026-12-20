@@ -1,16 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Select, Stack, Text, TextArea } from "@forge/react";
+import { ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Stack, Text, TextArea } from "@forge/react";
 import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
-import { formatAgo, formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
-import { Documents } from "./documents";
+import { formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
+import { documentLabel } from "./documents";
 import { InboxPage, ProblemChat, ProblemChecks } from "./inbox";
 import { cardsForProblem } from "./inbox-list";
-import { Btn, Facts, PageHeader, Quote, Section, StatusLozenge, notify, searchBox, trendWord } from "./ui";
+import { Btn, PageHeader, Quote, Section, StatusLozenge, TitleLink, trendWord } from "./ui";
 
-// A customer problem's page, opened from the Decision Inbox. In reading order: the numbers and why it
-// matters now, checks Happy Morse needs answered, the decision, Ask Happy Morse (the one place to decide,
-// draft documents and create Jira work), what customers said, its documents, and its Jira work.
+// A customer problem's page, opened from the Decision Inbox. One job, read top to bottom: the problem and
+// its numbers, anything Happy Morse needs checked, what customers said, then the decision in Ask Happy
+// Morse (the one place to decide, draft documents, create Jira work or combine it), and what's linked.
 
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 export type Choice = "accepted" | "deferred" | "rejected";
@@ -79,7 +79,7 @@ export function DecisionPanel({ opportunity, choice, initialReason = "", onCance
       if (choice === "accepted") {
         setBusy("brief");
         try { await request({ action: "generate-artifact", opportunityId: opportunity.id, artifactType: "Opportunity Brief" }); }
-        catch { message = "Committed. The brief couldn’t be drafted. Write it from the problem’s Documents section."; }
+        catch { message = "Committed. The brief couldn’t be drafted. Ask Happy Morse to write it."; }
       }
       await refresh();
       onDecided(message);
@@ -110,34 +110,6 @@ export function DecisionPanel({ opportunity, choice, initialReason = "", onCance
   );
 }
 
-/** Mirrors "Filed under" on a report: pick another problem and move every report here into it. */
-function CombineSection({ opportunity }: { opportunity: OpportunityView }) {
-  const { snapshot, request, refresh, navigate, user } = useWorkspace();
-  const [target, setTarget] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { setTarget(""); }, [opportunity.id]);
-  if (!user.admin) return null;
-  const others = snapshot.opportunities.filter((item) => item.id !== opportunity.id && item.status !== "merged").map((item) => ({ label: item.title, value: item.id }));
-  if (others.length === 0) return null;
-  return (
-    <Section title="Same as another problem?" description="Move all of its reports into the other problem. Decisions and documents stay in history.">
-      <Inline space="space.100" alignBlock="center">
-        <Box xcss={searchBox}><Select options={others} placeholder="Combine with a customer problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
-        <Btn isDisabled={busy || !target} onClick={async () => {
-          setBusy(true);
-          try {
-            await request({ action: "merge-opportunities", targetOpportunityId: target, sourceOpportunityIds: [opportunity.id], reason: "Combined from the problem page." });
-            await refresh();
-            notify("Combined.");
-            navigate("inbox", target);
-          } catch (error) { notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" }); }
-          finally { setBusy(false); }
-        }}>{busy ? "Combining…" : "Combine"}</Btn>
-      </Inline>
-    </Section>
-  );
-}
-
 export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
 
 export function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
@@ -148,51 +120,43 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
   const visible = showAll ? voices : voices.slice(0, 3);
   const reasons = whyNow(opportunity, snapshot);
   const decision = opportunity.latestDecision;
-  const committed = opportunity.status === "accepted";
   const trend = trendWord(opportunity.trend);
   const { question, checks } = cardsForProblem(opportunity.id, snapshot.decisionCards);
+  const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
+  const work = opportunity.linkedWork;
+  const numbers = [
+    plural(opportunity.affectedAccounts.length, "company", "companies"),
+    formatMoney(opportunity.totalArr, opportunity.currency) ? `${formatMoney(opportunity.totalArr, opportunity.currency)} ARR` : null,
+    plural(opportunity.feedbackCount, "report"),
+    `last report ${formatDate(opportunity.lastSeenAt)}`,
+  ].filter(Boolean).join(" · ");
+  const decisionRecord = decision ? (
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <StatusLozenge status={decision.decision} />
+        <Text size="small" color="color.text.subtle">{`by ${decision.decisionMakerName} on ${formatDate(decision.createdAt)}`}</Text>
+      </Inline>
+      {decision.rationale ? <Text>{decision.rationale}</Text> : null}
+      {revisitText(decision.reconsiderationCondition) ? <Text size="small" color="color.text.subtle">{`Revisit: ${revisitText(decision.reconsiderationCondition)}`}</Text> : null}
+    </Stack>
+  ) : null;
 
   return (
     <Stack space="space.300">
-      <PageHeader
-        back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
-        meta={<><StatusLozenge status={opportunity.status} />{question?.badge ? <Lozenge appearance="inprogress">{question.badge}</Lozenge> : trend ? <Lozenge>{trend}</Lozenge> : null}</>}
-        title={opportunity.title}
-        description={opportunity.problemStatement || opportunity.headline}
-      />
-
-      <Section title="At a glance">
-        <Facts items={[
-          { label: "Companies", value: String(opportunity.affectedAccounts.length) },
-          { label: "ARR affected", value: formatMoney(opportunity.totalArr, opportunity.currency) || "Not known" },
-          { label: "Reports", value: String(opportunity.feedbackCount) },
-          { label: "Last report", value: formatAgo(opportunity.lastSeenAt) },
-          { label: "First reported", value: formatDate(opportunity.firstSeenAt) },
-        ]} />
-        {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
-      </Section>
+      <Stack space="space.100">
+        <PageHeader
+          back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
+          meta={<><StatusLozenge status={opportunity.status} />{question?.badge ? <Lozenge appearance="inprogress">{question.badge}</Lozenge> : trend ? <Lozenge>{trend}</Lozenge> : null}</>}
+          title={opportunity.title}
+          description={opportunity.problemStatement || opportunity.headline}
+        />
+        <Text weight="semibold">{numbers}</Text>
+      </Stack>
 
       {user.admin ? <ProblemChecks opportunity={opportunity} checks={checks} /> : null}
 
-      {decision ? (
-        <Section title="Decision">
-          <Inline space="space.100" alignBlock="center" shouldWrap>
-            <StatusLozenge status={decision.decision} />
-            <Text>{`by ${decision.decisionMakerName} on ${formatDate(decision.createdAt)}`}</Text>
-          </Inline>
-          {decision.rationale ? <Text>{decision.rationale}</Text> : null}
-          {revisitText(decision.reconsiderationCondition) ? <Text color="color.text.subtle">{`Revisit: ${revisitText(decision.reconsiderationCondition)}`}</Text> : null}
-        </Section>
-      ) : !user.admin ? (
-        <Section title="Decision"><Text color="color.text.subtle">No decision yet. A Jira administrator can commit, defer or decline this problem.</Text></Section>
-      ) : null}
-
-      {user.admin && opportunity.status !== "merged" ? <ProblemChat opportunity={opportunity} card={question} /> : null}
-
-      <Section
-        title="What customers said"
-        description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}
-      >
+      <Section title="What customers said" description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}>
+        {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
         <Stack space="space.150">
           {visible.map(({ best, reports, arr }) => (
             <Quote key={best.id} text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
@@ -204,28 +168,31 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
         </Stack>
       </Section>
 
-      <Documents opportunity={opportunity} />
+      {user.admin && opportunity.status !== "merged"
+        ? <ProblemChat opportunity={opportunity} card={question} preface={decisionRecord} />
+        : <Section title="Decision">{decisionRecord ?? <Text color="color.text.subtle">No decision yet. A Jira administrator can commit, defer or decline this problem.</Text>}</Section>}
 
-      <Section
-        title="Jira work"
-        description={committed ? "Ask Happy Morse to create the Jira work: a parent issue with child issues. You review them before anything is created." : "Once committed, ask Happy Morse to create the Jira work for this problem."}
-      >
-        {opportunity.linkedWork ? (
-          <Stack space="space.075">
-            <Inline space="space.100" alignBlock="center" shouldWrap>
-              {opportunity.linkedWork.url ? <Link href={opportunity.linkedWork.url} openNewTab>{`${opportunity.linkedWork.identifier ?? ""} ${opportunity.linkedWork.title}`.trim()}</Link> : <Text>{opportunity.linkedWork.title}</Text>}
-              <Lozenge>{opportunity.linkedWork.status}</Lozenge>
+      {documents.length > 0 || work || opportunity.delivery.length > 0 ? (
+        <Section title="Linked" description="Documents Happy Morse wrote for this problem, and its Jira work.">
+          {documents.map((item) => (
+            <Inline key={item.id} space="space.150" alignBlock="center" shouldWrap>
+              <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
+              <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
             </Inline>
-            {opportunity.linkedWork.planningSummary ? <Text size="small" color="color.text.subtle">{opportunity.linkedWork.planningSummary}</Text> : null}
-            <Inline><Btn appearance="subtle" onClick={() => navigate("backlog", opportunity.linkedWork!.id)}>See the customer demand on this work</Btn></Inline>
-          </Stack>
-        ) : <Text color="color.text.subtle">No Jira issue is linked to this problem yet.</Text>}
-        {opportunity.delivery.map((delivery) => (
-          <Text key={delivery.provider}>{`${delivery.parent?.key ?? delivery.parent?.title ?? "Work"}: ${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
-        ))}
-      </Section>
-
-      <CombineSection opportunity={opportunity} />
+          ))}
+          {work ? (
+            <Inline space="space.150" alignBlock="center" shouldWrap>
+              <TitleLink onClick={() => navigate("backlog", work.id)}>{`${work.identifier ?? ""} ${work.title}`.trim()}</TitleLink>
+              <Lozenge>{work.status}</Lozenge>
+              {work.planningSummary ? <Text size="small" color="color.text.subtle">{work.planningSummary}</Text> : null}
+              {work.url ? <Link href={work.url} openNewTab>Open in Jira</Link> : null}
+            </Inline>
+          ) : null}
+          {opportunity.delivery.map((delivery) => (
+            <Text key={delivery.provider}>{`${delivery.parent?.key ?? delivery.parent?.title ?? "Work"}: ${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
+          ))}
+        </Section>
+      ) : null}
     </Stack>
   );
 }

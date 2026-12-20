@@ -7,16 +7,16 @@ describe("chat replies", () => {
   test("reads content parts instead of showing [object Object]", () => {
     expect(textOf([{ type: "text", text: "Hello" }, { type: "text", text: "there" }])).toBe("Hello\nthere");
     const reply = readReply({ content: [{ type: "text", text: "It needs committing first." }] }, ids);
-    expect(reply).toEqual({ answer: "It needs committing first.", actionId: null });
+    expect(reply).toEqual({ answer: "It needs committing first.", actionId: null, targetProblemId: null });
   });
 
   test("reads JSON written as text, with or without a code fence", () => {
-    expect(readReply({ content: '```json\n{"answer":"Drafting a PRD.","actionId":"doc-prd"}\n```' }, ids)).toEqual({ answer: "Drafting a PRD.", actionId: "doc-prd" });
-    expect(readReply({ content: [{ type: "text", text: 'Sure. {"answer":"Commit first.","actionId":"commit"}' }] }, ids)).toEqual({ answer: "Commit first.", actionId: "commit" });
+    expect(readReply({ content: '```json\n{"answer":"Drafting a PRD.","actionId":"doc-prd"}\n```' }, ids)).toEqual({ answer: "Drafting a PRD.", actionId: "doc-prd", targetProblemId: null });
+    expect(readReply({ content: [{ type: "text", text: 'Sure. {"answer":"Commit first.","actionId":"commit"}' }] }, ids)).toEqual({ answer: "Commit first.", actionId: "commit", targetProblemId: null });
   });
 
   test("reads tool calls and drops unknown actions", () => {
-    expect(readReply({ tool_calls: [{ function: { arguments: { answer: "Ok", actionId: "delete-everything" } } }] }, ids)).toEqual({ answer: "Ok", actionId: null });
+    expect(readReply({ tool_calls: [{ function: { arguments: { answer: "Ok", actionId: "delete-everything" } } }] }, ids)).toEqual({ answer: "Ok", actionId: null, targetProblemId: null });
   });
 
   test("never shows raw JSON", () => {

@@ -7,6 +7,8 @@ export type QuickRun =
   | { type: "request"; body: WorkflowAction; done: string; undo?: { body: WorkflowAction; done: string } }
   | { type: "decide"; opportunityId: string; choice: "accepted" | "deferred" | "rejected" }
   | { type: "send_to_jira"; opportunityId: string }
+  // Moves every report of this problem into another one, picked in the chat before confirming.
+  | { type: "combine"; opportunityId: string }
   // With no problem yet, `feedbackIds` are the customer reports to turn into one before committing and drafting.
   | { type: "document"; opportunityId: string | null; feedbackIds?: string[]; artifactType: ArtifactType };
 
@@ -27,6 +29,7 @@ const documents: Array<{ id: string; type: ArtifactType; label: string; conseque
   { id: "doc-sales", type: "Sales Talk Track", label: "Write a sales talk track", consequence: "Drafts honest wording for sales when prospects ask about this, and what not to promise." },
 ];
 
+const problemQuestionKinds = new Set<DecisionCard["kind"]>(["revisit", "new_problem", "growing", "delivery_canceled"]);
 const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
 
 function cardWorkIds(card: DecisionCard) {
@@ -112,6 +115,10 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       actions.push({ id: "commit", label: "Work on it now", consequence: "Records the decision with today’s customer evidence and drafts a problem brief.", run: { type: "decide", opportunityId: opportunity.id, choice: "accepted" } });
       actions.push({ id: "defer", label: "Not now", consequence: "Saves it as Not now. It comes back when more customers ask.", run: { type: "decide", opportunityId: opportunity.id, choice: "deferred" } });
       actions.push({ id: "decline", label: "Decline", consequence: "Records why it won’t be done, so it isn’t reopened without new evidence.", run: { type: "decide", opportunityId: opportunity.id, choice: "rejected" } });
+    }
+    // Only on a problem's own question: from a Jira work question, "combine" would be about the wrong thing.
+    if (problemQuestionKinds.has(card.kind) && opportunity.status !== "merged") {
+      actions.push({ id: "combine", label: "Combine with another problem", consequence: "Moves all of this problem’s reports into the problem you pick. Its decisions and documents stay in history.", run: { type: "combine", opportunityId: opportunity.id } });
     }
     const accepted = opportunity.status === "accepted";
     if (accepted) {
