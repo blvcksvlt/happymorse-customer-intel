@@ -129,3 +129,30 @@ describe("combining from the chat", () => {
     }
   });
 });
+
+describe("adding a written document to Jira", () => {
+  const withJira = {
+    id: opportunityId, status: "accepted", linkedWork: null,
+    delivery: [{ provider: "jira", parent: { title: "Site access", key: "KAN-12", url: "https://x.atlassian.net/browse/KAN-12", stateName: null, stateType: null }, tickets: { total: 2, done: 0, inProgress: 0, notStarted: 2, canceled: 0 }, overall: "not_started", updatedAt: "2026-12-20" }],
+  } as unknown as OpportunityView;
+  const prd = { id: "doc-1", opportunityId, type: "PRD", title: "Site access PRD", updatedAt: "2026-12-20", currentVersion: 1, content: "", citations: {} } as unknown as import("../src/shared/contracts").ArtifactView;
+  const question = card({ kind: "delivery_canceled" });
+  const actions = quickActionsFor(question, withJira, [], [prd]);
+
+  test("an existing PRD is added to the Jira issue, not written again", () => {
+    for (const text of ["attach the prd you created to the jira issue", "add the PRD to KAN-12", "send the PRD to Jira", "put the prd on the epic", "attach the document to the ticket"]) {
+      expect(id(text, actions, question)).toBe("attach-doc-prd");
+    }
+    expect(actions.find((action) => action.id === "attach-doc-prd")?.label).toBe("Add the PRD to KAN-12");
+  });
+
+  test("writing a new document still writes one", () => {
+    expect(id("write a PRD", actions, question)).toBe("doc-prd");
+    expect(id("write a new PRD and add it to jira", actions, question)).not.toBe("attach-doc-prd");
+  });
+
+  test("a document that isn't written yet goes to the AI instead of being written", () => {
+    expect(id("attach the user stories to the jira issue", actions, question)).toBeNull();
+    expect(id("attach the prd you created to the jira issue", committedActions)).toBeNull();
+  });
+});

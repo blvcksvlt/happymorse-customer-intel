@@ -57,6 +57,23 @@ const rules: Rule[] = [
   { test: /\b(?:dismiss|nothing to do|clear (?:it|this)|ignore (?:it|this)|hide (?:it|this)|skip (?:it|this)|not relevant|no action)\b/, ids: () => ["dismiss", "secondary-0"] },
 ];
 
+// "Attach the PRD you wrote to the Jira issue" is about a document that exists, not a new one.
+const attachVerb = /\b(?:attach|add|put|post|link|send|share|upload|push|move)\b/;
+const jiraTarget = /\b(?:jira|issue|ticket|epic|story|[a-z][a-z0-9_]*-\d+)\b/;
+const writeVerb = /\b(?:write|draft|create|make|generate|new|another)\b/;
+
+/** An attach action, "ai" when it's about an existing document but nothing listed fits, or null when it isn't. */
+function attachMatch(command: string, actions: QuickAction[]): string | "ai" | null {
+  if (!attachVerb.test(command) || !jiraTarget.test(command)) return null;
+  if (writeVerb.test(command.replace(/\byou (?:wrote|created|made|drafted|generated)\b|\b(?:created|written|made|drafted) (?:earlier|before|already)\b/g, ""))) return null;
+  const named = docRules.filter((rule) => rule.test.test(command)).flatMap((rule) => rule.ids({} as DecisionCard)).map((id) => `attach-${id}`);
+  const attachable = actions.filter((action) => action.id.startsWith("attach-"));
+  if (named.length === 1) return attachable.some((action) => action.id === named[0]) ? named[0]! : "ai";
+  if (named.length > 1) return "ai";
+  if (!/\b(?:doc|docs|document|documents)\b/.test(command)) return null;
+  return attachable.length === 1 ? attachable[0]!.id : "ai";
+}
+
 const yes = /^(?:yes|yep|yeah|y|correct|right|confirm|agreed|sounds good|do that)$/;
 const no = /^(?:no|nope|n|nah)$/;
 const menu = /^(?:help|options|menu|\?|what can (?:you|i) do(?: here)?|what are (?:my|the) options|show (?:me )?(?:the |my )?options|what else could i do(?: here)?)$/;
@@ -79,6 +96,9 @@ export function matchCommand(text: string, card: DecisionCard, actions: QuickAct
   const polite = command !== raw && /^(?:can|could|would|will) you\b/.test(raw);
   if (!polite && questionStart.test(command) && !/^do (?:it|this|that)\b/.test(command) && !/^(?:show me|tell me)\b.*\b(?:options|what you can do)\b/.test(command)) return null;
   if (strongNegation.test(command)) return null;
+  const attach = attachMatch(command, actions);
+  if (attach === "ai") return null;
+  if (attach) return { kind: "action", actionId: attach, reason: "" };
   const hits = rules.filter((rule) => rule.test.test(command));
   // Two documents at once is the AI's job, so it can say which one comes first.
   const docs = docRules.filter((rule) => rule.test.test(command));

@@ -1,4 +1,4 @@
-import { noCommitDocuments, type ArtifactType, type DecisionCard, type DecisionCardAction, type FeedbackView, type OpportunityView, type WorkflowAction } from "../../shared/contracts";
+import { noCommitDocuments, type ArtifactType, type ArtifactView, type DecisionCard, type DecisionCardAction, type FeedbackView, type OpportunityView, type WorkflowAction } from "../../shared/contracts";
 
 // The fixed set of real actions a Decision Inbox card can lead to. Ask Happy Morse only ever leads to one
 // of these, whether a command matched it (commands.ts) or the AI proposed it, so nothing can be invented.
@@ -10,7 +10,9 @@ export type QuickRun =
   // Moves every report of this problem into another one, picked in the chat before confirming.
   | { type: "combine"; opportunityId: string }
   // With no problem yet, `feedbackIds` are the customer reports to turn into one before committing and drafting.
-  | { type: "document"; opportunityId: string | null; feedbackIds?: string[]; artifactType: ArtifactType };
+  | { type: "document"; opportunityId: string | null; feedbackIds?: string[]; artifactType: ArtifactType }
+  // Adds a document already written for this problem to its Jira work, as a comment.
+  | { type: "attach"; artifactId: string; issueKey: string; issueUrl: string | null; opportunityId: string };
 
 export type QuickAction = { id: string; label: string; consequence: string; run: QuickRun };
 
@@ -93,7 +95,29 @@ function primaryLabel(card: DecisionCard, action: DecisionCardAction) {
   return action.label;
 }
 
-export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView | null, workFeedbackIds: string[] = []): QuickAction[] {
+/** The Jira issue a problem's work lives in: the parent Happy Morse created, or the Jira work it's linked to. */
+export function problemJiraIssue(opportunity: OpportunityView): { key: string; url: string | null } | null {
+  const sent = (opportunity.delivery ?? []).find((item) => item.provider === "jira" && item.parent?.key);
+  if (sent?.parent?.key) return { key: sent.parent.key, url: sent.parent.url };
+  const work = opportunity.linkedWork;
+  if (work && work.source === "jira" && work.identifier) return { key: work.identifier, url: work.url };
+  return null;
+}
+
+/** How a document is named in a sentence: "the PRD", "the problem brief". */
+export function documentNoun(type: ArtifactType) {
+  if (type === "PRD") return "PRD";
+  if (type === "Opportunity Brief") return "problem brief";
+  return type.toLowerCase();
+}
+
+/** The latest document of each type written for a problem. */
+function latestDocuments(documents: ArtifactView[]) {
+  const seen = new Set<ArtifactType>();
+  return [...documents].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)).filter((item) => !seen.has(item.type) && seen.add(item.type));
+}
+
+export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView | null, workFeedbackIds: string[] = [], problemDocuments: ArtifactView[] = []): QuickAction[] {
   const actions: QuickAction[] = [];
   if (card.primary.kind === "request") {
     actions.push({ id: "primary", label: primaryLabel(card, card.primary), consequence: card.consequence, run: { type: "request", body: card.primary.body, done: card.primary.done, undo: card.primary.undo } });
@@ -123,6 +147,18 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
     const accepted = opportunity.status === "accepted";
     if (accepted) {
       actions.push({ id: "send_to_jira", label: "Create Jira work", consequence: "Plans a parent issue and child issues on your Jira board with the customer evidence. You review them before anything is created.", run: { type: "send_to_jira", opportunityId: opportunity.id } });
+    }
+    const issue = problemJiraIssue(opportunity);
+    if (issue) {
+      for (const written of latestDocuments(problemDocuments)) {
+        const kind = documents.find((item) => item.type === written.type);
+        if (!kind) continue;
+        actions.push({
+          id: `attach-${kind.id}`, label: `Add the ${documentNoun(written.type)} to ${issue.key}`,
+          consequence: `Adds the latest version of “${written.title}” to ${issue.key} in Jira as a comment. Nothing else in Jira changes.`,
+          run: { type: "attach", artifactId: written.id, issueKey: issue.key, issueUrl: issue.url, opportunityId: opportunity.id },
+        });
+      }
     }
     if (accepted || open) {
       for (const document of documents) {
