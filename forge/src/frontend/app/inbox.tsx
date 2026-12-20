@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, EmptyState, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { Box, Button, EmptyState, Inline, Link, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import { noCommitDocuments, type ArtifactType, type DecisionCard, type FeedbackView, type OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
@@ -51,10 +51,26 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
   };
 }
 
+/** What an action did, shown on the page it was taken from, with links to anything it created. */
+export type Outcome = {
+  message: string;
+  jira: null | { key: string; url: string | null; children: Array<{ key: string; title: string; url: string | null }> };
+  problemId: string | null;
+  /** The action only hid the question, so there is nothing more to clear. */
+  hidQuestion?: boolean;
+};
+
 /** Runs one of the card's real actions. Decisions open the same decision panel as a problem's page. */
-export function useRunner(onFinished: () => void) {
+export function useRunner(onFinished: (outcome: Outcome | null) => void) {
   const { request, refresh, snapshot, navigate } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // A commit that goes on to plan Jira work: kept so cancelling the plan still reports the commit.
+  const [committed, setCommitted] = useState<Outcome | null>(null);
+  function finish(result: Outcome | null) {
+    if (result) setOutcome(result);
+    onFinished(result);
+  }
   // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
   // Kept by id and read from the snapshot, so a problem created a moment ago is found after the refresh.
   const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; reason?: string; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
@@ -115,10 +131,12 @@ export function useRunner(onFinished: () => void) {
     if (step.type !== "request") return;
     setBusy(action.id);
     try {
-      await request(step.body);
+      const response = await request(step.body) as { opportunityId?: string | null } | null;
       await refresh();
-      notify(step.done, { undo: step.undo, request, onRefresh: refresh });
-      onFinished();
+      if (step.undo) notify(step.done, { undo: step.undo, request, onRefresh: refresh });
+      const body = step.body as Record<string, unknown>;
+      const problemId = typeof response?.opportunityId === "string" ? response.opportunityId : typeof body.opportunityId === "string" ? body.opportunityId : null;
+      finish({ message: step.done, jira: null, problemId, hidQuestion: body.action === "dismiss-decision-card" });
     } catch (error) {
       notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" });
     } finally { setBusy(null); }
@@ -135,24 +153,50 @@ export function useRunner(onFinished: () => void) {
               const id = decidingOpportunity.id;
               const then = deciding.then;
               setDeciding(null);
-              notify(message);
+              const decided: Outcome = { message, jira: null, problemId: id };
               // Committing already drafts the problem brief, so only other documents are drafted next.
-              if (accepted && then && then.artifactType !== "Opportunity Brief") void draft(then.actionId, id, then.artifactType);
-              else if (accepted && then) onFinished();
-              else if (accepted) setPlanning(id);
-              else onFinished();
+              if (accepted && then && then.artifactType !== "Opportunity Brief") { notify(message); void draft(then.actionId, id, then.artifactType); }
+              else if (accepted && !then) { setCommitted(decided); setPlanning(id); }
+              else finish(decided);
             }} />
           </ModalBody>
         </Modal>
       ) : null}
       {planning ? <PlanModal entityType="opportunity" entityId={planning} onClose={(published) => {
+        const problemId = planning;
         setPlanning(null);
-        if (published) notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"} in Jira${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
-        onFinished();
+        setCommitted(null);
+        if (published) {
+          const created = `Created ${published.parent.key} in Jira${published.children.length ? ` with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}` : ""}.`;
+          const message = `${committed ? `${committed.message} ` : ""}${created}${published.failed.length ? ` ${published.failed.length} could not be created.` : ""}`;
+          void refresh();
+          finish({ message, jira: { key: published.parent.key, url: published.parent.url, children: published.children }, problemId });
+        } else finish(committed);
       }} /> : null}
     </ModalTransition>
   );
-  return { run, busy, modals };
+  return { run, busy, modals, outcome, clearOutcome: () => setOutcome(null) };
+}
+
+/** What just happened, with links to what was created. Stays until the next action or until it's closed. */
+export function OutcomeNotice({ outcome, onClose, actions }: { outcome: Outcome; onClose?: () => void; actions?: React.ReactNode }) {
+  const children = outcome.jira?.children ?? [];
+  return (
+    <SectionMessage appearance="success" title={outcome.message}>
+      <Stack space="space.150">
+        {children.length > 0 ? (
+          <List type="unordered">
+            {children.map((child) => <ListItem key={child.key}>{child.url ? <Link href={child.url} openNewTab>{child.key}</Link> : child.key}{` ${child.title}`}</ListItem>)}
+          </List>
+        ) : null}
+        <Inline space="space.100" shouldWrap>
+          {outcome.jira?.url ? <Btn appearance="primary" iconBefore="shortcut" onClick={() => openUrl(outcome.jira!.url!)}>{`Open ${outcome.jira.key} in Jira`}</Btn> : null}
+          {actions}
+          {onClose ? <Btn appearance="subtle" onClick={onClose}>Close</Btn> : null}
+        </Inline>
+      </Stack>
+    </SectionMessage>
+  );
 }
 
 type Message = { role: "user" | "assistant"; content: string; actionId?: string | null; reason?: string; targetId?: string | null; menu?: boolean; state?: "waiting" | "confirmed" | "cancelled" };
@@ -282,12 +326,21 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
   );
 }
 
-function Review({ card }: { card: DecisionCard }) {
-  const { snapshot, navigate } = useWorkspace();
+const workCardKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
+
+function Review({ card, onAnswered }: { card: DecisionCard; onAnswered: (outcome: Outcome) => void }) {
+  const { snapshot, navigate, request, refresh } = useWorkspace();
   const opportunity = cardOpportunity(card, snapshot.opportunities, snapshot.feedback);
   const workFeedback = opportunity ? [] : cardWorkFeedback(card, snapshot.feedback);
   const actions = quickActionsFor(card, opportunity, workFeedback.map((item) => item.id));
-  const { run, busy, modals } = useRunner(() => navigate("inbox"));
+  const { run, busy, modals } = useRunner((outcome) => {
+    if (!outcome) return;
+    onAnswered(outcome);
+    // Acting on Jira work answers its question, so it leaves the inbox until customer demand changes.
+    if (workCardKinds.has(card.kind) && !outcome.hidQuestion) {
+      void request({ action: "dismiss-decision-card", cardId: card.id, fingerprint: card.fingerprint }).then(() => refresh()).catch(() => undefined);
+    }
+  });
 
   const bullets = withoutRepeatedFacts(card.explanation.bullets, card.evidence).slice(0, 4);
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
@@ -329,6 +382,20 @@ function Review({ card }: { card: DecisionCard }) {
   );
 }
 
+/** The page a question shows once it's answered: what happened, links to it, and the way back. */
+function Answered({ question, outcome }: { question: string; outcome: Outcome }) {
+  const { navigate } = useWorkspace();
+  return (
+    <Stack space="space.300">
+      <PageHeader back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }} title={question} />
+      <OutcomeNotice outcome={outcome} actions={<>
+        {outcome.problemId ? <Btn onClick={() => navigate("inbox", outcome.problemId!)}>Open problem</Btn> : null}
+        <Btn onClick={() => navigate("inbox")}>Back to Decision Inbox</Btn>
+      </>} />
+    </Stack>
+  );
+}
+
 /** A problem's own question: its inbox card, or one built from the problem so its page can always be decided from the chat. */
 export function problemQuestion(opportunity: OpportunityView, card: DecisionCard | null): { card: DecisionCard; builtIn: boolean } {
   if (card) return { card, builtIn: false };
@@ -354,9 +421,11 @@ export function ProblemChat({ opportunity, card, preface }: { opportunity: Oppor
   const question = problemQuestion(opportunity, card);
   // A built-in question has nothing in the inbox to clear, so it can't offer "Nothing to do".
   const actions = quickActionsFor(question.card, opportunity).filter((action) => !(question.builtIn && action.id === "dismiss"));
-  const { run, busy, modals } = useRunner(() => { void refresh(); });
+  const { run, busy, modals, outcome, clearOutcome } = useRunner(() => { void refresh(); });
+  useEffect(() => { clearOutcome(); }, [opportunity.id]);
   return (
     <>
+      {outcome ? <OutcomeNotice outcome={outcome} onClose={clearOutcome} /> : null}
       <AskHappyMorse card={question.card} opportunity={opportunity} workFeedback={[]} actions={actions} onRun={(action, reason, targetId) => { void run(action, reason, targetId); }} busy={busy}
         title={problemChatTitle(opportunity.status)} starters={problemStarters(opportunity.status)} preface={preface} />
       {modals}
@@ -367,14 +436,17 @@ export function ProblemChat({ opportunity, card, preface }: { opportunity: Oppor
 /** Housekeeping on a problem (a possible duplicate, a report that may not belong), answered right on its page. */
 export function ProblemChecks({ opportunity, checks }: { opportunity: OpportunityView; checks: DecisionCard[] }) {
   const { refresh } = useWorkspace();
-  const { run, busy, modals } = useRunner(() => { void refresh(); });
+  const { run, busy, modals, outcome, clearOutcome } = useRunner(() => { void refresh(); });
+  useEffect(() => { clearOutcome(); }, [opportunity.id]);
   // Like the chat, an answer shows what it will change and waits for Confirm.
   const [pending, setPending] = useState<{ checkId: string; action: QuickAction } | null>(null);
   useEffect(() => { setPending(null); }, [opportunity.id]);
-  if (checks.length === 0) return null;
+  const notice = outcome ? <OutcomeNotice outcome={outcome} onClose={clearOutcome} /> : null;
+  if (checks.length === 0) return notice;
   return (
     <Section title="Check this" description="Happy Morse isn’t sure about these. Nothing changes until you confirm.">
       <Stack space="space.200">
+        {notice}
         {checks.map((check) => {
           const actions = quickActionsFor(check, opportunity).filter((action) => action.id === "primary" || action.id.startsWith("secondary-"));
           const chosen = pending?.checkId === check.id ? pending.action : null;
@@ -409,7 +481,10 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<InboxStatus>("needs");
   const [sort, setSort] = useState<InboxSort>("needs");
+  // A question answered on this page: it stays open showing what happened instead of jumping back to the list.
+  const [answered, setAnswered] = useState<{ cardId: string; question: string; outcome: Outcome } | null>(null);
   const cards = snapshot.decisionCards;
+  if (selectedId && answered?.cardId === selectedId) return <Answered question={answered.question} outcome={answered.outcome} />;
   if (selectedId) {
     const problem = snapshot.opportunities.find((item) => item.id === selectedId);
     if (problem) return <ProblemDetail opportunity={problem} />;
@@ -417,7 +492,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
     // A decision on one problem opens that problem's page.
     const cardProblem = card && problemCardKinds.has(card.kind) ? snapshot.opportunities.find((item) => item.id === cardOpportunityId(card)) : null;
     if (cardProblem) return <ProblemDetail opportunity={cardProblem} />;
-    if (card) return <Review card={card} />;
+    if (card) return <Review card={card} onAnswered={(outcome) => setAnswered({ cardId: card.id, question: card.question, outcome })} />;
     return (
       <Stack space="space.300">
         <PageHeader back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }} title="Decision Inbox" />
