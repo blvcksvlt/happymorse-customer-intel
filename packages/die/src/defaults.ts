@@ -44,6 +44,31 @@ export const defaultPrompts: Record<DieTask, { name: string; description: string
     description: "Creates a customer-evidence-grounded bug report.",
     content: "Write a bug report with observed behavior, impact, available reproduction evidence, expected outcome, affected customers, and Open Questions. Never invent reproduction steps, environment details, facts, or metrics. Return clean Markdown only.",
   },
+  "artifact.business_case": {
+    name: "Business Case generation",
+    description: "Makes the business case for a customer problem for leadership and the business team.",
+    content: "Write a concise Business Case with Summary, Revenue at Stake, Customers Affected, Cost of Waiting, Options, Recommendation, Risks, and Open Questions. Use only the supplied evidence: ARR, segments, plans, severity, urgency, dates, linked work and prior decisions. Show revenue as the supplied ARR figures and their totals; never invent revenue impact, win rates, costs, effort, or dates. When a renewal or deal is at risk, say so only where a customer's own words say it. Put anything uncertain under Open Questions. Return clean Markdown only.",
+  },
+  "artifact.customer_update": {
+    name: "Customer Update generation",
+    description: "Drafts a status email to each customer who asked, for customer success.",
+    content: "Write one short, warm email for each affected company, addressed to the named contact, under a heading with the company name. Each email thanks them, restates their own request in plain words, and says honestly where it stands using only the supplied status and decision. Never promise a date, scope or outcome that is not in the evidence. Each email mentions only that company's own request: never another customer's name, company, revenue, quotes or internal notes, and never the words ARR, impact score or priority. Do not cite evidence keys. These are drafts for a person to review and send. Return clean Markdown only.",
+  },
+  "artifact.support_article": {
+    name: "Support Article generation",
+    description: "Drafts a customer-facing help or known-issue article for the support team.",
+    content: "Write a customer-facing support article with Summary, Who is affected, What you'll notice, Workaround, Status, and What to tell customers (agreed wording for support agents). Describe symptoms only as customers reported them. Include a workaround only if the evidence states one; otherwise say there is no workaround yet. State status only from the supplied decision and linked work, without promising dates. Never name customers or companies, never mention revenue or internal notes, and do not cite evidence keys. Return clean Markdown only.",
+  },
+  "artifact.release_notes": {
+    name: "Release Notes generation",
+    description: "Drafts customer-facing release notes and a short announcement for marketing.",
+    content: "Write customer-facing Release Notes with a short headline, What's new, Why it matters (the customer problem in plain words), Who it helps, and a two-sentence announcement for email or social. Describe only what the supplied linked work and documents say is delivered; if it is not shipped yet, write it as a draft for when it ships and say so at the top. Never name customers, companies, revenue or internal notes, and never quote a customer. Do not cite evidence keys. Return clean Markdown only.",
+  },
+  "artifact.sales_talk_track": {
+    name: "Sales Talk Track generation",
+    description: "Gives sales consistent, honest answers when prospects ask about a customer problem.",
+    content: "Write an internal Sales Talk Track with The question you'll hear, What to say (approved, honest wording), What not to promise, Status, Proof points, and Open Questions. Base status only on the supplied decision and linked work, and never commit to dates or scope that are not in the evidence. Proof points may name the segments and number of companies asking, but never quote a customer to a prospect. Return clean Markdown only.",
+  },
   "artifact.revision": {
     name: "Artifact revision",
     description: "Revises an existing product artifact while preserving evidence boundaries.",

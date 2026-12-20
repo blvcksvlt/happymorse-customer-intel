@@ -14,7 +14,7 @@ import { annotateUncitedClaims, artifactContentToMarkdown } from "./artifact-for
 import type { ArtifactCitation } from "@happymorse/database/schema";
 import { formatArr, parseArrInput, parseCustomerValue, upsertCustomerAccount } from "./customer-accounts";
 import { computeImpact } from "./impact";
-import type { ArtifactType, FeedbackInput } from "./contracts";
+import { customerFacingDocuments, noCommitDocuments, documentTeam, type ArtifactType, type FeedbackInput } from "./contracts";
 import { refreshOpportunityEmbedding } from "./semantic-store";
 import { describePlanning, planningFromMetadata } from "./work-planning";
 import { feedbackPipelineInputHash, setSemanticIndexState } from "./semantic-index";
@@ -1004,6 +1004,8 @@ export async function createDecision(input: {
 
 const citationRules = "Cite supporting evidence inline using its citation key in square brackets, e.g. [E1] for customer feedback, [W1] for linked work, [D1] for prior decisions. Every requirement, goal, problem statement, success measure, and user story must cite at least one key. Do not cite in Context, Non-goals, Risks, Assumptions or Open Questions. Never invent keys. Anything not supported by a citation belongs under Open Questions. Never draw charts, graphs or diagrams with characters such as █ or inside code blocks: when numbers are worth comparing, use a short Markdown table.";
 
+const customerFacingRules = "This document is read by customers. Do not cite evidence keys or add a sources list. Never mention any customer other than the one addressed, and never mention revenue, ARR, impact scores, priorities or internal notes. Never draw charts or use code blocks.";
+
 // Numbered citations let every claim in a generated artifact be traced to a real customer or record.
 async function artifactEvidence(organizationId: string, opportunityId: string) {
   const db = getDatabase();
@@ -1057,6 +1059,11 @@ function artifactTask(type: ArtifactType) {
     "User Stories": "artifact.user_stories",
     "Acceptance Criteria": "artifact.acceptance_criteria",
     "Bug Report": "artifact.bug_report",
+    "Business Case": "artifact.business_case",
+    "Customer Update": "artifact.customer_update",
+    "Support Article": "artifact.support_article",
+    "Release Notes": "artifact.release_notes",
+    "Sales Talk Track": "artifact.sales_talk_track",
   } as const;
   return tasks[type];
 }
@@ -1069,7 +1076,9 @@ export async function createArtifact(input: { opportunityId: string; artifactTyp
     .where(and(eq(schema.opportunities.organizationId, actor.organizationId), eq(schema.opportunities.id, input.opportunityId)))
     .limit(1);
   if (!opportunity) throw new Error("Opportunity was not found");
-  if (opportunity.status !== "accepted") throw new Error("Only committed problems can generate documents");
+  if (opportunity.status === "merged") throw new Error("This problem was combined into another one. Draft the document there.");
+  if (opportunity.status !== "accepted" && !noCommitDocuments.includes(input.artifactType)) throw new Error("Only committed problems can generate documents");
+  const customerFacing = customerFacingDocuments.includes(input.artifactType);
 
   const { citations, evidence, linkedWork, priorDecisions } = await artifactEvidence(actor.organizationId, opportunity.id);
   const execution = await runArtifactGeneration(
@@ -1088,7 +1097,8 @@ export async function createArtifact(input: { opportunityId: string; artifactTyp
       evidence,
       linkedWork,
       priorDecisions,
-      citationRules: citationRules,
+      citationRules: customerFacing ? customerFacingRules : citationRules,
+      audience: documentTeam[input.artifactType],
       outputFormat: "Markdown document (not JSON)",
     },
     { organizationId: actor.organizationId, entityType: "opportunity", entityId: opportunity.id },
@@ -1117,12 +1127,13 @@ export async function createArtifact(input: { opportunityId: string; artifactTyp
       organizationId: actor.organizationId,
       artifactId: artifact.id,
       version: 1,
-      content: annotateUncitedClaims(artifactContentToMarkdown(execution.output, title)),
+      // Customer-facing documents carry no citations, so they are neither checked for them nor linked to sources.
+      content: customerFacing ? artifactContentToMarkdown(execution.output, title) : annotateUncitedClaims(artifactContentToMarkdown(execution.output, title)),
       createdByUserId: actor.userId,
       createdByName: "Happy Morse",
       generationType: "ai_generated",
       generationRunId,
-      citations,
+      citations: customerFacing ? {} : citations,
     });
     return { ...artifact, reused: false };
   });

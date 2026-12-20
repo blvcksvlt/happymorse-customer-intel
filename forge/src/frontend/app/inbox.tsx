@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Box, Button, EmptyState, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
-import type { ArtifactType, DecisionCard, FeedbackView, OpportunityView } from "../../shared/contracts";
+import { noCommitDocuments, type ArtifactType, type DecisionCard, type FeedbackView, type OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./format";
@@ -77,7 +77,8 @@ export function useRunner(onFinished: () => void) {
           if (!created.opportunityId) throw new Error("The problem could not be created. Try again.");
           await refresh();
           notify("Now tracked as a Customer Problem.");
-          setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
+          if (noCommitDocuments.includes(step.artifactType)) await draft(action.id, created.opportunityId, step.artifactType);
+          else setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
         } catch (error) {
           notify(error instanceof Error ? error.message : "The problem could not be created. Try again.", { tone: "error" });
         } finally { setBusy(null); }
@@ -85,7 +86,7 @@ export function useRunner(onFinished: () => void) {
       }
       const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
       if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
-      if (opportunity.status !== "accepted") { setDeciding({ opportunityId: opportunity.id, choice: "accepted", then }); return; }
+      if (opportunity.status !== "accepted" && !noCommitDocuments.includes(step.artifactType)) { setDeciding({ opportunityId: opportunity.id, choice: "accepted", then }); return; }
       await draft(action.id, opportunity.id, step.artifactType);
       return;
     }
@@ -146,7 +147,7 @@ const starters = ["Who is asking, and how much revenue?", "What did customers sa
 /** Actions that open their own review step (a decision with its reason, or the Jira plan), so that step is the confirmation. */
 function opensReview(action: QuickAction, opportunity: OpportunityView | null) {
   if (action.run.type === "decide" || action.run.type === "send_to_jira") return true;
-  return action.run.type === "document" && (!action.run.opportunityId || opportunity?.status !== "accepted");
+  return action.run.type === "document" && !noCommitDocuments.includes(action.run.artifactType) && (!action.run.opportunityId || opportunity?.status !== "accepted");
 }
 
 function lowerFirst(text: string) {

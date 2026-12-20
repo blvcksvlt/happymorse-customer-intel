@@ -37,6 +37,11 @@ const docRules: Rule[] = [
   { test: /\bacceptance criteria\b/, ids: () => ["doc-criteria"] },
   { test: /\bbug report\b|\bbug ticket\b/, ids: () => ["doc-bug"] },
   { test: /\b(?:problem|opportunity|one[- ]page|1[- ]page)? ?brief\b/, ids: () => ["doc-brief"] },
+  { test: /\bbusiness case\b|\bbusiness plan\b|\bcase for (?:leadership|execs?|the business)\b/, ids: () => ["doc-business"] },
+  { test: /\bcustomer (?:update|email|emails|reply|replies|message)\b|\b(?:email|write to|update|reply to|tell) (?:the )?customers\b/, ids: () => ["doc-update"] },
+  { test: /\bsupport (?:article|doc|macro|reply|answer)\b|\b(?:help|kb|knowledge base|known issue) article\b|\bknown issue\b/, ids: () => ["doc-support"] },
+  { test: /\brelease notes?\b|\bchangelog\b|\blaunch (?:announcement|post|email)\b|\bannouncement\b/, ids: () => ["doc-release"] },
+  { test: /\b(?:sales )?talk track\b|\bsales (?:script|pitch|answer|wording|enablement)\b|\bbattle ?card\b/, ids: () => ["doc-sales"] },
 ];
 
 const rules: Rule[] = [

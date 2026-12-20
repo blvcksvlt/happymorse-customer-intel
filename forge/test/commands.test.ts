@@ -77,3 +77,21 @@ describe("plain commands work without the AI", () => {
     expect(matchCommand("not now: too costly this quarter", problemCard, openActions)).toEqual({ kind: "action", actionId: "defer", reason: "Too costly this quarter" });
   });
 });
+
+describe("documents for other teams", () => {
+  test.each([
+    ["Write a business case", "doc-business"], ["make the case for leadership", "doc-business"],
+    ["email the customers", "doc-update"], ["write a customer update", "doc-update"], ["Draft customer emails", "doc-update"],
+    ["write a support article", "doc-support"], ["known issue article please", "doc-support"],
+    ["release notes", "doc-release"], ["draft the launch announcement", "doc-release"],
+    ["sales talk track", "doc-sales"], ["write a battlecard", "doc-sales"],
+  ])("%p → %p", (text, expected) => {
+    expect(id(text)).toBe(expected);
+  });
+
+  test("a business case and a customer update don't commit the problem first", () => {
+    const business = openActions.find((action) => action.id === "doc-business")!;
+    expect(business.consequence).not.toContain("Commits");
+    expect(openActions.find((action) => action.id === "doc-release")!.consequence).toStartWith("Commits to this problem first");
+  });
+});
