@@ -111,7 +111,8 @@ export function DecisionPanel({ opportunity, choice, initialReason = "", onCance
   );
 }
 
-const tabBody = xcss({ paddingBlockStart: "space.200" });
+// Tab panels lay their content out in a row, so the body has to claim the full width or tables shrink to fit.
+const tabBody = xcss({ width: "100%", flexGrow: 1, minWidth: "0px", paddingBlockStart: "space.200" });
 
 export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
 
@@ -204,7 +205,7 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
         key: item.id,
         cells: [
           { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{documentLabel(item.type)}</TitleLink> },
-          { key: "version", content: <Text>{`Version ${item.currentVersion}`}</Text> },
+          { key: "version", content: <Text>{String(item.currentVersion)}</Text> },
           { key: "status", content: <Text>{plainLabel(item.status)}</Text> },
           { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
         ],
