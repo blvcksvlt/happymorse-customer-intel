@@ -1,22 +1,21 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Box, Button, EmptyState, Heading, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney, withoutRepeatedFacts } from "./format";
 import { Btn, Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
-import { type QuickAction, acceptPicks, cardOpportunity, cardWorkFeedback, defaultPicks, quickActionsFor } from "./quick-actions";
+import { type QuickAction, cardOpportunity, cardWorkFeedback, quickActionsFor } from "./quick-actions";
+import { matchCommand } from "./commands";
 import { DecisionPanel, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
-import { DraftRow, draftTypes, useDraft } from "./documents";
+import { useDraft } from "./documents";
 
 // Decision Inbox: the questions Happy Morse needs a person to answer, most important first.
-// Review shows what Happy Morse found, a Quick decision with two buttons the agent picks from a fixed
-// list of real actions, and a chat for digging in or asking for a different decision.
+// Review shows what Happy Morse found, then Ask Happy Morse: the one place to decide. Plain commands are
+// matched by fixed rules (commands.ts) and work without the AI; questions go to the AI. Both can only
+// lead to the question's real actions (quick-actions.ts), and every change is confirmed first.
 
-// Each option is one tile: its button with what it does right under it, so text and button can't be mixed up.
-const rowLabel = xcss({ width: "48px" });
-const optionTile = xcss({ width: "calc(50% - 8px)", padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
 
 const categories: Array<{ id: DecisionCardCategory; label: string }> = [
   { id: "product_decision", label: "Product decisions" },
@@ -65,7 +64,7 @@ function useRunner(onFinished: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
   // Kept by id and read from the snapshot, so a problem created a moment ago is found after the refresh.
-  const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
+  const [deciding, setDeciding] = useState<{ opportunityId: string; choice: Choice; reason?: string; then?: { actionId: string; artifactType: ArtifactType } } | null>(null);
   const decidingOpportunity = deciding ? snapshot.opportunities.find((item) => item.id === deciding.opportunityId) ?? null : null;
   const [planning, setPlanning] = useState<string | null>(null);
   const drafter = useDraft();
@@ -75,7 +74,7 @@ function useRunner(onFinished: () => void) {
     try { await drafter.draft(opportunityId, artifactType); } finally { setBusy(null); }
   }
 
-  async function run(action: QuickAction) {
+  async function run(action: QuickAction, reason = "") {
     const step = action.run;
     if (step.type === "document") {
       const then = { actionId: action.id, artifactType: step.artifactType };
@@ -102,7 +101,7 @@ function useRunner(onFinished: () => void) {
     if (step.type === "decide") {
       const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
       if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
-      setDeciding({ opportunityId: opportunity.id, choice: step.choice });
+      setDeciding({ opportunityId: opportunity.id, choice: step.choice, reason });
       return;
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
@@ -123,7 +122,7 @@ function useRunner(onFinished: () => void) {
         <Modal onClose={() => setDeciding(null)} width="medium">
           <ModalHeader><ModalTitle>{choiceTitle(deciding.choice, decidingOpportunity.title)}</ModalTitle></ModalHeader>
           <ModalBody>
-            <DecisionPanel opportunity={decidingOpportunity} choice={deciding.choice} onCancel={() => setDeciding(null)} onDecided={(message) => {
+            <DecisionPanel opportunity={decidingOpportunity} choice={deciding.choice} initialReason={deciding.reason} onCancel={() => setDeciding(null)} onDecided={(message) => {
               const accepted = deciding.choice === "accepted";
               const id = decidingOpportunity.id;
               const then = deciding.then;
@@ -148,43 +147,74 @@ function useRunner(onFinished: () => void) {
   return { run, busy, modals };
 }
 
-type Message = { role: "user" | "assistant"; content: string; actionId?: string | null };
+type Message = { role: "user" | "assistant"; content: string; actionId?: string | null; reason?: string; menu?: boolean; state?: "waiting" | "confirmed" | "cancelled" };
 
-// The same buttons on every question, so it's clear what Happy Morse can do and answer.
-const starters = ["Who is asking, and how much revenue?", "What did customers say?", "What else could I do here?"];
+// The same starters on every question. "What can you do here?" is answered without the AI.
+const starters = ["Who is asking, and how much revenue?", "What did customers say?", "What can you do here?"];
 
-function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction) => void; busy: string | null }) {
+/** Actions that open their own review step (a decision with its reason, or the Jira plan), so that step is the confirmation. */
+function opensReview(action: QuickAction, opportunity: OpportunityView | null) {
+  if (action.run.type === "decide" || action.run.type === "send_to_jira") return true;
+  return action.run.type === "document" && (!action.run.opportunityId || opportunity?.status !== "accepted");
+}
+
+function lowerFirst(text: string) {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction, reason?: string) => void; busy: string | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
+  const key = `${card.id}|${card.fingerprint}`;
+  useEffect(() => { setMessages([]); setDraft(""); }, [key]);
+
+  const say = (message: Message) => setMessages((current) => [...current, message]);
+  const update = (index: number, state: Message["state"]) => setMessages((current) => current.map((message, at) => at === index ? { ...message, state } : message));
+
+  /**
+   * Every change is shown first with what it does. A clear command that opens its own review step (a decision
+   * with its reason, or the Jira plan) opens it right away, since that step is the confirmation. What the AI
+   * suggests always waits for a Confirm click.
+   */
+  function propose(action: QuickAction, reason: string, lead?: string) {
+    if (!lead && opensReview(action, opportunity)) {
+      say({ role: "assistant", content: `${action.label}. ${action.consequence} Check the details and confirm.`, actionId: action.id, state: "confirmed" });
+      onRun(action, reason);
+      return;
+    }
+    say({ role: "assistant", content: `${lead ? `${lead}\n` : ""}I’ll ${lowerFirst(action.label)}. ${action.consequence}`, actionId: action.id, reason, state: "waiting" });
+  }
 
   async function send(text: string) {
     const message = text.trim();
     if (!message || thinking) return;
-    const history = messages.map(({ role, content }) => ({ role, content }));
-    setMessages((current) => [...current, { role: "user", content: message }]);
+    const history = messages.filter((item) => !item.menu).map(({ role, content }) => ({ role, content }));
+    say({ role: "user", content: message });
     setDraft("");
+    const match = matchCommand(message, card, actions);
+    if (match?.kind === "menu") { say({ role: "assistant", content: "Here’s what I can do on this question. Pick one and I’ll show you what it does before anything changes.", menu: true }); return; }
+    if (match?.kind === "action") { propose(actions.find((action) => action.id === match.actionId)!, match.reason); return; }
     setThinking(true);
     type Reply = { answer?: string; actionId?: string | null; error?: string };
     const result: Reply = await call<Reply>("inboxChat", { context: agentContext(card, opportunity, actions, workFeedback), history, message })
-      .catch((): Reply => ({ error: "Happy Morse couldn’t answer. Try again." }));
+      .catch((): Reply => ({ error: "unavailable" }));
     setThinking(false);
-    setMessages((current) => [...current, result.error ? { role: "assistant", content: result.error } : { role: "assistant", content: result.answer ?? "", actionId: result.actionId ?? null }]);
+    const action = result.actionId ? actions.find((item) => item.id === result.actionId) : null;
+    if (result.error || !result.answer) {
+      // Never a dead end: when the AI can't answer, the real actions are one click away.
+      say({ role: "assistant", content: "I couldn’t answer that just now. You can still pick what to do here, or ask again.", menu: true });
+    } else if (action) {
+      propose(action, "", result.answer);
+    } else {
+      say({ role: "assistant", content: result.answer });
+    }
   }
 
   return (
-    <Section tone="happyMorse" title="Ask Happy Morse" description="Ask a question or tell it what to do. It checks with you before changing anything.">
+    <Section tone="happyMorse" title="Ask Happy Morse" description="Tell Happy Morse what to do, or ask about the evidence. It shows you what will change before anything does.">
       <Stack space="space.200">
-        <DraftRow
-          isDisabled={Boolean(busy) || thinking}
-          drafting={draftTypes.find((item) => actions.some((action) => action.id === busy && action.run.type === "document" && action.run.artifactType === item.type))?.type ?? null}
-          onDraft={(type) => {
-            const action = actions.find((candidate) => candidate.run.type === "document" && candidate.run.artifactType === type);
-            if (action) onRun(action); else void send(`${draftTypes.find((item) => item.type === type)!.label} for this`);
-          }}
-        />
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Ask</Text></Box>
           {starters.map((starter) => <Btn key={starter} appearance="happyMorse" iconBefore="question-circle" spacing="compact" isDisabled={thinking} onClick={() => { void send(starter); }}>{starter}</Btn>)}
         </Inline>
         {messages.map((message, index) => {
@@ -194,19 +224,26 @@ function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }
               <Stack space="space.100">
                 <Text size="small" weight="bold" color="color.text.subtle">{message.role === "user" ? "You" : "Happy Morse"}</Text>
                 {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
-                {action ? (
-                  <Stack space="space.050">
-                    <Inline><Btn appearance="discovery" isDisabled={Boolean(busy)} onClick={() => onRun(action)}>{busy === action.id ? (action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…") : `Do it: ${action.label}`}</Btn></Inline>
-                    <Text size="small" color="color.text.subtle">{action.consequence}</Text>
-                  </Stack>
+                {message.menu ? (
+                  <Inline space="space.100" shouldWrap>
+                    {actions.map((item) => <Btn key={item.id} spacing="compact" isDisabled={Boolean(busy) || thinking} onClick={() => { say({ role: "user", content: item.label }); propose(item, ""); }}>{item.label}</Btn>)}
+                  </Inline>
                 ) : null}
+                {action && message.state === "waiting" ? (
+                  <Inline space="space.100">
+                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { update(index, "confirmed"); onRun(action, message.reason); }}>{`Confirm: ${action.label}`}</Btn>
+                    <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => update(index, "cancelled")}>Cancel</Btn>
+                  </Inline>
+                ) : null}
+                {action && message.state === "confirmed" && busy === action.id ? <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Working" /><Text size="small" color="color.text.subtle">{action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…"}</Text></Inline> : null}
+                {action && message.state === "cancelled" ? <Text size="small" color="color.text.subtle">Cancelled. Nothing changed.</Text> : null}
               </Stack>
             </Box>
           );
         })}
         {thinking ? <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Thinking" /><Text color="color.text.subtle">Happy Morse is reading the reports…</Text></Inline> : null}
         <Stack space="space.100">
-          <TextArea placeholder="For example: “Write user stories for this” or “Decline it, it’s out of scope”" value={draft} minimumRows={2} onChange={(event) => setDraft(event.target.value)} />
+          <TextArea placeholder="For example: “Commit this”, “Decline, it’s out of scope”, “Write a PRD” or “Add it to Jira”" value={draft} minimumRows={2} onChange={(event) => setDraft(event.target.value)} />
           <Inline space="space.100">
             <Btn appearance="discovery" iconBefore="send" isDisabled={thinking || !draft.trim()} onClick={() => { void send(draft); }}>Send</Btn>
             {messages.length > 0 ? <Btn appearance="subtle" isDisabled={thinking} onClick={() => setMessages([])}>Start over</Btn> : null}
@@ -222,23 +259,7 @@ function Review({ card }: { card: DecisionCard }) {
   const opportunity = cardOpportunity(card, snapshot.opportunities, snapshot.feedback);
   const workFeedback = opportunity ? [] : cardWorkFeedback(card, snapshot.feedback);
   const actions = quickActionsFor(card, opportunity, workFeedback.map((item) => item.id));
-  const fallback = defaultPicks(card, actions).map((id) => ({ id, label: actions.find((action) => action.id === id)!.label }));
-  const [picks, setPicks] = useState(fallback);
-  const [picking, setPicking] = useState(true);
-  const key = `${card.id}|${card.fingerprint}`;
-  const loaded = useRef<string | null>(null);
   const { run, busy, modals } = useRunner(() => navigate("inbox"));
-
-  useEffect(() => {
-    if (loaded.current === key) return;
-    loaded.current = key;
-    setPicks(fallback);
-    setPicking(true);
-    call<{ choices?: unknown; error?: string }>("pickQuickDecisions", { context: agentContext(card, opportunity, actions, workFeedback) })
-      .then((result) => { const accepted = acceptPicks(result.choices, actions); if (accepted) setPicks(accepted); })
-      .catch(() => undefined)
-      .finally(() => setPicking(false));
-  }, [key]);
 
   const bullets = withoutRepeatedFacts(card.explanation.bullets, card.evidence).slice(0, 4);
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
@@ -274,27 +295,7 @@ function Review({ card }: { card: DecisionCard }) {
         ) : null}
       </Section>
 
-      <Section
-        tone="decide"
-        title="Decide"
-        description={picking ? "Happy Morse is choosing the two best options…" : "Happy Morse suggests these two. For anything else, use Ask Happy Morse below."}
-      >
-        <Inline space="space.200" alignBlock="stretch">
-          {picks.map((pick, index) => {
-            const action = actions.find((item) => item.id === pick.id)!;
-            return (
-              <Box key={pick.id} xcss={optionTile}>
-                <Stack space="space.100">
-                  <Btn shouldFitContainer appearance={index === 0 ? "primary" : "default"} isDisabled={Boolean(busy)} onClick={() => { void run(action); }}>{busy === action.id ? "Working…" : pick.label}</Btn>
-                  <Text size="small" color="color.text.subtle">{action.consequence}</Text>
-                </Stack>
-              </Box>
-            );
-          })}
-        </Inline>
-      </Section>
-
-      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action) => { void run(action); }} busy={busy} />
+      <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action, reason) => { void run(action, reason); }} busy={busy} />
       {modals}
     </Stack>
   );

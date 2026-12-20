@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DecisionCard, FeedbackView, OpportunityView } from "../src/shared/contracts";
-import { acceptPicks, cardOpportunity, cardOpportunityId, defaultPicks, quickActionsFor } from "../src/frontend/app/quick-actions";
+import { cardOpportunity, cardOpportunityId, quickActionsFor } from "../src/frontend/app/quick-actions";
 import { boundContext } from "../src/inbox-agent-rules";
 
 const opportunityId = "11111111-1111-4111-8111-111111111111";
@@ -18,14 +18,13 @@ function card(overrides: Partial<DecisionCard>): DecisionCard {
 
 const problem = { id: opportunityId, status: "needs_review" } as OpportunityView;
 
-describe("Decision Inbox quick decisions", () => {
-  test("problem questions offer work on it / not now / decline, defaulting to the first two", () => {
+describe("Decision Inbox actions", () => {
+  test("problem questions offer work on it / not now / decline and documents", () => {
     const value = card({});
     expect(cardOpportunityId(value)).toBe(opportunityId);
     const actions = quickActionsFor(value, problem);
     expect(actions.map((action) => action.id)).toEqual(["commit", "defer", "decline", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug", "dismiss"]);
     expect(actions.find((action) => action.id === "doc-prd")?.consequence).toStartWith("Commits to this problem first");
-    expect(defaultPicks(value, actions)).toEqual(["commit", "defer"]);
   });
 
   test("accepted problems can go straight to Jira", () => {
@@ -44,15 +43,8 @@ describe("Decision Inbox quick decisions", () => {
     });
     const actions = quickActionsFor(value, null);
     expect(actions.map((action) => action.label)).toEqual(["Yes, add demand to KAN-6", "No, keep them apart", "Nothing to do"]);
-    expect(defaultPicks(value, actions)).toEqual(["primary", "secondary-0"]);
   });
 
-  test("the agent's picks are kept only when they are two real, different actions", () => {
-    const actions = quickActionsFor(card({}), problem);
-    expect(acceptPicks([{ id: "commit", label: "Build it" }, { id: "decline", label: "Skip it" }], actions)).toEqual([{ id: "commit", label: "Build it" }, { id: "decline", label: "Skip it" }]);
-    expect(acceptPicks([{ id: "commit", label: "Build it" }, { id: "delete-everything", label: "Boom" }], actions)).toBeNull();
-    expect(acceptPicks([{ id: "commit", label: "x".repeat(80) }, { id: "defer", label: "Later" }], actions)?.[0]?.label).toBe("Work on it now");
-  });
 
   test("the context sent to the model is bounded", () => {
     const bounded = boundContext({ card: { question: "q".repeat(5_000), quotes: Array.from({ length: 20 }, () => ({ text: "t", who: "w" })) }, actions: Array.from({ length: 30 }, (_, index) => ({ id: String(index), label: "a", consequence: "c" })) });
@@ -76,7 +68,6 @@ describe("Decision Inbox quick decisions", () => {
     expect(hide.label).toBe("Hide for now");
     expect(hide.consequence).not.toContain("different");
     expect(actions.some((action) => action.id === "doc-prd")).toBe(true);
-    expect(defaultPicks(value, actions)).toEqual(["commit", "secondary-0"]);
   });
 });
 
@@ -98,6 +89,5 @@ describe("Jira work with no Customer Problem", () => {
     const actions = quickActionsFor(work, null, ["f1", "f2"]);
     expect(actions.map((action) => action.id)).toEqual(["secondary-0", "track", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug"]);
     expect(actions.find((action) => action.id === "doc-prd")!.run).toEqual({ type: "document", opportunityId: null, feedbackIds: ["f1", "f2"], artifactType: "PRD" });
-    expect(defaultPicks(work, actions)).toEqual(["track", "secondary-0"]);
   });
 });
