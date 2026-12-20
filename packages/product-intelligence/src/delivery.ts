@@ -2,7 +2,7 @@ import { getDatabase, schema } from "@happymorse/database";
 import { deliveryTicketPlanSchema, executeDieTask } from "@happymorse/die";
 import { and, desc, eq } from "drizzle-orm";
 import { artifactContentToMarkdown, parseMarkdown, type MarkdownInline } from "./artifact-format";
-import type { DeliveryPlan, DeliveryPriority, DeliveryTicket } from "./contracts";
+import { deliveryDocuments, type ArtifactType, type DeliveryPlan, type DeliveryPriority, type DeliveryTicket } from "./contracts";
 import { formatArr } from "./customer-accounts";
 import { getOpportunityEvidence } from "./mutations";
 
@@ -20,6 +20,7 @@ export async function assertDeliveryApproved(organizationId: string, entityType:
   if (entityType === "artifact") {
     const [artifact] = await db.select().from(schema.artifacts).where(and(eq(schema.artifacts.organizationId, organizationId), eq(schema.artifacts.id, entityId))).limit(1);
     if (!artifact) throw new Error("Document not found");
+    if (!deliveryDocuments.includes(artifact.type as ArtifactType)) throw new Error("Only product documents (PRD, brief, user stories, acceptance criteria, bug report) become Jira work. Download this one as PDF or Word instead.");
     if (artifact.status !== "approved") throw new Error("Approve this document before sending it to your team's tools.");
     return { opportunityId: artifact.opportunityId };
   }
@@ -74,7 +75,8 @@ export async function buildDeliveryPlan(input: { organizationId: string; entityT
     .innerJoin(schema.artifactVersions, and(eq(schema.artifactVersions.artifactId, schema.artifacts.id), eq(schema.artifactVersions.version, schema.artifacts.currentVersion)))
     .where(and(eq(schema.artifacts.organizationId, input.organizationId), eq(schema.artifacts.opportunityId, opportunityId)))
     .orderBy(desc(schema.artifacts.updatedAt));
-  const documents = (input.entityType === "artifact" ? artifactRows.filter((row) => row.artifact.id === input.entityId) : artifactRows)
+  // Only product documents become tickets; a customer email or sales talk track never does.
+  const documents = (input.entityType === "artifact" ? artifactRows.filter((row) => row.artifact.id === input.entityId) : artifactRows.filter((row) => deliveryDocuments.includes(row.artifact.type as ArtifactType)))
     .map((row) => ({ id: row.artifact.id, type: row.artifact.type, title: row.artifact.title, status: row.artifact.status, markdown: artifactContentToMarkdown(row.version.content, row.artifact.title) }));
   const primaryDocument = input.entityType === "artifact"
     ? documents[0]

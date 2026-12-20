@@ -29,6 +29,11 @@ export const dieTasks = [
   "artifact.user_stories",
   "artifact.acceptance_criteria",
   "artifact.bug_report",
+  "artifact.business_case",
+  "artifact.customer_update",
+  "artifact.support_article",
+  "artifact.release_notes",
+  "artifact.sales_talk_track",
   "artifact.revision",
 ] as const;
 
@@ -40,7 +45,7 @@ export const dieTaskGroups = {
   "Retrieval & Matching": ["retrieval.embedding", "feedback.matching", "feature.match", "work_item.match"],
   Verification: ["feedback_match.verify", "opportunity_match.verify", "work_item_match.verify"],
   Synthesis: ["opportunity.synthesis", "opportunity.recommendation"],
-  Artifacts: ["artifact.opportunity_brief", "artifact.prd", "artifact.user_stories", "artifact.acceptance_criteria", "artifact.bug_report", "artifact.revision", "delivery.ticket_plan"],
+  Artifacts: ["artifact.opportunity_brief", "artifact.prd", "artifact.user_stories", "artifact.acceptance_criteria", "artifact.bug_report", "artifact.business_case", "artifact.customer_update", "artifact.support_article", "artifact.release_notes", "artifact.sales_talk_track", "artifact.revision", "delivery.ticket_plan"],
   "Product Memory / Decisions": ["product_memory.interpretation", "decision.reconsideration"],
 } as const satisfies Record<string, readonly DieTask[]>;
 

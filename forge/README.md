@@ -6,12 +6,10 @@ Happy Morse for Jira turns customer feedback into decisions inside Jira. Feedbac
 
 - **Apps → Happy Morse** (a full app page with its own navigation):
   - **Home**: what needs a decision, and trends for a chosen date range (last 3 days, this week, last week, last 30 days or custom) against the period before: customer demand and growing problems.
-  - **Decision Inbox**: the to-do list. The next decisions to make, each with a preview and confirmation before anything changes.
+  - **Decision Inbox**: every customer problem, filtered by status (**Needs a decision**, Committed, Not now, Declined) and sorted by what needs you most, revenue, companies, growth or newest, with a short reason on each row. A problem's page has its evidence, checks to answer (possible duplicates, reports that may not fit) and **Ask Happy Morse**, the one place to commit, defer, decline, draft documents and **Create Jira work** (an epic with child work items). Every change is confirmed first.
   - **Customer Feedback**: every report and conversation with its analysis and where it was placed. Move, retry or delete a report, or add one by hand.
-  - **Customer Problems**: every problem with a status filter; evidence, customer voices (move, split, remove), Happy Morse's recommendation, commit / not now / decline, merge, documents and **Create Jira work**, which creates an epic with child work items.
   - **Product Backlog**: Jira issues with the customer demand behind each one. **Sync Jira** chooses the projects Happy Morse reads.
   - **Artifacts**: every document (PRD, problem brief, user stories, acceptance criteria). Edit, revise with Happy Morse, download as PDF or Word, and **Send to Jira**.
-  - **Decision History**: every decision, who made it and why.
   - **Settings** (Jira administrators): customer feedback sources and sample data.
 - **Issue panel ("Customer evidence")**: which customers ask for the issue, and what they said.
 - **Rovo agent "Happy Morse"** and **rovo:mcp** tools: rank the backlog by customer impact, show an issue's evidence, and list customer problems not in Jira yet. Deciding and creating Jira work happen in the app.

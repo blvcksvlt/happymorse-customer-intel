@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, EmptyState, Heading, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
-import type { ArtifactType, DecisionCard, DecisionCardCategory, FeedbackView, OpportunityView } from "../../shared/contracts";
+import { Box, Button, EmptyState, Inline, List, ListItem, Lozenge, Modal, ModalBody, ModalHeader, ModalTitle, ModalTransition, Select, Spinner, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { noCommitDocuments, type ArtifactType, type DecisionCard, type FeedbackView, type OpportunityView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
-import { formatDate, formatMoney, withoutRepeatedFacts } from "./format";
-import { Btn, Facts, PageHeader, Quote, Section, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
-import { type QuickAction, cardOpportunity, cardWorkFeedback, quickActionsFor } from "./quick-actions";
+import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./format";
+import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
+import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, quickActionsFor } from "./quick-actions";
+import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, problemCardKinds, sortOptions, sortRows, statusOptions } from "./inbox-list";
 import { matchCommand } from "./commands";
-import { DecisionPanel, choiceTitle, type Choice } from "./problems";
+import { DecisionPanel, ProblemDetail, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
 import { useDraft } from "./documents";
 
@@ -17,12 +18,6 @@ import { useDraft } from "./documents";
 // lead to the question's real actions (quick-actions.ts), and every change is confirmed first.
 
 
-const categories: Array<{ id: DecisionCardCategory; label: string }> = [
-  { id: "product_decision", label: "Product decisions" },
-  { id: "evidence", label: "Where evidence belongs" },
-  { id: "existing_work", label: "Work needing attention" },
-];
-
 // Chat turns: the person's on a light grey fill, Happy Morse's on white with a border, both full width.
 const userBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle", marginInlineStart: "space.600" });
 const agentBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", marginInlineEnd: "space.600" });
@@ -30,10 +25,6 @@ const agentBubble = xcss({ padding: "space.150", borderRadius: "border.radius.20
 function greeting() {
   const hour = new Date().getHours();
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-}
-
-function reasonLine(card: DecisionCard) {
-  return card.evidence.slice(0, 4).map((item) => `${item.label}: ${item.value}`).join(" · ");
 }
 
 function agentContext(card: DecisionCard, opportunity: OpportunityView | null, actions: QuickAction[], workFeedback: FeedbackView[] = []) {
@@ -59,7 +50,7 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
 }
 
 /** Runs one of the card's real actions. Decisions open the same decision panel as a problem's page. */
-function useRunner(onFinished: () => void) {
+export function useRunner(onFinished: () => void) {
   const { request, refresh, snapshot } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
   // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
@@ -86,7 +77,8 @@ function useRunner(onFinished: () => void) {
           if (!created.opportunityId) throw new Error("The problem could not be created. Try again.");
           await refresh();
           notify("Now tracked as a Customer Problem.");
-          setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
+          if (noCommitDocuments.includes(step.artifactType)) await draft(action.id, created.opportunityId, step.artifactType);
+          else setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
         } catch (error) {
           notify(error instanceof Error ? error.message : "The problem could not be created. Try again.", { tone: "error" });
         } finally { setBusy(null); }
@@ -94,7 +86,7 @@ function useRunner(onFinished: () => void) {
       }
       const opportunity = snapshot.opportunities.find((item) => item.id === step.opportunityId);
       if (!opportunity) { notify("That problem is no longer open.", { tone: "warning" }); return; }
-      if (opportunity.status !== "accepted") { setDeciding({ opportunityId: opportunity.id, choice: "accepted", then }); return; }
+      if (opportunity.status !== "accepted" && !noCommitDocuments.includes(step.artifactType)) { setDeciding({ opportunityId: opportunity.id, choice: "accepted", then }); return; }
       await draft(action.id, opportunity.id, step.artifactType);
       return;
     }
@@ -155,14 +147,14 @@ const starters = ["Who is asking, and how much revenue?", "What did customers sa
 /** Actions that open their own review step (a decision with its reason, or the Jira plan), so that step is the confirmation. */
 function opensReview(action: QuickAction, opportunity: OpportunityView | null) {
   if (action.run.type === "decide" || action.run.type === "send_to_jira") return true;
-  return action.run.type === "document" && (!action.run.opportunityId || opportunity?.status !== "accepted");
+  return action.run.type === "document" && !noCommitDocuments.includes(action.run.artifactType) && (!action.run.opportunityId || opportunity?.status !== "accepted");
 }
 
 function lowerFirst(text: string) {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction, reason?: string) => void; busy: string | null }) {
+export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction, reason?: string) => void; busy: string | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -273,7 +265,7 @@ function Review({ card }: { card: DecisionCard }) {
         description={card.kind === "revisit" ? card.summary : undefined}
         actions={<>
           {opportunity
-            ? <Btn onClick={() => navigate("problems", opportunity.id)}>Open problem</Btn>
+            ? <Btn onClick={() => navigate("inbox", opportunity.id)}>Open problem</Btn>
             : work && work.kind === "open_work" ? <Btn onClick={() => navigate("backlog", work.contextItemId)}>Open work item</Btn> : null}
           {link && link.kind === "open_url" ? <Btn iconBefore="shortcut" onClick={() => openUrl(link.url)}>{link.label}</Btn> : null}
         </>}
@@ -301,13 +293,92 @@ function Review({ card }: { card: DecisionCard }) {
   );
 }
 
+/** A problem's own question: its inbox card, or one built from the problem so its page can always be decided from the chat. */
+export function problemQuestion(opportunity: OpportunityView, card: DecisionCard | null): { card: DecisionCard; builtIn: boolean } {
+  if (card) return { card, builtIn: false };
+  const reopen = opportunity.status === "deferred" || opportunity.status === "rejected" || opportunity.status === "reconsider";
+  return {
+    builtIn: true,
+    card: {
+      id: `problem:${opportunity.id}`, fingerprint: `${opportunity.status}:${opportunity.feedbackCount}`, kind: reopen ? "revisit" : "new_problem",
+      category: "product_decision", badge: "", question: opportunity.title, subject: opportunity.title,
+      summary: opportunity.summary || opportunity.problemStatement, view: { text: opportunity.problemStatement || opportunity.headline },
+      recommendation: "none", evidence: [], quotes: opportunity.supportingFeedback.slice(0, 5).map((item) => ({ text: item.feedbackText, who: `${item.customerName} · ${item.company}` })),
+      explanation: { title: "", bullets: [], detail: null }, consequence: "", outcome: { source: "", verb: "", destination: "" },
+      primaryRecommended: false, rank: 0, occurredAt: opportunity.lastSeenAt ?? opportunity.firstSeenAt,
+      primary: { kind: "open_problem", label: "Review problem", opportunityId: opportunity.id }, secondary: [],
+    } as DecisionCard,
+  };
+}
+
+/** Ask Happy Morse on a problem's page: the one place to decide on it, draft its documents and create its Jira work. */
+export function ProblemChat({ opportunity, card }: { opportunity: OpportunityView; card: DecisionCard | null }) {
+  const { refresh } = useWorkspace();
+  const question = problemQuestion(opportunity, card);
+  // A built-in question has nothing in the inbox to clear, so it can't offer "Nothing to do".
+  const actions = quickActionsFor(question.card, opportunity).filter((action) => !(question.builtIn && action.id === "dismiss"));
+  const { run, busy, modals } = useRunner(() => { void refresh(); });
+  return (
+    <>
+      <AskHappyMorse card={question.card} opportunity={opportunity} workFeedback={[]} actions={actions} onRun={(action, reason) => { void run(action, reason); }} busy={busy} />
+      {modals}
+    </>
+  );
+}
+
+/** Housekeeping on a problem (a possible duplicate, a report that may not belong), answered right on its page. */
+export function ProblemChecks({ opportunity, checks }: { opportunity: OpportunityView; checks: DecisionCard[] }) {
+  const { refresh } = useWorkspace();
+  const { run, busy, modals } = useRunner(() => { void refresh(); });
+  // Like the chat, an answer shows what it will change and waits for Confirm.
+  const [pending, setPending] = useState<{ checkId: string; action: QuickAction } | null>(null);
+  useEffect(() => { setPending(null); }, [opportunity.id]);
+  if (checks.length === 0) return null;
+  return (
+    <Section title="Check this" description="Happy Morse isn’t sure about these. Nothing changes until you confirm.">
+      <Stack space="space.200">
+        {checks.map((check) => {
+          const actions = quickActionsFor(check, opportunity).filter((action) => action.id === "primary" || action.id.startsWith("secondary-"));
+          const chosen = pending?.checkId === check.id ? pending.action : null;
+          return (
+            <Stack key={check.id} space="space.100">
+              <Text weight="semibold">{check.question}</Text>
+              {check.summary ? <Text size="small" color="color.text.subtle">{check.summary}</Text> : null}
+              {chosen ? (
+                <Stack space="space.100">
+                  <Text>{chosen.consequence}</Text>
+                  <Inline space="space.100">
+                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { setPending(null); void run(chosen); }}>{`Confirm: ${chosen.label}`}</Btn>
+                    <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setPending(null)}>Cancel</Btn>
+                  </Inline>
+                </Stack>
+              ) : (
+                <Inline space="space.100" shouldWrap>
+                  {actions.map((action) => <Btn key={action.id} isDisabled={Boolean(busy)} onClick={() => setPending({ checkId: check.id, action })}>{busy === action.id ? "Working…" : action.label}</Btn>)}
+                </Inline>
+              )}
+            </Stack>
+          );
+        })}
+      </Stack>
+      {modals}
+    </Section>
+  );
+}
+
 export function InboxPage({ selectedId }: { selectedId?: string }) {
   const { snapshot, request, refresh, navigate, user } = useWorkspace();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<DecisionCardCategory | "all">("all");
+  const [status, setStatus] = useState<InboxStatus>("needs");
+  const [sort, setSort] = useState<InboxSort>("needs");
   const cards = snapshot.decisionCards;
   if (selectedId) {
+    const problem = snapshot.opportunities.find((item) => item.id === selectedId);
+    if (problem) return <ProblemDetail opportunity={problem} />;
     const card = cards.find((item) => item.id === selectedId);
+    // A decision on one problem opens that problem's page.
+    const cardProblem = card && problemCardKinds.has(card.kind) ? snapshot.opportunities.find((item) => item.id === cardOpportunityId(card)) : null;
+    if (cardProblem) return <ProblemDetail opportunity={cardProblem} />;
     if (card) return <Review card={card} />;
     return (
       <Stack space="space.300">
@@ -316,54 +387,60 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
       </Stack>
     );
   }
+  const rows = buildInboxRows(snapshot.opportunities, cards);
+  const counts = new Map(statusOptions.map((option) => [option.value, rows.filter((row) => matchesStatus(row, option.value)).length]));
   const search = query.trim().toLowerCase();
-  const filtered = cards.filter((card) => (category === "all" || card.category === category)
-    && (!search || [card.question, card.subject, card.summary, card.badge, ...card.quotes.flatMap((quote) => [quote.text, quote.who])]
-      .some((value) => value.toLowerCase().includes(search))));
-  const openProblems = snapshot.opportunities.filter((item) => ["emerging", "needs_review"].includes(item.status)).length;
-  const options = [{ label: "All questions", value: "all" }, ...categories.filter((item) => cards.some((card) => card.category === item.id)).map((item) => ({ label: item.label, value: item.id }))];
+  const filtered = sortRows(rows.filter((row) => matchesStatus(row, status) && (!search || row.searchText.includes(search))), sort);
+  const needs = counts.get("needs") ?? 0;
+  const statusSelect = statusOptions.map((option) => ({ label: `${option.label} (${counts.get(option.value) ?? 0})`, value: option.value }));
+  const sortSelect = sortOptions.map((option) => ({ label: `Sort: ${option.label}`, value: option.value }));
 
   return (
     <Stack space="space.300">
       <PageHeader
         title="Decision Inbox"
-        description={`${greeting()}, ${user.name.split(" ")[0]}. ${cards.length === 0 ? "Nothing needs you right now." : `${cards.length} ${cards.length === 1 ? "question needs" : "questions need"} your judgement, most important first.`}`}
+        description={`${greeting()}, ${user.name.split(" ")[0]}. ${needs === 0 ? "Nothing needs a decision right now." : `${needs} ${needs === 1 ? "problem needs" : "problems need"} your decision. Open one and tell Happy Morse what to do.`}`}
       />
       <WorkspaceStatusNotice snapshot={snapshot} request={request} onRefresh={refresh} />
-      {cards.length === 0 ? (
-        <EmptyState
-          header="You’re done for now"
-          description="Nothing needs a decision. Happy Morse files what it is sure about on its own, and asks you here when it is not."
-          primaryAction={openProblems > 0 ? <Button appearance="primary" onClick={() => navigate("problems")}>{`Browse ${openProblems} smaller ${openProblems === 1 ? "problem" : "problems"}`}</Button> : undefined}
-        />
+      {rows.length === 0 ? (
+        <EmptyState header="No customer problems yet" description="Customer reports from Jira Service Management, Customer feedback issues and CSV imports are grouped into problems here automatically." />
       ) : (
-        <Stack space="space.200">
-          <Toolbar count={`${filtered.length} of ${cards.length}`}>
-            <Box xcss={searchBox}><Textfield placeholder="Search problems, customers or work items" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
-            <Box xcss={filterBox}>
-              <Select options={options} value={options.find((item) => item.value === category)} onChange={(value: { value: string } | null) => setCategory((value?.value ?? "all") as DecisionCardCategory | "all")} />
-            </Box>
+        <Section>
+          <Toolbar count={`${filtered.length} of ${rows.length}`}>
+            <Box xcss={searchBox}><Textfield placeholder="Search problems or companies" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+            <Box xcss={filterBox}><Select options={statusSelect} value={statusSelect.find((item) => item.value === status)} onChange={(value: { value: InboxStatus } | null) => setStatus(value?.value ?? "needs")} /></Box>
+            <Box xcss={filterBox}><Select options={sortSelect} value={sortSelect.find((item) => item.value === sort)} onChange={(value: { value: InboxSort } | null) => setSort(value?.value ?? "needs")} /></Box>
           </Toolbar>
-          {filtered.map((card) => (
-            <Box key={card.id} xcss={panel}>
-              <Inline spread="space-between" alignBlock="center" space="space.300">
-                <Stack space="space.100">
-                  <Inline space="space.100" alignBlock="center">
-                    <Lozenge appearance="inprogress">{card.badge}</Lozenge>
-                    <Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text>
-                  </Inline>
-                  <Heading size="small">{card.question}</Heading>
-                  {reasonLine(card) ? <Text size="small" color="color.text.subtle">{reasonLine(card)}</Text> : null}
-                </Stack>
-                <Btn iconAfter="arrow-right" onClick={() => navigate("inbox", card.id)}>Review</Btn>
-              </Inline>
-            </Box>
-          ))}
-          {filtered.length === 0 ? (
-            <EmptyState header="No questions match these filters" description="Change the search or the kind of question to see more."
-              primaryAction={<Button appearance="primary" onClick={() => { setQuery(""); setCategory("all"); }}>Clear filters</Button>} />
-          ) : null}
-        </Stack>
+          <Text size="small" color="color.text.subtle">{sortOptions.find((option) => option.value === sort)!.explain}</Text>
+          <DataTable
+            head={{ cells: [
+              { key: "problem", content: "Problem", width: 46 },
+              { key: "companies", content: "Companies", width: 11 },
+              { key: "arr", content: "ARR affected", width: 12 },
+              { key: "last", content: "Last report", width: 13 },
+              { key: "status", content: "Status", width: 18 },
+            ] }}
+            rows={filtered.map((row) => ({
+              key: row.id,
+              cells: [
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("inbox", row.target.kind === "problem" ? row.target.opportunityId : row.target.cardId)}>{row.title}</TitleLink>} sub={row.sub} /> },
+                { key: "companies", content: <Text>{row.companies ? String(row.companies) : "–"}</Text> },
+                { key: "arr", content: <Text>{formatMoney(row.arr, row.currency) || "–"}</Text> },
+                { key: "last", content: <Text>{row.lastSeenAt ? formatAgo(row.lastSeenAt) : "–"}</Text> },
+                { key: "status", content: (
+                  <CellTags>
+                    {row.status === "question" ? <Lozenge appearance="inprogress">Question</Lozenge> : <StatusLozenge status={row.status} />}
+                    {row.reason ? <Lozenge appearance={row.needsYou ? "inprogress" : "default"}>{row.reason}</Lozenge> : null}
+                  </CellTags>
+                ) },
+              ],
+            }))}
+            emptyView={status === "needs" && !search
+              ? <EmptyState header="You’re done for now" description="Every customer problem has a decision. Happy Morse brings one back here when customers raise it again." />
+              : <Text color="color.text.subtle">{search ? "Nothing matches your search." : "Nothing with this status."}</Text>}
+            rowsPerPage={25}
+          />
+        </Section>
       )}
     </Stack>
   );

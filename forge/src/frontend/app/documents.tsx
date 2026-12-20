@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
-import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
+import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
+import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam, type OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { documentMarkdown } from "../../shared/artifact-format";
 import { call } from "../call";
@@ -12,31 +12,21 @@ import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBo
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
 // stories…). Each one has its own page to read, edit, revise, download and send to Jira.
 
-export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report"];
-export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type;
+export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report", "Business Case", "Customer Update", "Support Article", "Release Notes", "Sales Talk Track"];
+const teams: DocumentTeam[] = ["Product", "Business", "Customer success", "Support", "Sales", "Marketing"];
 
-// The same Draft buttons wherever Happy Morse can write a document (a problem's page, a Decision Inbox
-// question), so it always reads the same: these are the documents it can draft.
-export const draftTypes: Array<{ label: string; type: ArtifactType }> = [
-  { label: "Write a PRD", type: "PRD" },
-  { label: "Write a problem brief", type: "Opportunity Brief" },
-  { label: "Write user stories", type: "User Stories" },
-  { label: "Write acceptance criteria", type: "Acceptance Criteria" },
-];
-const rowLabel = xcss({ width: "48px" });
-
-export function DraftRow({ onDraft, drafting, isDisabled }: { onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null; isDisabled?: boolean }) {
-  return (
-    <Inline space="space.100" alignBlock="center" shouldWrap>
-      <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Draft</Text></Box>
-      {draftTypes.map((item) => (
-        <Btn key={item.type} appearance="happyMorse" iconBefore="page" spacing="compact" isDisabled={isDisabled || Boolean(drafting)} onClick={() => onDraft(item.type)}>
-          {drafting === item.type ? "Drafting… (up to a minute)" : item.label}
-        </Btn>
-      ))}
-    </Inline>
-  );
+/** The documents worth asking for at each stage of a problem, so the right ones are suggested at the right time. */
+export function suggestedDocuments(opportunity: OpportunityView): string {
+  if (opportunity.status === "accepted") {
+    const shipped = opportunity.delivery.some((item) => item.overall === "done") || /\b(done|closed|released|shipped)\b/i.test(opportunity.linkedWork?.status ?? "");
+    return shipped
+      ? "It has shipped: ask for release notes, or a customer update to tell everyone who asked."
+      : "Next, ask for a PRD or user stories for the team, a customer update for customer success, a sales talk track or a support article.";
+  }
+  if (opportunity.status === "deferred" || opportunity.status === "rejected") return "Ask for a customer update to tell the customers who asked, honestly, where it stands.";
+  return "Still deciding? Ask for a business case: the revenue at stake, the cost of waiting and a recommendation.";
 }
+export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type === "PRD" ? "PRD" : type.charAt(0) + type.slice(1).toLowerCase();
 
 /** Drafts a document for a committed problem and opens it. */
 export function useDraft() {
@@ -160,13 +150,13 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
               ? <Btn appearance="primary" iconBefore="refresh" isDisabled={Boolean(busy)} onClick={() => { void updateOnJira(); }}>{busy === "jira" ? "Updating…" : `Update ${jira.parentKey} on Jira`}</Btn>
               : jira
                 ? <Btn iconBefore="shortcut" onClick={() => openIssue(jira.parentKey, jira.url)}>{`Open ${jira.parentKey} in Jira`}</Btn>
-                : user.admin ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "prepare" ? "Preparing…" : "Send to Jira"}</Btn> : null}
+                : user.admin && deliveryDocuments.includes(artifact.type) ? <Btn appearance="primary" iconBefore="send" isDisabled={Boolean(busy)} onClick={() => { void sendToJira(); }}>{busy === "prepare" ? "Preparing…" : "Send to Jira"}</Btn> : null}
         </>}
       />
 
       <Section title="Customer problem" description="The problem this document was written for.">
         <Inline space="space.100" alignBlock="center">
-          <TitleLink onClick={() => navigate("problems", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
+          <TitleLink onClick={() => navigate("inbox", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
         </Inline>
       </Section>
 
@@ -240,16 +230,16 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   );
 }
 
-/** The documents section on a problem's page: what exists, and the same Draft buttons as everywhere. */
-export function Documents({ opportunity, onDraft, drafting }: { opportunity: OpportunityView; onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null }) {
-  const { snapshot, navigate, user } = useWorkspace();
+/** The documents section on a problem's page. New ones are asked for in Ask Happy Morse, above it. */
+export function Documents({ opportunity }: { opportunity: OpportunityView }) {
+  const { snapshot, navigate } = useWorkspace();
   const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
   const committed = opportunity.status === "accepted";
   return (
     <Section
       tone="happyMorse"
       title="Documents"
-      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Happy Morse drafts documents from this problem’s customer reports. Drafting one commits to the problem first."}
+      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Ask Happy Morse for a PRD, problem brief or user stories. Drafting one commits to the problem first."}
     >
       {documents.length > 0 ? (
         <Stack space="space.100">
@@ -261,7 +251,7 @@ export function Documents({ opportunity, onDraft, drafting }: { opportunity: Opp
           ))}
         </Stack>
       ) : null}
-      {user.admin && opportunity.status !== "merged" && opportunity.status !== "rejected" ? <DraftRow onDraft={onDraft} drafting={drafting} /> : null}
+      {opportunity.status !== "merged" ? <Text size="small" color="color.text.subtle">{suggestedDocuments(opportunity)}</Text> : null}
     </Section>
   );
 }
@@ -270,37 +260,42 @@ export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
   const { snapshot, navigate } = useWorkspace();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
+  const [team, setTeam] = useState<DocumentTeam | "all">("all");
   const selected = snapshot.artifacts.find((item) => item.id === selectedId);
   if (selected) return <DocumentPage artifact={selected} />;
 
   const search = query.trim().toLowerCase();
   const items = [...snapshot.artifacts].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-    .filter((item) => (type === "all" || item.type === type) && (!search || [item.title, item.opportunityTitle].some((value) => value.toLowerCase().includes(search))));
-  const options = [{ label: "All documents", value: "all" }, ...documentTypes.map((value) => ({ label: documentLabel(value), value }))];
+    .filter((item) => (type === "all" || item.type === type) && (team === "all" || documentTeam[item.type] === team) && (!search || [item.title, item.opportunityTitle].some((value) => value.toLowerCase().includes(search))));
+  const options = [{ label: "All documents", value: "all" }, ...documentTypes.filter((value) => team === "all" || documentTeam[value] === team).map((value) => ({ label: documentLabel(value), value }))];
+  const teamOptions = [{ label: "For every team", value: "all" }, ...teams.map((value) => ({ label: `For ${value.toLowerCase()}`, value }))];
   return (
     <Stack space="space.300">
-      <PageHeader title="Artifacts" description="Every document Happy Morse has written, and the customer problem it was written for." />
+      <PageHeader title="Artifacts" description="Every document Happy Morse has written, who it’s for, and the customer problem behind it." />
       {snapshot.artifacts.length === 0 ? (
-        <EmptyState header="No documents yet" description="Commit to a customer problem, then ask for a PRD, problem brief or user stories. They appear here." />
+        <EmptyState header="No documents yet" description="Open a problem in the Decision Inbox and ask Happy Morse for a business case, PRD, customer update or release notes. They appear here." />
       ) : (
         <Section>
           <Toolbar count={`${items.length} of ${snapshot.artifacts.length}`}>
             <Box xcss={searchBox}><Textfield placeholder="Search documents or problems" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
+            <Box xcss={filterBox}><Select options={teamOptions} value={teamOptions.find((item) => item.value === team)} onChange={(value: { value: string } | null) => { setTeam((value?.value ?? "all") as DocumentTeam | "all"); setType("all"); }} /></Box>
             <Box xcss={filterBox}><Select options={options} value={options.find((item) => item.value === type)} onChange={(value: { value: string } | null) => setType(value?.value ?? "all")} /></Box>
           </Toolbar>
           <DataTable
             head={{ cells: [
-              { key: "document", content: "Document", width: 40 },
+              { key: "document", content: "Document", width: 36 },
               { key: "type", content: "Type", width: 15 },
-              { key: "problem", content: "Customer problem", width: 33 },
-              { key: "updated", content: "Updated", width: 12 },
+              { key: "team", content: "For", width: 13 },
+              { key: "problem", content: "Customer problem", width: 25 },
+              { key: "updated", content: "Updated", width: 11 },
             ] }}
             rows={items.map((item) => ({
               key: item.id,
               cells: [
                 { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink> },
                 { key: "type", content: <Text>{documentLabel(item.type)}</Text> },
-                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
+                { key: "team", content: <Text>{documentTeam[item.type]}</Text> },
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("inbox", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
                 { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
               ],
             }))}

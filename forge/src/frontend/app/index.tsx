@@ -13,9 +13,10 @@ import { ArtifactsPage } from "./documents";
 import { SettingsPage } from "./settings";
 import { Btn, NoticeBar } from "./ui";
 
-// Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Customer Problems,
-// Product Backlog, Artifacts, Decision History, Settings) as one Jira app with Jira's own sidebar, built from Atlassian
-// components. The Happy Morse service does the analysis; this page shows it and acts on it.
+// Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Product Backlog, Artifacts,
+// Settings) as one Jira app with Jira's own sidebar, built from Atlassian components. Customer problems live
+// in the Decision Inbox; the old Customer Problems and Decision History links still open. The Happy Morse
+// service does the analysis; this page shows it and acts on it.
 
 const page = xcss({ paddingBlock: "space.300", paddingInline: "space.400", maxWidth: "1280px" });
 

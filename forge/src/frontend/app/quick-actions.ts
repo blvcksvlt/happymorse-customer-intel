@@ -1,4 +1,4 @@
-import type { ArtifactType, DecisionCard, DecisionCardAction, FeedbackView, OpportunityView, WorkflowAction } from "../../shared/contracts";
+import { noCommitDocuments, type ArtifactType, type DecisionCard, type DecisionCardAction, type FeedbackView, type OpportunityView, type WorkflowAction } from "../../shared/contracts";
 
 // The fixed set of real actions a Decision Inbox card can lead to. Ask Happy Morse only ever leads to one
 // of these, whether a command matched it (commands.ts) or the AI proposed it, so nothing can be invented.
@@ -20,6 +20,11 @@ const documents: Array<{ id: string; type: ArtifactType; label: string; conseque
   { id: "doc-stories", type: "User Stories", label: "Write user stories", consequence: "Drafts user stories from the customer reports. You can edit them or send them to Jira." },
   { id: "doc-criteria", type: "Acceptance Criteria", label: "Write acceptance criteria", consequence: "Drafts acceptance criteria from the customer reports. You can edit them or send them to Jira." },
   { id: "doc-bug", type: "Bug Report", label: "Write a bug report", consequence: "Drafts a bug report from the customer reports. You can edit it or send it to Jira." },
+  { id: "doc-business", type: "Business Case", label: "Write a business case", consequence: "Drafts a business case for leadership: the revenue at stake, the cost of waiting and a recommendation, every number cited." },
+  { id: "doc-update", type: "Customer Update", label: "Write a customer update", consequence: "Drafts one email for each company that asked, saying where it stands. Nothing is sent: you review and send them." },
+  { id: "doc-support", type: "Support Article", label: "Write a support article", consequence: "Drafts a customer-facing help article with symptoms, any workaround and agreed wording for support agents. No customer names." },
+  { id: "doc-release", type: "Release Notes", label: "Write release notes", consequence: "Drafts customer-facing release notes and a short announcement for marketing. No customer names." },
+  { id: "doc-sales", type: "Sales Talk Track", label: "Write a sales talk track", consequence: "Drafts honest wording for sales when prospects ask about this, and what not to promise." },
 ];
 
 const workKinds = new Set<DecisionCard["kind"]>(["work_demand", "shipped_work_demand"]);
@@ -116,7 +121,7 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
       for (const document of documents) {
         actions.push({
           id: document.id, label: document.label,
-          consequence: accepted ? document.consequence : `Commits to this problem first, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+          consequence: accepted || noCommitDocuments.includes(document.type) ? document.consequence : `Commits to this problem first, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
           run: { type: "document", opportunityId: opportunity.id, artifactType: document.type },
         });
       }
@@ -132,7 +137,9 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
     for (const document of documents) {
       actions.push({
         id: document.id, label: document.label,
-        consequence: `Turns these customer reports into a problem and commits to it, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
+        consequence: noCommitDocuments.includes(document.type)
+          ? `Turns these customer reports into a problem, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`
+          : `Turns these customer reports into a problem and commits to it, then ${document.consequence.charAt(0).toLowerCase()}${document.consequence.slice(1)}`,
         run: { type: "document", opportunityId: null, feedbackIds, artifactType: document.type },
       });
     }

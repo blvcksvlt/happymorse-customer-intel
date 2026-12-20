@@ -45,6 +45,11 @@ const taskLabels: Record<DieTask, string> = {
   "artifact.user_stories": "User stories",
   "artifact.acceptance_criteria": "Acceptance criteria",
   "artifact.bug_report": "Bug report",
+  "artifact.business_case": "Business case",
+  "artifact.customer_update": "Customer update",
+  "artifact.support_article": "Support article",
+  "artifact.release_notes": "Release notes",
+  "artifact.sales_talk_track": "Sales talk track",
   "artifact.revision": "Artifact revision",
 };
 

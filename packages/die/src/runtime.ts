@@ -149,6 +149,8 @@ const policyBoundaryPromptUpgradeSnippets: Partial<Record<DieTask, string>> = {
   "decision.reconsideration": "Evaluate the product decision reconsideration condition only from supplied evidence.",
 };
 
+const teamDocumentTasks = new Set<string>(["artifact.business_case", "artifact.customer_update", "artifact.support_article", "artifact.release_notes", "artifact.sales_talk_track"]);
+
 async function ensurePrompt(task: DieTask): Promise<PromptRecord> {
   const db = getDatabase();
   const definition = defaultPrompts[task];
@@ -352,7 +354,10 @@ async function modelsForTask(task: DieTask, overrideModelId?: string) {
       // Extraction uses the analysis model until a dedicated model is assigned in DIE Console.
       : task === "feedback.extraction" ? ["feedback.analysis"]
         // Ticket planning uses the PRD model until a dedicated model is assigned in DIE Console.
-        : task === "delivery.ticket_plan" ? ["artifact.prd", "opportunity.synthesis"] : [];
+        : task === "delivery.ticket_plan" ? ["artifact.prd", "opportunity.synthesis"]
+          // Documents for other teams use the PRD model until a dedicated model is assigned in DIE Console,
+          // so they work on every install without extra setup.
+          : teamDocumentTasks.has(task) ? ["artifact.prd", "artifact.opportunity_brief"] : [];
   let [route] = await db.select().from(databaseSchema.dieTaskRoutes)
     .where(eq(databaseSchema.dieTaskRoutes.task, task)).limit(1);
   for (const legacyTask of legacyTasks) {

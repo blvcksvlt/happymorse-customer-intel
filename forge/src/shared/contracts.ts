@@ -23,6 +23,11 @@ export const artifactTypeSchema = z.enum([
   "User Stories",
   "Acceptance Criteria",
   "Bug Report",
+  "Business Case",
+  "Customer Update",
+  "Support Article",
+  "Release Notes",
+  "Sales Talk Track",
 ]);
 
 export const productContextTypeSchema = z.enum([
@@ -165,6 +170,27 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
 
 export type FeedbackInput = z.infer<typeof feedbackInputSchema>;
 export type ArtifactType = z.infer<typeof artifactTypeSchema>;
+
+/** The team each document is written for, so other teams can find theirs in Artifacts. */
+export type DocumentTeam = "Product" | "Business" | "Customer success" | "Support" | "Sales" | "Marketing";
+export const documentTeam: Record<ArtifactType, DocumentTeam> = {
+  "Opportunity Brief": "Product",
+  PRD: "Product",
+  "User Stories": "Product",
+  "Acceptance Criteria": "Product",
+  "Bug Report": "Product",
+  "Business Case": "Business",
+  "Customer Update": "Customer success",
+  "Support Article": "Support",
+  "Release Notes": "Marketing",
+  "Sales Talk Track": "Sales",
+};
+/** Read by customers: no citations, and never another customer's name, revenue or internal notes. */
+export const customerFacingDocuments: readonly ArtifactType[] = ["Customer Update", "Support Article", "Release Notes"];
+/** Useful before or without a commit (making the case, telling customers where it stands), so they don't commit the problem. */
+export const noCommitDocuments: readonly ArtifactType[] = ["Business Case", "Customer Update"];
+/** What Happy Morse plans Jira work from. Other teams' documents never become tickets. */
+export const deliveryDocuments: readonly ArtifactType[] = ["Opportunity Brief", "PRD", "User Stories", "Acceptance Criteria", "Bug Report"];
 export type ProductContextType = z.infer<typeof productContextTypeSchema>;
 export type ProductContextInput = z.infer<typeof productContextInputSchema>;
 export type WorkflowAction = z.infer<typeof workflowActionSchema>;
