@@ -7,7 +7,8 @@ import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./form
 import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, quickActionsFor } from "./quick-actions";
 import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, problemCardKinds, sortOptions, sortRows, statusOptions } from "./inbox-list";
-import { actionPhrase, chatLines, matchCommand } from "./commands";
+import { actionPhrase, chatLines, guessProblem, matchCommand } from "./commands";
+import { problemChatTitle, problemStarters } from "./starters";
 import { DecisionPanel, ProblemDetail, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
 import { useDraft } from "./documents";
@@ -27,8 +28,9 @@ function greeting() {
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
-function agentContext(card: DecisionCard, opportunity: OpportunityView | null, actions: QuickAction[], workFeedback: FeedbackView[] = []) {
+function agentContext(card: DecisionCard, opportunity: OpportunityView | null, actions: QuickAction[], workFeedback: FeedbackView[] = [], otherProblems: Array<{ id: string; title: string }> = []) {
   return {
+    otherProblems: actions.some((action) => action.run.type === "combine") ? otherProblems.slice(0, 40) : [],
     card: {
       id: card.id, fingerprint: card.fingerprint, kind: card.kind, question: card.question, summary: card.summary, view: card.view.text,
       evidence: card.evidence, reasons: card.explanation.bullets, quotes: card.quotes.slice(0, 5),
@@ -51,7 +53,7 @@ function agentContext(card: DecisionCard, opportunity: OpportunityView | null, a
 
 /** Runs one of the card's real actions. Decisions open the same decision panel as a problem's page. */
 export function useRunner(onFinished: () => void) {
-  const { request, refresh, snapshot } = useWorkspace();
+  const { request, refresh, snapshot, navigate } = useWorkspace();
   const [busy, setBusy] = useState<string | null>(null);
   // `then` is a document to draft once the commit is recorded, when the PM asked for one on an open problem.
   // Kept by id and read from the snapshot, so a problem created a moment ago is found after the refresh.
@@ -65,8 +67,21 @@ export function useRunner(onFinished: () => void) {
     try { await drafter.draft(opportunityId, artifactType); } finally { setBusy(null); }
   }
 
-  async function run(action: QuickAction, reason = "") {
+  async function run(action: QuickAction, reason = "", targetId: string | null = null) {
     const step = action.run;
+    if (step.type === "combine") {
+      if (!targetId) { notify("Pick the problem to combine it with.", { tone: "warning" }); return; }
+      setBusy(action.id);
+      try {
+        await request({ action: "merge-opportunities", targetOpportunityId: targetId, sourceOpportunityIds: [step.opportunityId], reason: "Combined from Ask Happy Morse." });
+        await refresh();
+        notify("Combined. All its reports are in this problem now.");
+        navigate("inbox", targetId);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" });
+      } finally { setBusy(null); }
+      return;
+    }
     if (step.type === "document") {
       const then = { actionId: action.id, artifactType: step.artifactType };
       if (!step.opportunityId) {
@@ -97,6 +112,7 @@ export function useRunner(onFinished: () => void) {
       return;
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
+    if (step.type !== "request") return;
     setBusy(action.id);
     try {
       await request(step.body);
@@ -139,10 +155,11 @@ export function useRunner(onFinished: () => void) {
   return { run, busy, modals };
 }
 
-type Message = { role: "user" | "assistant"; content: string; actionId?: string | null; reason?: string; menu?: boolean; state?: "waiting" | "confirmed" | "cancelled" };
+type Message = { role: "user" | "assistant"; content: string; actionId?: string | null; reason?: string; targetId?: string | null; menu?: boolean; state?: "waiting" | "confirmed" | "cancelled" };
 
-// The same starters on every question. "What can you do here?" is answered without the AI.
-const starters = ["Who is asking, and how much revenue?", "What did customers say?", "What can you do here?"];
+// Starters for a question that isn't one problem's decision. "What can you do here?" is answered without the AI.
+const questionStarters = ["Who is asking, and how much revenue?", "What did customers say?", "What can you do here?"];
+
 
 /** Actions that open their own review step (a decision with its reason, or the Jira plan), so that step is the confirmation. */
 function opensReview(action: QuickAction, opportunity: OpportunityView | null) {
@@ -154,7 +171,14 @@ function lowerFirst(text: string) {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy }: { card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[]; onRun: (action: QuickAction, reason?: string) => void; busy: string | null }) {
+export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun, busy, title = "Ask Happy Morse", starters = questionStarters, preface }: {
+  card: DecisionCard; opportunity: OpportunityView | null; workFeedback: FeedbackView[]; actions: QuickAction[];
+  onRun: (action: QuickAction, reason?: string, targetId?: string | null) => void; busy: string | null;
+  title?: string; starters?: string[]; preface?: React.ReactNode;
+}) {
+  const { snapshot } = useWorkspace();
+  const otherProblems = opportunity ? snapshot.opportunities.filter((item) => item.id !== opportunity.id && item.status !== "merged").map((item) => ({ id: item.id, title: item.title })) : [];
+  const problemOptions = otherProblems.map((item) => ({ label: item.title, value: item.id }));
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -162,20 +186,25 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
   useEffect(() => { setMessages([]); setDraft(""); }, [key]);
 
   const say = (message: Message) => setMessages((current) => [...current, message]);
-  const update = (index: number, state: Message["state"]) => setMessages((current) => current.map((message, at) => at === index ? { ...message, state } : message));
+  const update = (index: number, change: Partial<Message>) => setMessages((current) => current.map((message, at) => at === index ? { ...message, ...change } : message));
 
   /**
    * Every change is shown first with what it does. A clear command that opens its own review step (a decision
    * with its reason, or the Jira plan) opens it right away, since that step is the confirmation. What the AI
    * suggests always waits for a Confirm click.
    */
-  function propose(action: QuickAction, reason: string, lead?: string) {
+  function propose(action: QuickAction, reason: string, lead?: string, targetId: string | null = null) {
     if (!lead && opensReview(action, opportunity)) {
       say({ role: "assistant", content: `${action.label}. ${action.consequence} Check the details and confirm.`, actionId: action.id, state: "confirmed" });
       onRun(action, reason);
       return;
     }
     // The AI's answer already explains the change, so only a plain command gets the description added.
+    if (action.run.type === "combine") {
+      const target = otherProblems.find((item) => item.id === targetId);
+      say({ role: "assistant", content: lead ?? (target ? `I’ll combine it with “${target.title}”. ${action.consequence}` : `Which problem is it the same as? ${action.consequence}`), actionId: action.id, targetId: target?.id ?? null, state: "waiting" });
+      return;
+    }
     say({ role: "assistant", content: lead ?? `I’ll ${lowerFirst(actionPhrase(action.label))}. ${action.consequence}`, actionId: action.id, reason, state: "waiting" });
   }
 
@@ -187,10 +216,10 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
     setDraft("");
     const match = matchCommand(message, card, actions);
     if (match?.kind === "menu") { say({ role: "assistant", content: "Here’s what I can do on this question. Pick one and I’ll show you what it does before anything changes.", menu: true }); return; }
-    if (match?.kind === "action") { propose(actions.find((action) => action.id === match.actionId)!, match.reason); return; }
+    if (match?.kind === "action") { propose(actions.find((action) => action.id === match.actionId)!, match.reason, undefined, match.actionId === "combine" ? guessProblem(message, otherProblems) : null); return; }
     setThinking(true);
-    type Reply = { answer?: string; actionId?: string | null; error?: string };
-    const result: Reply = await call<Reply>("inboxChat", { context: agentContext(card, opportunity, actions, workFeedback), history, message })
+    type Reply = { answer?: string; actionId?: string | null; targetProblemId?: string | null; error?: string };
+    const result: Reply = await call<Reply>("inboxChat", { context: agentContext(card, opportunity, actions, workFeedback, otherProblems), history, message })
       .catch((): Reply => ({ error: "unavailable" }));
     setThinking(false);
     const action = result.actionId ? actions.find((item) => item.id === result.actionId) : null;
@@ -198,17 +227,18 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
       // Never a dead end: when the AI can't answer, the real actions are one click away.
       say({ role: "assistant", content: "I couldn’t answer that just now. You can still pick what to do here, or ask again.", menu: true });
     } else if (action) {
-      propose(action, "", result.answer);
+      propose(action, "", result.answer, result.targetProblemId ?? (action.run.type === "combine" ? guessProblem(message, otherProblems) : null));
     } else {
       say({ role: "assistant", content: result.answer });
     }
   }
 
   return (
-    <Section tone="happyMorse" title="Ask Happy Morse" description="Tell Happy Morse what to do, or ask about the evidence. It shows you what will change before anything does.">
+    <Section tone="happyMorse" title={title} description="Tell Happy Morse what to do, or ask about the evidence. Nothing changes until you confirm.">
       <Stack space="space.200">
+        {preface}
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          {starters.map((starter) => <Btn key={starter} appearance="happyMorse" iconBefore="question-circle" spacing="compact" isDisabled={thinking} onClick={() => { void send(starter); }}>{starter}</Btn>)}
+          {starters.map((starter) => <Btn key={starter} appearance="happyMorse" iconBefore={/\?$/.test(starter) ? "question-circle" : undefined} spacing="compact" isDisabled={thinking || Boolean(busy)} onClick={() => { void send(starter); }}>{starter}</Btn>)}
         </Inline>
         {messages.map((message, index) => {
           const action = message.actionId ? actions.find((item) => item.id === message.actionId) : null;
@@ -223,10 +253,15 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
                   </Inline>
                 ) : null}
                 {action && message.state === "waiting" ? (
-                  <Inline space="space.100">
-                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { update(index, "confirmed"); onRun(action, message.reason); }}>{`Confirm: ${actionPhrase(action.label)}`}</Btn>
-                    <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => update(index, "cancelled")}>Cancel</Btn>
-                  </Inline>
+                  <Stack space="space.100">
+                    {action.run.type === "combine" ? (
+                      <Box xcss={searchBox}><Select options={problemOptions} placeholder="Choose the problem to keep" value={problemOptions.find((item) => item.value === message.targetId) ?? null} onChange={(value: { value: string } | null) => update(index, { targetId: value?.value ?? null })} /></Box>
+                    ) : null}
+                    <Inline space="space.100">
+                      <Btn appearance="primary" isDisabled={Boolean(busy) || (action.run.type === "combine" && !message.targetId)} onClick={() => { update(index, { state: "confirmed" }); onRun(action, message.reason, message.targetId ?? null); }}>{action.run.type === "combine" ? "Confirm: Combine" : `Confirm: ${actionPhrase(action.label)}`}</Btn>
+                      <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => update(index, { state: "cancelled" })}>Cancel</Btn>
+                    </Inline>
+                  </Stack>
                 ) : null}
                 {action && message.state === "confirmed" && busy === action.id ? <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Working" /><Text size="small" color="color.text.subtle">{action.run.type === "document" ? "Drafting… (up to a minute)" : "Working…"}</Text></Inline> : null}
                 {action && message.state === "cancelled" ? <Text size="small" color="color.text.subtle">Cancelled. Nothing changed.</Text> : null}
@@ -313,7 +348,8 @@ export function problemQuestion(opportunity: OpportunityView, card: DecisionCard
 }
 
 /** Ask Happy Morse on a problem's page: the one place to decide on it, draft its documents and create its Jira work. */
-export function ProblemChat({ opportunity, card }: { opportunity: OpportunityView; card: DecisionCard | null }) {
+
+export function ProblemChat({ opportunity, card, preface }: { opportunity: OpportunityView; card: DecisionCard | null; preface?: React.ReactNode }) {
   const { refresh } = useWorkspace();
   const question = problemQuestion(opportunity, card);
   // A built-in question has nothing in the inbox to clear, so it can't offer "Nothing to do".
@@ -321,7 +357,8 @@ export function ProblemChat({ opportunity, card }: { opportunity: OpportunityVie
   const { run, busy, modals } = useRunner(() => { void refresh(); });
   return (
     <>
-      <AskHappyMorse card={question.card} opportunity={opportunity} workFeedback={[]} actions={actions} onRun={(action, reason) => { void run(action, reason); }} busy={busy} />
+      <AskHappyMorse card={question.card} opportunity={opportunity} workFeedback={[]} actions={actions} onRun={(action, reason, targetId) => { void run(action, reason, targetId); }} busy={busy}
+        title={problemChatTitle(opportunity.status)} starters={problemStarters(opportunity.status)} preface={preface} />
       {modals}
     </>
   );

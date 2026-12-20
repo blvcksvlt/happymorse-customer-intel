@@ -48,7 +48,7 @@ const rules: Rule[] = [
   ...docRules,
   // "Add it to the Jira board" means Create Jira work, or committing first when that is what's listed.
   { test: /\b(?:create|add|send|put|push|move|make|plan|open|raise|file|log)\b.*\b(?:jira|board|tickets?|issues?|epics?|sprint|backlog work)\b|\bjira work\b|\bto jira\b|\bin jira\b/, ids: () => ["send_to_jira", "commit"] },
-  { test: /\b(?:merge|combine)\b|\bsame (?:problem|thing|issue)\b|\bduplicates?\b/, ids: (card) => card.kind === "possible_duplicate" ? ["primary"] : [] },
+  { test: /\b(?:merge|combine)\b|\bsame (?:problem|thing|issue)\b|\bsame as\b|\bduplicates?\b|\bduplicate of\b/, ids: (card) => card.kind === "possible_duplicate" ? ["primary"] : ["combine"] },
   { test: /\bkeep (?:both|them|it)? ?(?:separate|apart)\b|\bkeep both\b|\b(?:they'?re|are) different\b|\bdifferent (?:problems?|things?)\b|\bnot the same\b/, ids: (card) => card.kind === "possible_duplicate" || card.kind === "confirm_match" ? ["secondary-0"] : [], allowNegation: true },
   { test: /\b(?:decline|reject|refuse|turn (?:it|this) down|won'?t (?:do|build|fix|make|ship)|will not (?:do|build|fix)|not doing (?:it|this)|not going to (?:do|build)|out of scope|no go|kill (?:it|this)|drop (?:it|this)|say no)\b/, ids: () => ["decline"], allowNegation: true },
   { test: /\b(?:not now|not yet|defer|later|park (?:it|this)|postpone|next quarter|next year|revisit|put (?:it|this) on hold|on hold)\b/, ids: () => ["defer"], allowNegation: true },
@@ -105,4 +105,20 @@ export function actionPhrase(label: string) {
 /** Chat text as lines, with Markdown bullets shown as bullets. */
 export function chatLines(content: string) {
   return content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line) => line.replace(/^[-*]\s+/, "• "));
+}
+
+const stopWords = new Set(["the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "is", "it", "this", "that", "same", "as", "problem", "one", "combine", "merge", "into", "duplicate", "please", "them", "they", "are"]);
+const words = (text: string) => new Set(normalize(text).replace(/[^a-z0-9 ]/g, " ").split(" ").filter((word) => word.length > 2 && !stopWords.has(word)));
+
+/** The problem a "combine with …" message names, when its words clearly point at one title. */
+export function guessProblem(text: string, problems: Array<{ id: string; title: string }>): string | null {
+  const asked = words(text);
+  if (asked.size === 0) return null;
+  const scored = problems.map((problem) => {
+    const title = words(problem.title);
+    const shared = [...title].filter((word) => asked.has(word) || [...asked].some((value) => value.length > 4 && (value.startsWith(word) || word.startsWith(value)))).length;
+    return { id: problem.id, shared };
+  }).sort((left, right) => right.shared - left.shared);
+  const [best, next] = scored;
+  return best && best.shared >= 1 && (!next || best.shared > next.shared) ? best.id : null;
 }

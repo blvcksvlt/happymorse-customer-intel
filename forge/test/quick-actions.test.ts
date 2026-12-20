@@ -23,7 +23,7 @@ describe("Decision Inbox actions", () => {
     const value = card({});
     expect(cardOpportunityId(value)).toBe(opportunityId);
     const actions = quickActionsFor(value, problem);
-    expect(actions.map((action) => action.id)).toEqual(["commit", "defer", "decline", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug", "doc-business", "doc-update", "doc-support", "doc-release", "doc-sales", "dismiss"]);
+    expect(actions.map((action) => action.id)).toEqual(["commit", "defer", "decline", "combine", "doc-prd", "doc-brief", "doc-stories", "doc-criteria", "doc-bug", "doc-business", "doc-update", "doc-support", "doc-release", "doc-sales", "dismiss"]);
     expect(actions.find((action) => action.id === "doc-prd")?.consequence).toStartWith("Commits to this problem first");
   });
 
