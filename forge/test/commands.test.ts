@@ -95,3 +95,13 @@ describe("documents for other teams", () => {
     expect(openActions.find((action) => action.id === "doc-release")!.consequence).toStartWith("Commits to this problem first");
   });
 });
+
+describe("chat wording", () => {
+  test("action labels read as something to do, and bullets as bullets", async () => {
+    const { actionPhrase, chatLines } = await import("../src/frontend/app/commands");
+    expect(actionPhrase("Yes, add demand to KAN-6")).toBe("Add demand to KAN-6");
+    expect(actionPhrase("No, keep them apart")).toBe("Keep them apart");
+    expect(actionPhrase("Write a PRD")).toBe("Write a PRD");
+    expect(chatLines("Both match.\n\n- Northpeak: freezes\n* Rural: lost notes")).toEqual(["Both match.", "• Northpeak: freezes", "• Rural: lost notes"]);
+  });
+});
