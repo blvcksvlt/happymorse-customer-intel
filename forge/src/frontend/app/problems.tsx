@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Box, ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Stack, Text, TextArea, xcss } from "@forge/react";
+import { Box, ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Stack, Tab, TabList, TabPanel, Tabs, Text, TextArea, xcss } from "@forge/react";
 import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
 import { documentLabel } from "./documents";
 import { InboxPage, ProblemChat, ProblemChecks } from "./inbox";
 import { cardsForProblem } from "./inbox-list";
-import { Btn, PageHeader, Quote, Section, StatusLozenge, TitleLink, trendWord } from "./ui";
+import { Btn, Cell, DataTable, PageHeader, Section, StatusLozenge, TitleLink, trendWord } from "./ui";
+import { jiraRows, problemActivity } from "./problem-tabs";
 
-// A customer problem's page, opened from the Decision Inbox. One job, read top to bottom: the problem and
-// its numbers, anything Happy Morse needs checked, what customers said, then the decision in Ask Happy
-// Morse (the one place to decide, draft documents, create Jira work or combine it), and what's linked.
+// A customer problem's page, opened from the Decision Inbox. Read top to bottom: the problem with a one-line
+// summary of everything about it, anything Happy Morse needs checked, one card whose tabs hold the detail
+// (customers, documents, Jira work, activity), then Ask Happy Morse, the one place to act on it.
 
 const severityRank: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 export type Choice = "accepted" | "deferred" | "rejected";
@@ -110,32 +111,37 @@ export function DecisionPanel({ opportunity, choice, initialReason = "", onCance
   );
 }
 
-// What customers said and what's linked sit side by side, so the chat starts higher on the page.
-// The quotes get the wider column; the links column keeps a readable minimum and wraps below on narrow screens.
-const mainColumn = xcss({ width: "62%", flexGrow: 1, minWidth: "0px" });
-const sideColumn = xcss({ width: "32%", flexGrow: 1, minWidth: "240px" });
+const tabBody = xcss({ paddingBlockStart: "space.200" });
 
 export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
 
+const tabNames = ["Customers", "Documents", "Jira work", "Activity"] as const;
+type TabName = typeof tabNames[number];
+
 export function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
   const { snapshot, navigate, user } = useWorkspace();
-  const [showAll, setShowAll] = useState(false);
-  useEffect(() => { setShowAll(false); }, [opportunity.id]);
+  const [tab, setTab] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => { setTab(0); setOpen(null); }, [opportunity.id]);
   const voices = useMemo(() => customerVoices(opportunity), [opportunity]);
-  const visible = showAll ? voices : voices.slice(0, 3);
   const reasons = whyNow(opportunity, snapshot);
   const decision = opportunity.latestDecision;
   const trend = trendWord(opportunity.trend);
   const { question, checks } = cardsForProblem(opportunity.id, snapshot.decisionCards);
-  const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
-  const work = opportunity.linkedWork;
-  const hasLinked = documents.length > 0 || Boolean(work) || opportunity.delivery.length > 0;
-  const numbers = [
-    plural(opportunity.affectedAccounts.length, "company", "companies"),
-    formatMoney(opportunity.totalArr, opportunity.currency) ? `${formatMoney(opportunity.totalArr, opportunity.currency)} ARR` : null,
-    plural(opportunity.feedbackCount, "report"),
-    `last report ${formatDate(opportunity.lastSeenAt)}`,
-  ].filter(Boolean).join(" · ");
+  const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  const jira = jiraRows(opportunity);
+  const activity = problemActivity(opportunity, snapshot.decisions, documents, documentLabel);
+  const arr = formatMoney(opportunity.totalArr, opportunity.currency);
+  const show = (name: TabName) => setTab(tabNames.indexOf(name));
+
+  // The whole picture in one line, always shown. Each part opens the tab with its detail.
+  const summary: Array<{ label: string; tab: TabName }> = [
+    { label: `${plural(opportunity.affectedAccounts.length, "company", "companies")}${arr ? ` · ${arr} ARR` : ""} · ${plural(opportunity.feedbackCount, "report")}`, tab: "Customers" },
+    ...(documents.length ? [{ label: plural(documents.length, "document"), tab: "Documents" as const }] : []),
+    ...jira.map((row) => ({ label: [row.key || row.title, row.status, row.progress].filter(Boolean).join(" · "), tab: "Jira work" as const })),
+    ...(activity[0] ? [{ label: `Last activity ${formatDate(activity[0].at)}`, tab: "Activity" as const }] : []),
+  ];
+
   const decisionRecord = decision ? (
     <Stack space="space.050">
       <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -147,20 +153,108 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
     </Stack>
   ) : null;
 
-  const customersSaid = (
-    <Section title="What customers said" description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}>
-      {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
-      <Stack space="space.150">
-        {visible.map(({ best, reports, arr }) => (
-          <Quote key={best.id} text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
-        ))}
-        {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
-          <Quote key={item.id} text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
-        )) : null}
-        {opportunity.feedbackCount > visible.length || showAll ? <Inline><Btn appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Btn></Inline> : null}
-      </Stack>
-    </Section>
+  const customers = (
+    <Stack space="space.150">
+      {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}><Text size="small">{line}</Text></ListItem>)}</List> : null}
+      <DataTable
+        head={{ cells: [
+          { key: "company", content: "Company", width: 24 },
+          { key: "segment", content: "Segment", width: 13 },
+          { key: "arr", content: "ARR", width: 10 },
+          { key: "reports", content: "Reports", width: 9 },
+          { key: "said", content: "What they said", width: 44 },
+        ] }}
+        rows={voices.map(({ best, reports, arr: companyArr }) => {
+          const expanded = open === best.id;
+          return {
+            key: best.id,
+            cells: [
+              { key: "company", content: <Cell main={<TitleLink onClick={() => setOpen(expanded ? null : best.id)}>{best.company}</TitleLink>} sub={best.customerName} /> },
+              { key: "segment", content: <Text>{best.segment ?? "–"}</Text> },
+              { key: "arr", content: <Text>{formatMoney(companyArr, opportunity.currency) || "–"}</Text> },
+              { key: "reports", content: <Text>{String(reports.length)}</Text> },
+              { key: "said", content: expanded ? (
+                <Stack space="space.100">
+                  {[...reports].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)).map((item) => (
+                    <Stack key={item.id} space="space.025">
+                      <Text>{`“${item.feedbackText}”`}</Text>
+                      <Text size="small" color="color.text.subtle">{`${item.customerName} · ${formatDate(item.occurredAt)}`}</Text>
+                    </Stack>
+                  ))}
+                </Stack>
+              ) : <Text maxLines={1}>{`“${best.feedbackText}”`}</Text> },
+            ],
+          };
+        })}
+        rowsPerPage={10}
+      />
+      <Text size="small" color="color.text.subtle">Biggest customers first. Select a company to read everything it reported.</Text>
+    </Stack>
   );
+
+  const documentTable = (
+    <DataTable
+      head={{ cells: [
+        { key: "document", content: "Document", width: 40 },
+        { key: "version", content: "Version", width: 15 },
+        { key: "status", content: "Status", width: 20 },
+        { key: "updated", content: "Updated", width: 25 },
+      ] }}
+      rows={documents.map((item) => ({
+        key: item.id,
+        cells: [
+          { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{documentLabel(item.type)}</TitleLink> },
+          { key: "version", content: <Text>{`Version ${item.currentVersion}`}</Text> },
+          { key: "status", content: <Text>{plainLabel(item.status)}</Text> },
+          { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
+        ],
+      }))}
+      emptyView={<Text color="color.text.subtle">No documents yet. Ask Happy Morse to write one.</Text>}
+      rowsPerPage={10}
+    />
+  );
+
+  const jiraTable = (
+    <DataTable
+      head={{ cells: [
+        { key: "key", content: "Key", width: 12 },
+        { key: "title", content: "Title", width: 38 },
+        { key: "status", content: "Status", width: 14 },
+        { key: "progress", content: "Progress", width: 16 },
+        { key: "plan", content: "Plan", width: 20 },
+      ] }}
+      rows={jira.map((row) => ({
+        key: row.key || row.title,
+        cells: [
+          { key: "key", content: row.url ? <Link href={row.url} openNewTab>{row.key || "Open"}</Link> : <Text>{row.key || "–"}</Text> },
+          { key: "title", content: <Text maxLines={2}>{row.title}</Text> },
+          { key: "status", content: row.status ? <Lozenge>{row.status}</Lozenge> : <Text>–</Text> },
+          { key: "progress", content: <Text>{row.progress ?? "–"}</Text> },
+          { key: "plan", content: <Text>{row.plan ?? "–"}</Text> },
+        ],
+      }))}
+      emptyView={<Text color="color.text.subtle">No Jira work yet. Once you commit, ask Happy Morse to create it.</Text>}
+    />
+  );
+
+  const activityTable = (
+    <DataTable
+      head={{ cells: [
+        { key: "when", content: "When", width: 20 },
+        { key: "what", content: "What happened", width: 80 },
+      ] }}
+      rows={activity.map((item, index) => ({
+        key: `${item.at}-${index}`,
+        cells: [
+          { key: "when", content: <Text>{formatDate(item.at)}</Text> },
+          { key: "what", content: <Cell main={item.what} sub={item.detail} /> },
+        ],
+      }))}
+      rowsPerPage={10}
+    />
+  );
+
+  const counts: Record<TabName, number | null> = { Customers: voices.length, Documents: documents.length, "Jira work": jira.length, Activity: null };
 
   return (
     <Stack space="space.300">
@@ -171,46 +265,29 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
           title={opportunity.title}
           description={opportunity.problemStatement || opportunity.headline}
         />
-        <Text weight="semibold">{numbers}</Text>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          {summary.map((part, index) => (
+            <Inline key={`${part.tab}-${index}`} space="space.100" alignBlock="center">
+              {index > 0 ? <Text color="color.text.subtlest">·</Text> : null}
+              <TitleLink onClick={() => show(part.tab)}>{part.label}</TitleLink>
+            </Inline>
+          ))}
+        </Inline>
       </Stack>
 
       {user.admin ? <ProblemChecks opportunity={opportunity} checks={checks} /> : null}
 
-      {hasLinked ? (
-        <Inline space="space.200" alignBlock="start">
-          <Box xcss={mainColumn}>
-            {customersSaid}
-          </Box>
-          <Box xcss={sideColumn}>
-            <Section title="Linked" description="Documents and Jira work for this problem.">
-              {documents.map((item) => (
-                <Stack key={item.id} space="space.025">
-                  <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
-                  <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
-                </Stack>
-              ))}
-              {work ? (
-                <Stack space="space.050">
-                  <TitleLink onClick={() => navigate("backlog", work.id)}>{`${work.identifier ?? ""} ${work.title}`.trim()}</TitleLink>
-                  <Inline space="space.100" alignBlock="center" shouldWrap>
-                    <Lozenge>{work.status}</Lozenge>
-                    {work.url ? <Link href={work.url} openNewTab>Open in Jira</Link> : null}
-                  </Inline>
-                  {work.planningSummary ? <Text size="small" color="color.text.subtle">{work.planningSummary}</Text> : null}
-                </Stack>
-              ) : null}
-              {opportunity.delivery.map((delivery) => (
-                <Stack key={delivery.provider} space="space.025">
-                  {delivery.parent?.url
-                    ? <Link href={delivery.parent.url} openNewTab>{delivery.parent.key ?? delivery.parent.title}</Link>
-                    : <Text weight="semibold">{delivery.parent?.key ?? delivery.parent?.title ?? "Jira work"}</Text>}
-                  <Text size="small" color="color.text.subtle">{`${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
-                </Stack>
-              ))}
-            </Section>
-          </Box>
-        </Inline>
-      ) : customersSaid}
+      <Section>
+        <Tabs id={`problem-${opportunity.id}`} selected={tab} onChange={(index: number) => setTab(index)}>
+          <TabList>
+            {tabNames.map((name) => <Tab key={name}>{counts[name] === null ? name : `${name} (${counts[name]})`}</Tab>)}
+          </TabList>
+          <TabPanel><Box xcss={tabBody}>{customers}</Box></TabPanel>
+          <TabPanel><Box xcss={tabBody}>{documentTable}</Box></TabPanel>
+          <TabPanel><Box xcss={tabBody}>{jiraTable}</Box></TabPanel>
+          <TabPanel><Box xcss={tabBody}>{activityTable}</Box></TabPanel>
+        </Tabs>
+      </Section>
 
       {user.admin && opportunity.status !== "merged"
         ? <ProblemChat opportunity={opportunity} card={question} preface={decisionRecord} />
