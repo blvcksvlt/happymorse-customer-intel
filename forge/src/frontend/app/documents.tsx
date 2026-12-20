@@ -17,20 +17,26 @@ const teams: DocumentTeam[] = ["Product", "Business", "Customer success", "Suppo
 
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type === "PRD" ? "PRD" : type.charAt(0) + type.slice(1).toLowerCase();
 
-/** Drafts a document for a committed problem and opens it. */
+/**
+ * Drafts a document for a committed problem. By default it then opens the document; with `stay`, the page
+ * the person is on shows the result instead, and the new document's id is returned (null if it failed).
+ */
 export function useDraft() {
   const { request, refresh, navigate } = useWorkspace();
   const [drafting, setDrafting] = useState<ArtifactType | null>(null);
-  async function draft(opportunityId: string, artifactType: ArtifactType) {
+  async function draft(opportunityId: string, artifactType: ArtifactType, options: { stay?: boolean } = {}): Promise<string | null> {
     setDrafting(artifactType);
     try {
       const created = await request({ action: "generate-artifact", opportunityId, artifactType }) as { artifactId?: string; id?: string };
       await refresh();
-      notify(`${documentLabel(artifactType)} drafted. It’s in Artifacts.`);
       const id = created.artifactId ?? created.id;
+      if (options.stay) return id ? String(id) : "";
+      notify(`${documentLabel(artifactType)} drafted. It’s in Artifacts.`);
       if (id) navigate("artifacts", String(id));
+      return id ? String(id) : "";
     } catch (error) {
       notify(error instanceof Error ? error.message : "The document could not be drafted. Try again.", { tone: "error" });
+      return null;
     } finally { setDrafting(null); }
   }
   return { draft, drafting };

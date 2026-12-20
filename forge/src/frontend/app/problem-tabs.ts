@@ -1,4 +1,4 @@
-import type { ArtifactType, ArtifactView, DecisionView, OpportunityView } from "../../shared/contracts";
+import type { ArtifactType, ArtifactView, DecisionView, OpportunityView, ProductContextItemView } from "../../shared/contracts";
 
 // What the problem page's tabs show: its Jira work, and everything done on it, newest first.
 // Pure, so it can be tested without Forge.
@@ -62,5 +62,24 @@ export function problemActivity(
   }
   items.push({ at: opportunity.firstSeenAt, what: "First customer report", detail: null });
   if (opportunity.lastSeenAt && opportunity.lastSeenAt !== opportunity.firstSeenAt) items.push({ at: opportunity.lastSeenAt, what: "Latest customer report", detail: null });
+  return items.sort((left, right) => right.at.localeCompare(left.at));
+}
+
+type WorkItem = Pick<ProductContextItemView, "title" | "status" | "url" | "externalId" | "planningSummary" | "sourceUpdatedAt" | "demand">;
+
+/** A Jira work item as a row of the Jira work tab. */
+export function workRow(item: WorkItem): JiraRow {
+  return { key: item.demand.identifier ?? item.externalId ?? "", title: item.title, status: item.status || null, url: item.url, progress: null, plan: item.planningSummary };
+}
+
+/** What happened around a Jira work item, newest first: customer reports, demand shared with the team, and its last change in Jira. */
+export function workActivity(item: WorkItem, reports: Array<{ occurredAt: string }>): ActivityItem[] {
+  const items: ActivityItem[] = [];
+  const key = item.demand.identifier ?? item.externalId ?? item.title;
+  const dates = reports.map((report) => report.occurredAt).sort();
+  if (dates[0]) items.push({ at: dates[0], what: "First customer report", detail: null });
+  if (dates.length > 1 && dates[dates.length - 1] !== dates[0]) items.push({ at: dates[dates.length - 1]!, what: "Latest customer report", detail: null });
+  if (item.demand.pushedAt) items.push({ at: item.demand.pushedAt, what: `Customer demand shared on ${key}`, detail: item.demand.pushedFeedbackCount ? `${item.demand.pushedFeedbackCount} reports` : null });
+  if (item.sourceUpdatedAt) items.push({ at: item.sourceUpdatedAt, what: `${key} updated in Jira`, detail: item.status || null });
   return items.sort((left, right) => right.at.localeCompare(left.at));
 }

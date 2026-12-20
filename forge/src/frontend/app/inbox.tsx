@@ -12,7 +12,9 @@ import { actionPhrase, chatLines, guessProblem, matchCommand } from "./commands"
 import { problemChatTitle, problemStarters } from "./starters";
 import { DecisionPanel, ProblemDetail, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
-import { useDraft } from "./documents";
+import { documentLabel, useDraft } from "./documents";
+import { ActivityTable, CustomersTable, DetailTabs, JiraTable, type Report } from "./detail-tabs";
+import { workActivity, workRow } from "./problem-tabs";
 
 // Decision Inbox: the questions Happy Morse needs a person to answer, most important first.
 // Review shows what Happy Morse found, then Ask Happy Morse: the one place to decide. Plain commands are
@@ -57,6 +59,8 @@ export type Outcome = {
   message: string;
   jira: null | { key: string; url: string | null; children: Array<{ key: string; title: string; url: string | null }> };
   problemId: string | null;
+  /** A document the action wrote, to open from the result. */
+  document?: { id: string; label: string } | null;
   /** The action only hid the question, so there is nothing more to clear. */
   hidQuestion?: boolean;
 };
@@ -79,9 +83,14 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
   const [planning, setPlanning] = useState<string | null>(null);
   const drafter = useDraft();
 
-  async function draft(actionId: string, opportunityId: string, artifactType: ArtifactType) {
+  // Drafting stays on this page and shows the result with a link, like every other answer.
+  async function draft(actionId: string, opportunityId: string, artifactType: ArtifactType, before = "") {
     setBusy(actionId);
-    try { await drafter.draft(opportunityId, artifactType); } finally { setBusy(null); }
+    try {
+      const id = await drafter.draft(opportunityId, artifactType, { stay: true });
+      if (id === null) { if (before) finish({ message: before, jira: null, problemId: opportunityId }); return; }
+      finish({ message: `${before ? `${before} ` : ""}${documentLabel(artifactType)} drafted.`, jira: null, problemId: opportunityId, document: id ? { id, label: documentLabel(artifactType) } : null });
+    } finally { setBusy(null); }
   }
 
   async function run(action: QuickAction, reason = "", targetId: string | null = null) {
@@ -108,8 +117,7 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
           const created = await request({ action: "move-feedback", feedbackIds: step.feedbackIds ?? [], to: { type: "new_opportunity" }, reason: "Tracked from customer demand on Jira work." }) as { opportunityId?: string | null };
           if (!created.opportunityId) throw new Error("The problem could not be created. Try again.");
           await refresh();
-          notify("Now tracked as a Customer Problem.");
-          if (noCommitDocuments.includes(step.artifactType)) await draft(action.id, created.opportunityId, step.artifactType);
+          if (noCommitDocuments.includes(step.artifactType)) await draft(action.id, created.opportunityId, step.artifactType, "Now tracked as a Customer Problem.");
           else setDeciding({ opportunityId: created.opportunityId, choice: "accepted", then });
         } catch (error) {
           notify(error instanceof Error ? error.message : "The problem could not be created. Try again.", { tone: "error" });
@@ -172,7 +180,7 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
               setDeciding(null);
               const decided: Outcome = { message, jira: null, problemId: id };
               // Committing already drafts the problem brief, so only other documents are drafted next.
-              if (accepted && then && then.artifactType !== "Opportunity Brief") { notify(message); void draft(then.actionId, id, then.artifactType); }
+              if (accepted && then && then.artifactType !== "Opportunity Brief") void draft(then.actionId, id, then.artifactType, message);
               else if (accepted && !then) { setCommitted(decided); setPlanning(id); }
               else finish(decided);
             }} />
@@ -197,6 +205,7 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
 
 /** What just happened, with links to what was created. Stays until the next action or until it's closed. */
 export function OutcomeNotice({ outcome, onClose, actions }: { outcome: Outcome; onClose?: () => void; actions?: React.ReactNode }) {
+  const { navigate } = useWorkspace();
   const children = outcome.jira?.children ?? [];
   return (
     <SectionMessage appearance="success" title={outcome.message}>
@@ -207,7 +216,8 @@ export function OutcomeNotice({ outcome, onClose, actions }: { outcome: Outcome;
           </List>
         ) : null}
         <Inline space="space.100" shouldWrap>
-          {outcome.jira?.url ? <Btn appearance="primary" iconBefore="shortcut" onClick={() => openUrl(outcome.jira!.url!)}>{`Open ${outcome.jira.key} in Jira`}</Btn> : null}
+          {outcome.document ? <Btn appearance="primary" onClick={() => navigate("artifacts", outcome.document!.id)}>{`Open the ${outcome.document.label === "PRD" ? "PRD" : outcome.document.label.toLowerCase()}`}</Btn> : null}
+          {outcome.jira?.url ? <Btn appearance={outcome.document ? "default" : "primary"} iconBefore="shortcut" onClick={() => openUrl(outcome.jira!.url!)}>{`Open ${outcome.jira.key} in Jira`}</Btn> : null}
           {actions}
           {onClose ? <Btn appearance="subtle" onClick={onClose}>Close</Btn> : null}
         </Inline>
@@ -362,13 +372,19 @@ function Review({ card, onAnswered }: { card: DecisionCard; onAnswered: (outcome
   const bullets = withoutRepeatedFacts(card.explanation.bullets, card.evidence).slice(0, 4);
   const work = card.primary.kind === "open_work" ? card.primary : card.secondary.find((action) => action.kind === "open_work");
   const link = card.secondary.find((action) => action.kind === "open_url");
+  // A Jira work question reads like a problem's page: the same tabbed card, then the chat.
+  const workItem = workCardKinds.has(card.kind) && work && work.kind === "open_work" ? snapshot.productContext.find((item) => item.id === work.contextItemId) ?? null : null;
+  const workReports: Report[] = workItem ? cardWorkFeedback(card, snapshot.feedback).map((item) => ({
+    id: item.id, customerName: item.customerName, company: item.company, feedbackText: item.feedbackText, occurredAt: item.occurredAt,
+    arr: item.account?.arr ?? null, segment: item.account?.segment ?? null, severity: item.analysis?.severity ?? null,
+  })) : [];
   return (
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Decision Inbox", onClick: () => navigate("inbox") }}
         meta={<><Lozenge appearance="inprogress">{card.badge}</Lozenge><Text size="small" color="color.text.subtle">{formatDate(card.occurredAt)}</Text></>}
         title={card.question}
-        description={card.kind === "revisit" ? card.summary : undefined}
+        description={workItem ? card.view.text : card.kind === "revisit" ? card.summary : undefined}
         actions={<>
           {opportunity
             ? <Btn onClick={() => navigate("inbox", opportunity.id)}>Open problem</Btn>
@@ -377,21 +393,29 @@ function Review({ card, onAnswered }: { card: DecisionCard; onAnswered: (outcome
         </>}
       />
 
-      <Section title="What Happy Morse found" description={card.view.text}>
-        <Facts items={card.evidence} />
-        {bullets.length > 0 ? (
-          <Stack space="space.050">
-            <Text size="small" weight="semibold" color="color.text.subtle">{card.explanation.title}</Text>
-            <List type="unordered">{bullets.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
-          </Stack>
-        ) : null}
-        {card.quotes.length > 0 ? (
-          <Stack space="space.100">
-            <Text size="small" weight="semibold" color="color.text.subtle">What customers said</Text>
-            {card.quotes.slice(0, 2).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
-          </Stack>
-        ) : null}
-      </Section>
+      {workItem ? (
+        <DetailTabs id={`question-${card.id}`} tabs={[
+          { name: "Customers", count: new Set(workReports.map((item) => item.company.trim().toLowerCase())).size, content: <CustomersTable reports={workReports} currency={workItem.demand.currency} notes={bullets} /> },
+          { name: "Jira work", count: 1, content: <JiraTable rows={[workRow(workItem)]} empty="" /> },
+          { name: "Activity", count: null, content: <ActivityTable items={workActivity(workItem, workReports)} /> },
+        ]} />
+      ) : (
+        <Section title="What Happy Morse found" description={card.view.text}>
+          <Facts items={card.evidence} />
+          {bullets.length > 0 ? (
+            <Stack space="space.050">
+              <Text size="small" weight="semibold" color="color.text.subtle">{card.explanation.title}</Text>
+              <List type="unordered">{bullets.map((line) => <ListItem key={line}>{line}</ListItem>)}</List>
+            </Stack>
+          ) : null}
+          {card.quotes.length > 0 ? (
+            <Stack space="space.100">
+              <Text size="small" weight="semibold" color="color.text.subtle">What customers said</Text>
+              {card.quotes.slice(0, 2).map((quote) => <Quote key={quote.text} text={quote.text} who={quote.who} />)}
+            </Stack>
+          ) : null}
+        </Section>
+      )}
 
       <AskHappyMorse card={card} opportunity={opportunity} workFeedback={workFeedback} actions={actions} onRun={(action, reason) => { void run(action, reason); }} busy={busy} />
       {modals}
