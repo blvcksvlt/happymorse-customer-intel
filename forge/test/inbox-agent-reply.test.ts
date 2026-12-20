@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readChoices, readReply, textOf } from "../src/inbox-agent-rules";
+import { readReply, textOf } from "../src/inbox-agent-rules";
 
 const ids = ["commit", "doc-prd"];
 
@@ -17,7 +17,6 @@ describe("chat replies", () => {
 
   test("reads tool calls and drops unknown actions", () => {
     expect(readReply({ tool_calls: [{ function: { arguments: { answer: "Ok", actionId: "delete-everything" } } }] }, ids)).toEqual({ answer: "Ok", actionId: null });
-    expect(readChoices({ content: '{"choices":[{"id":"commit","label":"Go"},{"id":"doc-prd","label":"PRD"}]}' })).toHaveLength(2);
   });
 
   test("never shows raw JSON", () => {

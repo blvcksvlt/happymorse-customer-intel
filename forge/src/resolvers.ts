@@ -7,7 +7,7 @@ import { insightFor } from "./insights";
 import { getSettings, saveSettings } from "./sync";
 import { workspace } from "./backend";
 import { actingUser } from "./people";
-import { boundContext, inboxChat, pickQuickDecisions, type ChatTurn } from "./inbox-agent";
+import { boundContext, inboxChat, type ChatTurn } from "./inbox-agent";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
 import { artifactInJira, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
 import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
@@ -167,14 +167,6 @@ resolver.define("getProjects", async () => {
 });
 
 // ── Decision Inbox agent (app page) ──
-
-resolver.define("pickQuickDecisions", async ({ payload }) => {
-  try {
-    return await pickQuickDecisions(boundContext(payload.context));
-  } catch (error) {
-    return errorResult(error);
-  }
-});
 
 resolver.define("inboxChat", async ({ payload }) => {
   try {

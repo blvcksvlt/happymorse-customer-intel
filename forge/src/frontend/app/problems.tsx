@@ -52,14 +52,14 @@ function suggestedRevisit(opportunity: OpportunityView) {
   return { type: "customer_count" as const, threshold: companies + 3, label: `when ${companies + 3} companies have reported it (${companies} today)` };
 }
 
-export function DecisionPanel({ opportunity, choice, onCancel, onDecided }: { opportunity: OpportunityView; choice: Choice; onCancel: () => void; onDecided: (message: string) => void }) {
+export function DecisionPanel({ opportunity, choice, initialReason = "", onCancel, onDecided }: { opportunity: OpportunityView; choice: Choice; initialReason?: string; onCancel: () => void; onDecided: (message: string) => void }) {
   const { request, refresh } = useWorkspace();
   const revisit = suggestedRevisit(opportunity);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initialReason);
   const [useRevisit, setUseRevisit] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { setReason(""); setError(""); setUseRevisit(true); }, [choice, opportunity.id]);
+  useEffect(() => { setReason(initialReason); setError(""); setUseRevisit(true); }, [choice, opportunity.id, initialReason]);
   const chips = choice === "deferred"
     ? ["Not a priority this quarter", "Need more evidence first", "Too costly for the impact right now"]
     : choice === "rejected" ? ["Not our product direction", "Too few customers affected", "Works as intended"] : [];

@@ -1,7 +1,7 @@
 import type { ArtifactType, DecisionCard, DecisionCardAction, FeedbackView, OpportunityView, WorkflowAction } from "../../shared/contracts";
 
-// The fixed set of real actions a Decision Inbox card can lead to. The agent only ever picks from this
-// list (for the two Quick decision buttons, or when asked in the chat), so it can never invent an action.
+// The fixed set of real actions a Decision Inbox card can lead to. Ask Happy Morse only ever leads to one
+// of these, whether a command matched it (commands.ts) or the AI proposed it, so nothing can be invented.
 
 export type QuickRun =
   | { type: "request"; body: WorkflowAction; done: string; undo?: { body: WorkflowAction; done: string } }
@@ -12,7 +12,6 @@ export type QuickRun =
 
 export type QuickAction = { id: string; label: string; consequence: string; run: QuickRun };
 
-const problemKinds = new Set<DecisionCard["kind"]>(["revisit", "new_problem", "growing", "delivery_canceled"]);
 const decided = new Set(["accepted", "rejected", "deferred"]);
 // Documents a committed problem can have, drafted from its customer evidence.
 const documents: Array<{ id: string; type: ArtifactType; label: string; consequence: string }> = [
@@ -147,35 +146,4 @@ export function quickActionsFor(card: DecisionCard, opportunity: OpportunityView
     });
   }
   return actions;
-}
-
-/** The two buttons shown before the agent answers, or when it can't. */
-export function defaultPicks(card: DecisionCard, actions: QuickAction[]): string[] {
-  const ids = actions.map((action) => action.id);
-  const has = (id: string) => ids.includes(id);
-  if (problemKinds.has(card.kind) && has("commit")) return ["commit", "defer"];
-  if (has("send_to_jira") && card.kind === "delivery_canceled") return ["send_to_jira", "defer"];
-  if (workKinds.has(card.kind)) {
-    const lead = has("commit") ? "commit" : has("track") ? "track" : has("doc-prd") ? "doc-prd" : null;
-    const hide = ids.find((id) => id.startsWith("secondary") || id === "dismiss");
-    if (lead && hide) return [lead, hide];
-  }
-  const first = has("primary") ? "primary" : ids[0]!;
-  const second = ids.find((id) => id !== first && (id.startsWith("secondary") || id === "dismiss")) ?? ids.find((id) => id !== first);
-  return second ? [first, second] : [first];
-}
-
-/** Keeps the agent's picks only when they are two different actions from the list. */
-export function acceptPicks(raw: unknown, actions: QuickAction[]): Array<{ id: string; label: string }> | null {
-  if (!Array.isArray(raw)) return null;
-  const picks: Array<{ id: string; label: string }> = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const { id, label } = item as { id?: unknown; label?: unknown };
-    const action = actions.find((candidate) => candidate.id === id);
-    if (!action || picks.some((pick) => pick.id === action.id)) continue;
-    const text = typeof label === "string" ? label.replace(/\s+/g, " ").trim() : "";
-    picks.push({ id: action.id, label: text.length >= 2 && text.length <= 40 ? text : action.label });
-  }
-  return picks.length === 2 ? picks : null;
 }

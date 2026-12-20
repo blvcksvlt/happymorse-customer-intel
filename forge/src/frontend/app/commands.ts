@@ -1,0 +1,92 @@
+import type { DecisionCard } from "../../shared/contracts";
+import type { QuickAction } from "./quick-actions";
+
+// Plain commands typed in Ask Happy Morse ("commit this", "decline, out of scope", "write a PRD",
+// "add it to Jira") are matched here by fixed rules, before any AI is asked. They work instantly and
+// even when the AI is slow, down or over its usage limit. Anything these rules aren't sure about
+// (questions, negations, unusual wording) goes to the AI, which can still only pick from the same list.
+
+export type CommandMatch =
+  | { kind: "action"; actionId: string; reason: string }
+  | { kind: "menu" };
+
+const politeness = /^(?:(?:ok(?:ay)?|sure|yes|yeah|alright|great|hey|hi|happy morse)[\s,!.]+)*(?:(?:please|pls|kindly|just|then|now|so)\s+)*(?:(?:can|could|would|will) you\s+|i(?:'d| would) like (?:you )?to\s+|i want (?:you )?to\s+|let'?s\s+|go ahead and\s+|we should\s+|we'll\s+)?(?:please\s+)?/;
+const questionStart = /^(?:who|what|why|how|when|where|which|is|are|was|were|does|do|did|has|have|should|shall|could|would|can|will|tell me|explain|show me|summari[sz]e|compare)\b/;
+// "Don't commit" must never commit. Strong negations stop every rule; a plain "not" only stops the rules
+// that don't already mean no ("not now", "not doing it").
+const strongNegation = /\b(?:don'?t|do not|never|no need|stop|cancel|undo|without|instead of)\b/;
+const negation = /\b(?:not|no)\b/;
+
+/** Lowercase words only, so punctuation and spacing don't change the match. */
+export function normalize(text: string) {
+  return text.toLowerCase().replace(/[’‘`]/g, "'").replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** The reason after "because", a comma or a dash: "decline, it's out of scope" → "It's out of scope". */
+export function reasonFrom(text: string) {
+  const match = /(?:\bbecause\b|\bsince\b|\bas\b(?= (?:it|we|this|they|the)\b)|[,:;—–-]\s)\s*(.+)$/i.exec(text.trim());
+  const reason = (match?.[1] ?? "").trim().replace(/[.!]+$/, "");
+  return reason.length >= 3 ? reason.charAt(0).toUpperCase() + reason.slice(1) : "";
+}
+
+type Rule = { test: RegExp; ids: (card: DecisionCard) => string[]; allowNegation?: boolean };
+
+const docRules: Rule[] = [
+  { test: /\b(?:prd|prds|product requirements?(?: doc(?:ument)?)?|requirements doc(?:ument)?|spec)\b/, ids: () => ["doc-prd"] },
+  { test: /\buser stor(?:y|ies)\b|\bstories\b/, ids: () => ["doc-stories"] },
+  { test: /\bacceptance criteria\b/, ids: () => ["doc-criteria"] },
+  { test: /\bbug report\b|\bbug ticket\b/, ids: () => ["doc-bug"] },
+  { test: /\b(?:problem|opportunity|one[- ]page|1[- ]page)? ?brief\b/, ids: () => ["doc-brief"] },
+];
+
+const rules: Rule[] = [
+  ...docRules,
+  // "Add it to the Jira board" means Create Jira work, or committing first when that is what's listed.
+  { test: /\b(?:create|add|send|put|push|move|make|plan|open|raise|file|log)\b.*\b(?:jira|board|tickets?|issues?|epics?|sprint|backlog work)\b|\bjira work\b|\bto jira\b|\bin jira\b/, ids: () => ["send_to_jira", "commit"] },
+  { test: /\b(?:merge|combine)\b|\bsame (?:problem|thing|issue)\b|\bduplicates?\b/, ids: (card) => card.kind === "possible_duplicate" ? ["primary"] : [] },
+  { test: /\bkeep (?:both|them|it)? ?(?:separate|apart)\b|\bkeep both\b|\b(?:they'?re|are) different\b|\bdifferent (?:problems?|things?)\b|\bnot the same\b/, ids: (card) => card.kind === "possible_duplicate" || card.kind === "confirm_match" ? ["secondary-0"] : [], allowNegation: true },
+  { test: /\b(?:decline|reject|refuse|turn (?:it|this) down|won'?t (?:do|build|fix|make|ship)|will not (?:do|build|fix)|not doing (?:it|this)|not going to (?:do|build)|out of scope|no go|kill (?:it|this)|drop (?:it|this)|say no)\b/, ids: () => ["decline"], allowNegation: true },
+  { test: /\b(?:not now|not yet|defer|later|park (?:it|this)|postpone|next quarter|next year|revisit|put (?:it|this) on hold|on hold)\b/, ids: () => ["defer"], allowNegation: true },
+  { test: /\b(?:track (?:it|this|them)|track as a problem|make (?:it|this) a problem|turn (?:it|this|them) into a problem)\b/, ids: () => ["track"] },
+  { test: /\b(?:commit|work on (?:it|this)|approve|accept|go ahead|do it|let'?s do (?:it|this)|build (?:it|this)|prioriti[sz]e (?:it|this)|ship (?:it|this)|green ?light|start (?:on )?(?:it|this)|take (?:it|this) on|we'?ll do (?:it|this)|yes,? (?:commit|build))\b/, ids: () => ["commit"] },
+  { test: /\b(?:dismiss|nothing to do|clear (?:it|this)|ignore (?:it|this)|hide (?:it|this)|skip (?:it|this)|not relevant|no action)\b/, ids: () => ["dismiss", "secondary-0"] },
+];
+
+const yes = /^(?:yes|yep|yeah|y|correct|right|confirm|agreed|sounds good|do that)$/;
+const no = /^(?:no|nope|n|nah)$/;
+const menu = /^(?:help|options|menu|\?|what can (?:you|i) do(?: here)?|what are (?:my|the) options|show (?:me )?(?:the |my )?options|what else could i do(?: here)?)$/;
+
+function first(ids: string[], actions: QuickAction[]) {
+  return ids.find((id) => actions.some((action) => action.id === id)) ?? null;
+}
+
+/** The action a plain command asks for, the menu, or null to ask the AI. */
+export function matchCommand(text: string, card: DecisionCard, actions: QuickAction[]): CommandMatch | null {
+  const raw = normalize(text).replace(/[?.!]+$/, "").trim();
+  if (!raw) return null;
+  if (menu.test(raw)) return { kind: "menu" };
+  const hasPrimary = actions.some((action) => action.id === "primary");
+  if (yes.test(raw) && hasPrimary) return { kind: "action", actionId: "primary", reason: "" };
+  if (no.test(raw) && actions.some((action) => action.id === "secondary-0")) return { kind: "action", actionId: "secondary-0", reason: "" };
+
+  const command = raw.replace(politeness, "");
+  // A question is the AI's job, unless it is a polite request ("can you write a PRD?").
+  const polite = command !== raw && /^(?:can|could|would|will) you\b/.test(raw);
+  if (!polite && questionStart.test(command) && !/^do (?:it|this|that)\b/.test(command) && !/^(?:show me|tell me)\b.*\b(?:options|what you can do)\b/.test(command)) return null;
+  if (strongNegation.test(command)) return null;
+  const hits = rules.filter((rule) => rule.test.test(command));
+  // Two documents at once is the AI's job, so it can say which one comes first.
+  const docs = docRules.filter((rule) => rule.test.test(command));
+  if (docs.length > 1) return null;
+  // "Decline or maybe not now" is two different answers: let the AI ask which one.
+  const decisions = new Set(hits.flatMap((rule) => rule.ids(card)).filter((id) => id === "decline" || id === "defer"));
+  if (decisions.size > 1) return null;
+  for (const rule of hits) {
+    if (!rule.allowNegation && negation.test(command)) return null;
+    const actionId = first(rule.ids(card), actions);
+    if (actionId) return { kind: "action", actionId, reason: reasonFrom(text) };
+    // The rule fits but nothing on this question does it: let the AI explain what can be done instead.
+    return null;
+  }
+  return null;
+}

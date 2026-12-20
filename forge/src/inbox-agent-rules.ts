@@ -74,9 +74,3 @@ export function readReply(message: ModelMessage, actionIds: string[]): { answer:
   const actionId = typeof parsed?.actionId === "string" && actionIds.includes(parsed.actionId) ? parsed.actionId : null;
   return { answer: (answer || "I couldn’t answer that. Try asking another way.").slice(0, 4_000), actionId };
 }
-
-/** The Quick decision picks from a tool call or JSON in text. */
-export function readChoices(message: ModelMessage): unknown {
-  const parsed = objectFrom(message?.tool_calls?.[0]?.function?.arguments) ?? objectFrom(textOf(message?.content));
-  return Array.isArray(parsed?.choices) ? parsed.choices : null;
-}

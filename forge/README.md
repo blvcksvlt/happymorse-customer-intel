@@ -83,6 +83,6 @@ forge tunnel        # run functions locally against your site
 
 | Model | Where | Role |
 | --- | --- | --- |
-| Claude Sonnet 5.5 (`claude-sonnet-5-5`) via Forge LLMs, hosted by Atlassian | Forge (`src/inbox-agent.ts`) | Ask Happy Morse in the Decision Inbox: picks the two quick decisions from a fixed list of real actions and answers questions about the customer reports. Override the model with the Forge variable `HM_LLM_MODEL`. |
+| Claude Sonnet 5.5 (`claude-sonnet-5-5`) via Forge LLMs, hosted by Atlassian | Forge (`src/inbox-agent.ts`) | Ask Happy Morse in the Decision Inbox: answers questions about the customer reports and proposes one action from a fixed list of real actions. Plain commands ("commit this", "write a PRD") are matched in the page without the model (`src/frontend/app/commands.ts`), so deciding works even when the model is unavailable. Override the model with the Forge variable `HM_LLM_MODEL`. |
 | Rovo | Atlassian | The agent's conversation. It calls the actions above and uses only what they return. |
 | OpenAI models chosen in DIE Console (today `gpt-6.2-sol`, `gpt-6-luna`, `gpt-6.1-terra` and `text-embedding-3-small`) | Happy Morse server | Reading and matching feedback, grouping it into problems, recommendations, decision reconsideration, documents and Jira work plans. |
