@@ -7,7 +7,7 @@ import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./form
 import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, quickActionsFor } from "./quick-actions";
 import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, problemCardKinds, sortOptions, sortRows, statusOptions } from "./inbox-list";
-import { matchCommand } from "./commands";
+import { actionPhrase, chatLines, matchCommand } from "./commands";
 import { DecisionPanel, ProblemDetail, choiceTitle, type Choice } from "./problems";
 import { PlanModal } from "./send-to-jira";
 import { useDraft } from "./documents";
@@ -175,7 +175,8 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
       onRun(action, reason);
       return;
     }
-    say({ role: "assistant", content: `${lead ? `${lead}\n` : ""}I’ll ${lowerFirst(action.label)}. ${action.consequence}`, actionId: action.id, reason, state: "waiting" });
+    // The AI's answer already explains the change, so only a plain command gets the description added.
+    say({ role: "assistant", content: lead ?? `I’ll ${lowerFirst(actionPhrase(action.label))}. ${action.consequence}`, actionId: action.id, reason, state: "waiting" });
   }
 
   async function send(text: string) {
@@ -215,7 +216,7 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
             <Box key={index} xcss={message.role === "user" ? userBubble : agentBubble}>
               <Stack space="space.100">
                 <Text size="small" weight="bold" color="color.text.subtle">{message.role === "user" ? "You" : "Happy Morse"}</Text>
-                {message.content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line, line_) => <Text key={line_}>{line}</Text>)}
+                {chatLines(message.content).map((line, line_) => <Text key={line_}>{line}</Text>)}
                 {message.menu ? (
                   <Inline space="space.100" shouldWrap>
                     {actions.map((item) => <Btn key={item.id} spacing="compact" isDisabled={Boolean(busy) || thinking} onClick={() => { say({ role: "user", content: item.label }); propose(item, ""); }}>{item.label}</Btn>)}
@@ -223,7 +224,7 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
                 ) : null}
                 {action && message.state === "waiting" ? (
                   <Inline space="space.100">
-                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { update(index, "confirmed"); onRun(action, message.reason); }}>{`Confirm: ${action.label}`}</Btn>
+                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { update(index, "confirmed"); onRun(action, message.reason); }}>{`Confirm: ${actionPhrase(action.label)}`}</Btn>
                     <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => update(index, "cancelled")}>Cancel</Btn>
                   </Inline>
                 ) : null}
@@ -348,7 +349,7 @@ export function ProblemChecks({ opportunity, checks }: { opportunity: Opportunit
                 <Stack space="space.100">
                   <Text>{chosen.consequence}</Text>
                   <Inline space="space.100">
-                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { setPending(null); void run(chosen); }}>{`Confirm: ${chosen.label}`}</Btn>
+                    <Btn appearance="primary" isDisabled={Boolean(busy)} onClick={() => { setPending(null); void run(chosen); }}>{`Confirm: ${actionPhrase(chosen.label)}`}</Btn>
                     <Btn appearance="subtle" isDisabled={Boolean(busy)} onClick={() => setPending(null)}>Cancel</Btn>
                   </Inline>
                 </Stack>

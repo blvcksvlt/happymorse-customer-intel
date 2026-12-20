@@ -95,3 +95,14 @@ export function matchCommand(text: string, card: DecisionCard, actions: QuickAct
   }
   return null;
 }
+
+/** An action's label as something to do: "Yes, add demand to KAN-6" → "Add demand to KAN-6". */
+export function actionPhrase(label: string) {
+  const plain = label.replace(/^(?:yes|no),\s*/i, "");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+/** Chat text as lines, with Markdown bullets shown as bullets. */
+export function chatLines(content: string) {
+  return content.split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line) => line.replace(/^[-*]\s+/, "• "));
+}
