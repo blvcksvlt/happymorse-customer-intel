@@ -548,7 +548,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
               { key: "companies", content: "Companies", width: 11 },
               { key: "arr", content: "ARR affected", width: 12 },
               { key: "last", content: "Last report", width: 13 },
-              { key: "status", content: "Status", width: 18 },
+              { key: "status", content: "Labels", width: 18 },
             ] }}
             rows={filtered.map((row) => ({
               key: row.id,
