@@ -32,6 +32,12 @@ export async function updateArtifactInJira(as: Caller, input: { artifactId: stri
   return updated;
 }
 
+/** Adds a document Happy Morse wrote to an existing Jira issue, as a comment that holds the whole document. */
+export async function attachArtifactToIssue(as: Caller, input: { issueKey: string; title: string; version: number; content: string }) {
+  const intro = `From Happy Morse: **${input.title}**, version ${input.version}.\n\n`;
+  await addComment(as, input.issueKey, markdownToAdf(intro + input.content.slice(0, 30_000)));
+}
+
 export async function publishPlanToJira(as: Caller, user: ActingUser, input: { entityType: "opportunity" | "artifact"; entityId: string; projectKey: string; plan: ReviewedPlan; version?: number }) {
   const parentType = await parentIssueTypeFor(as, input.projectKey);
   const priority = priorityName[input.plan.priority];

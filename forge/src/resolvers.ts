@@ -9,7 +9,7 @@ import { workspace } from "./backend";
 import { actingUser } from "./people";
 import { boundContext, inboxChat, type ChatTurn } from "./inbox-agent";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
-import { artifactInJira, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
+import { artifactInJira, attachArtifactToIssue, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
 import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
 import type { WorkflowAction } from "./shared/contracts";
 
@@ -143,6 +143,20 @@ resolver.define("updateArtifactOnJira", async ({ payload, context }) => {
     const version = Number(payload.version);
     if (!Number.isInteger(version) || version < 1) throw new Error("Refresh the page and try again.");
     return { jira: await updateArtifactInJira("user", { artifactId: String(payload.artifactId ?? ""), version, title: String(payload.title ?? "Document"), content: String(payload.content ?? "") }) };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("attachArtifactToIssue", async ({ payload, context }) => {
+  try {
+    const user = await actingUser((context as Context).accountId);
+    if (!user.admin) throw new Error("Only a Jira administrator can update work in Jira.");
+    const issueKey = String(payload.issueKey ?? "").trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(issueKey)) throw new Error("That Jira issue couldn’t be found.");
+    const version = Number(payload.version);
+    await attachArtifactToIssue("user", { issueKey, title: String(payload.title ?? "Document"), version: Number.isInteger(version) && version > 0 ? version : 1, content: String(payload.content ?? "") });
+    return { ok: true };
   } catch (error) {
     return errorResult(error);
   }

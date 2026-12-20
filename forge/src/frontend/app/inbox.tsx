@@ -5,7 +5,8 @@ import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./format";
 import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
-import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, quickActionsFor } from "./quick-actions";
+import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, documentNoun, quickActionsFor } from "./quick-actions";
+import { documentMarkdown } from "../../shared/artifact-format";
 import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, problemCardKinds, sortOptions, sortRows, statusOptions } from "./inbox-list";
 import { actionPhrase, chatLines, guessProblem, matchCommand } from "./commands";
 import { problemChatTitle, problemStarters } from "./starters";
@@ -128,6 +129,22 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
       return;
     }
     if (step.type === "send_to_jira") { setPlanning(step.opportunityId); return; }
+    if (step.type === "attach") {
+      const written = snapshot.artifacts.find((item) => item.id === step.artifactId);
+      if (!written) { notify("That document is no longer there.", { tone: "warning" }); return; }
+      setBusy(action.id);
+      try {
+        const result = await call<{ ok?: boolean; error?: string }>("attachArtifactToIssue", {
+          artifactId: written.id, issueKey: step.issueKey, title: written.title, version: written.currentVersion,
+          content: documentMarkdown(written.content, written.citations),
+        });
+        if (result?.error) throw new Error(result.error);
+        finish({ message: `Added the ${documentNoun(written.type)} to ${step.issueKey} as a comment.`, jira: { key: step.issueKey, url: step.issueUrl, children: [] }, problemId: step.opportunityId });
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "That didn’t work. Try again.", { tone: "error" });
+      } finally { setBusy(null); }
+      return;
+    }
     if (step.type !== "request") return;
     setBusy(action.id);
     try {
@@ -332,7 +349,7 @@ function Review({ card, onAnswered }: { card: DecisionCard; onAnswered: (outcome
   const { snapshot, navigate, request, refresh } = useWorkspace();
   const opportunity = cardOpportunity(card, snapshot.opportunities, snapshot.feedback);
   const workFeedback = opportunity ? [] : cardWorkFeedback(card, snapshot.feedback);
-  const actions = quickActionsFor(card, opportunity, workFeedback.map((item) => item.id));
+  const actions = quickActionsFor(card, opportunity, workFeedback.map((item) => item.id), opportunity ? snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id) : []);
   const { run, busy, modals } = useRunner((outcome) => {
     if (!outcome) return;
     onAnswered(outcome);
@@ -417,10 +434,10 @@ export function problemQuestion(opportunity: OpportunityView, card: DecisionCard
 /** Ask Happy Morse on a problem's page: the one place to decide on it, draft its documents and create its Jira work. */
 
 export function ProblemChat({ opportunity, card, preface }: { opportunity: OpportunityView; card: DecisionCard | null; preface?: React.ReactNode }) {
-  const { refresh } = useWorkspace();
+  const { refresh, snapshot } = useWorkspace();
   const question = problemQuestion(opportunity, card);
   // A built-in question has nothing in the inbox to clear, so it can't offer "Nothing to do".
-  const actions = quickActionsFor(question.card, opportunity).filter((action) => !(question.builtIn && action.id === "dismiss"));
+  const actions = quickActionsFor(question.card, opportunity, [], snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id)).filter((action) => !(question.builtIn && action.id === "dismiss"));
   const { run, busy, modals, outcome, clearOutcome } = useRunner(() => { void refresh(); });
   useEffect(() => { clearOutcome(); }, [opportunity.id]);
   return (
