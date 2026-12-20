@@ -77,7 +77,7 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
         </Section>
       )}
       <Section title="Filed under">
-        {item.opportunity ? <Inline space="space.100" alignBlock="center"><Text color="color.text.subtle">Customer problem</Text><TitleLink onClick={() => navigate("problems", item.opportunity!.id)}>{item.opportunity.title}</TitleLink></Inline> : null}
+        {item.opportunity ? <Inline space="space.100" alignBlock="center"><Text color="color.text.subtle">Customer problem</Text><TitleLink onClick={() => navigate("inbox", item.opportunity!.id)}>{item.opportunity.title}</TitleLink></Inline> : null}
         {item.matchedContext.map((context) => (
           <Inline key={context.id} space="space.100" alignBlock="center">
             <Text color="color.text.subtle">Jira work</Text>
@@ -304,7 +304,7 @@ export function FeedbackPage({ selectedId }: { selectedId?: string }) {
                 { key: "customer", content: <Cell main={<TitleLink onClick={() => navigate("feedback", item.id)}>{item.customerName}</TitleLink>} sub={item.company} /> },
                 { key: "report", content: <Stack space="space.050" alignInline="start"><Box><Text maxLines={2}>{item.feedbackText}</Text></Box><Inline space="space.100" alignBlock="center"><Text size="small" color="color.text.subtle">{sourceLabel(item.source)}</Text>{statusLozenge(item)}</Inline></Stack> },
                 { key: "filed", content: item.opportunity
-                  ? <TitleLink onClick={() => navigate("problems", item.opportunity!.id)}>{shorten(item.opportunity.title, 60)}</TitleLink>
+                  ? <TitleLink onClick={() => navigate("inbox", item.opportunity!.id)}>{shorten(item.opportunity.title, 60)}</TitleLink>
                   : item.matchedContext[0]
                     ? <TitleLink onClick={() => navigate("backlog", item.matchedContext[0]!.id)}>{shorten(`${item.matchedContext[0].identifier ? `${item.matchedContext[0].identifier} ` : ""}${item.matchedContext[0].title}`, 60)}</TitleLink>
                     : <Text color="color.text.subtle">Not filed yet</Text> },

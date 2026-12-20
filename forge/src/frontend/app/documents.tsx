@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import type { ArtifactType, ArtifactView, OpportunityView } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { documentMarkdown } from "../../shared/artifact-format";
@@ -14,29 +14,6 @@ import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBo
 
 export const documentTypes: ArtifactType[] = ["PRD", "Opportunity Brief", "User Stories", "Acceptance Criteria", "Bug Report"];
 export const documentLabel = (type: ArtifactType) => type === "Opportunity Brief" ? "Problem brief" : type;
-
-// The same Draft buttons wherever Happy Morse can write a document (a problem's page, a Decision Inbox
-// question), so it always reads the same: these are the documents it can draft.
-export const draftTypes: Array<{ label: string; type: ArtifactType }> = [
-  { label: "Write a PRD", type: "PRD" },
-  { label: "Write a problem brief", type: "Opportunity Brief" },
-  { label: "Write user stories", type: "User Stories" },
-  { label: "Write acceptance criteria", type: "Acceptance Criteria" },
-];
-const rowLabel = xcss({ width: "48px" });
-
-export function DraftRow({ onDraft, drafting, isDisabled }: { onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null; isDisabled?: boolean }) {
-  return (
-    <Inline space="space.100" alignBlock="center" shouldWrap>
-      <Box xcss={rowLabel}><Text size="small" weight="semibold" color="color.text.subtle">Draft</Text></Box>
-      {draftTypes.map((item) => (
-        <Btn key={item.type} appearance="happyMorse" iconBefore="page" spacing="compact" isDisabled={isDisabled || Boolean(drafting)} onClick={() => onDraft(item.type)}>
-          {drafting === item.type ? "Drafting… (up to a minute)" : item.label}
-        </Btn>
-      ))}
-    </Inline>
-  );
-}
 
 /** Drafts a document for a committed problem and opens it. */
 export function useDraft() {
@@ -166,7 +143,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
 
       <Section title="Customer problem" description="The problem this document was written for.">
         <Inline space="space.100" alignBlock="center">
-          <TitleLink onClick={() => navigate("problems", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
+          <TitleLink onClick={() => navigate("inbox", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
         </Inline>
       </Section>
 
@@ -240,16 +217,16 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   );
 }
 
-/** The documents section on a problem's page: what exists, and the same Draft buttons as everywhere. */
-export function Documents({ opportunity, onDraft, drafting }: { opportunity: OpportunityView; onDraft: (type: ArtifactType) => void; drafting: ArtifactType | null }) {
-  const { snapshot, navigate, user } = useWorkspace();
+/** The documents section on a problem's page. New ones are asked for in Ask Happy Morse, above it. */
+export function Documents({ opportunity }: { opportunity: OpportunityView }) {
+  const { snapshot, navigate } = useWorkspace();
   const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
   const committed = opportunity.status === "accepted";
   return (
     <Section
       tone="happyMorse"
       title="Documents"
-      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Happy Morse drafts documents from this problem’s customer reports. Drafting one commits to the problem first."}
+      description={committed ? "Drafted by Happy Morse from this problem’s customer reports, every claim cited. Open one to edit, download or send it to Jira." : "Ask Happy Morse for a PRD, problem brief or user stories. Drafting one commits to the problem first."}
     >
       {documents.length > 0 ? (
         <Stack space="space.100">
@@ -260,8 +237,7 @@ export function Documents({ opportunity, onDraft, drafting }: { opportunity: Opp
             </Inline>
           ))}
         </Stack>
-      ) : null}
-      {user.admin && opportunity.status !== "merged" && opportunity.status !== "rejected" ? <DraftRow onDraft={onDraft} drafting={drafting} /> : null}
+      ) : <Text color="color.text.subtle">No documents yet. Ask Happy Morse above, for example “Write a PRD”.</Text>}
     </Section>
   );
 }
@@ -300,7 +276,7 @@ export function ArtifactsPage({ selectedId }: { selectedId?: string }) {
               cells: [
                 { key: "document", content: <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink> },
                 { key: "type", content: <Text>{documentLabel(item.type)}</Text> },
-                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("inbox", item.opportunityId)}>{item.opportunityTitle}</TitleLink>} /> },
                 { key: "updated", content: <Text>{formatDate(item.updatedAt)}</Text> },
               ],
             }))}

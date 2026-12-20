@@ -45,7 +45,7 @@ export function HistoryPage() {
             rows={filtered.map((item) => ({
               key: item.id,
               cells: [
-                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("problems", item.mergedInto?.id ?? item.opportunityId)}>{item.opportunityTitle}</TitleLink>} sub={item.mergedInto ? `Combined into ${item.mergedInto.title}` : null} /> },
+                { key: "problem", content: <Cell main={<TitleLink onClick={() => navigate("inbox", item.mergedInto?.id ?? item.opportunityId)}>{item.opportunityTitle}</TitleLink>} sub={item.mergedInto ? `Combined into ${item.mergedInto.title}` : null} /> },
                 { key: "decision", content: <CellTags><StatusLozenge status={item.decision} />{item.needsReview ? <Lozenge appearance="inprogress">Revisit</Lozenge> : null}</CellTags> },
                 { key: "why", content: <Cell main={item.rationale || "No reason given"} lines={3} sub={revisitText(item.reconsiderationCondition) ? `Revisit: ${revisitText(item.reconsiderationCondition)}` : null} /> },
                 { key: "by", content: <Cell main={item.decisionMakerName} sub={formatDate(item.createdAt)} /> },

@@ -24,14 +24,10 @@ modules:
           route: inbox
         - title: Customer Feedback
           route: feedback
-        - title: Customer Problems
-          route: problems
         - title: Product Backlog
           route: backlog
         - title: Artifacts
           route: artifacts
-        - title: Decision History
-          route: history
         - title: Settings
           route: settings
 

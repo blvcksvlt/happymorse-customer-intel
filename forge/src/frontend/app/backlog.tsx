@@ -108,7 +108,7 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
       {problems.length > 0 ? (
         <Section title="Customer problems behind it">
           <Stack space="space.100">
-            {problems.map((problem) => <Inline key={problem.id} space="space.100" alignBlock="center"><TitleLink onClick={() => navigate("problems", problem.id)}>{problem.title}</TitleLink><StatusLozenge status={problem.status} /></Inline>)}
+            {problems.map((problem) => <Inline key={problem.id} space="space.100" alignBlock="center"><TitleLink onClick={() => navigate("inbox", problem.id)}>{problem.title}</TitleLink><StatusLozenge status={problem.status} /></Inline>)}
           </Stack>
         </Section>
       ) : null}
