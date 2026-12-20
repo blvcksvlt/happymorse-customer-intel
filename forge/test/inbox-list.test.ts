@@ -45,9 +45,16 @@ describe("Decision Inbox list", () => {
     expect(rows.find((row) => row.id === ids[2])!.sub).toBe("Top renewal risk");
   });
 
-  test("Needs a decision holds open problems and questions; decided ones are under their status", () => {
+  test("Needs a decision holds open problems and questions; every decided problem is under Decided", () => {
     expect(rows.filter((row) => matchesStatus(row, "needs")).map((row) => row.id).sort()).toEqual([ids[0], ids[1], "c-work"].sort());
-    expect(rows.filter((row) => matchesStatus(row, "accepted")).map((row) => row.id)).toEqual([ids[2]]);
+    expect(rows.filter((row) => matchesStatus(row, "decided")).map((row) => row.id)).toEqual([ids[2]]);
+  });
+
+  test("a decided problem with a new question is under Decided as well as Needs a decision", () => {
+    const deferred = problem(0, { status: "deferred", latestDecision: { rationale: "Later" } as OpportunityView["latestDecision"] });
+    const [row] = buildInboxRows([deferred], [card("c-revisit", "revisit", ids[0]!, "Revisit")]);
+    expect(matchesStatus(row!, "decided")).toBe(true);
+    expect(matchesStatus(row!, "needs")).toBe(true);
   });
 
   test("Needs you most puts open questions first, in their order, then the rest by impact", () => {
