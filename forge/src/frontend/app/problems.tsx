@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Stack, Text, TextArea } from "@forge/react";
+import { Box, ButtonGroup, Checkbox, Inline, Link, List, ListItem, Lozenge, Stack, Text, TextArea, xcss } from "@forge/react";
 import type { OpportunityView, WorkspaceSnapshot } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { formatDate, formatMoney, plainLabel, plural, revisitText } from "./format";
@@ -110,6 +110,11 @@ export function DecisionPanel({ opportunity, choice, initialReason = "", onCance
   );
 }
 
+// What customers said and what's linked sit side by side, so the chat starts higher on the page.
+// The quotes get the wider column; the links column keeps a readable minimum and wraps below on narrow screens.
+const mainColumn = xcss({ width: "62%", flexGrow: 1, minWidth: "0px" });
+const sideColumn = xcss({ width: "32%", flexGrow: 1, minWidth: "240px" });
+
 export const choiceTitle = (choice: Choice, title: string) => choice === "accepted" ? `Commit to “${title}”` : choice === "deferred" ? `Not now: “${title}”` : `Decline “${title}”`;
 
 export function ProblemDetail({ opportunity }: { opportunity: OpportunityView }) {
@@ -124,6 +129,7 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
   const { question, checks } = cardsForProblem(opportunity.id, snapshot.decisionCards);
   const documents = snapshot.artifacts.filter((item) => item.opportunityId === opportunity.id);
   const work = opportunity.linkedWork;
+  const hasLinked = documents.length > 0 || Boolean(work) || opportunity.delivery.length > 0;
   const numbers = [
     plural(opportunity.affectedAccounts.length, "company", "companies"),
     formatMoney(opportunity.totalArr, opportunity.currency) ? `${formatMoney(opportunity.totalArr, opportunity.currency)} ARR` : null,
@@ -141,6 +147,21 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
     </Stack>
   ) : null;
 
+  const customersSaid = (
+    <Section title="What customers said" description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}>
+      {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
+      <Stack space="space.150">
+        {visible.map(({ best, reports, arr }) => (
+          <Quote key={best.id} text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
+        ))}
+        {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
+          <Quote key={item.id} text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
+        )) : null}
+        {opportunity.feedbackCount > visible.length || showAll ? <Inline><Btn appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Btn></Inline> : null}
+      </Stack>
+    </Section>
+  );
+
   return (
     <Stack space="space.300">
       <Stack space="space.100">
@@ -155,44 +176,45 @@ export function ProblemDetail({ opportunity }: { opportunity: OpportunityView })
 
       {user.admin ? <ProblemChecks opportunity={opportunity} checks={checks} /> : null}
 
-      <Section title="What customers said" description={`${plural(opportunity.feedbackCount, "report")} from ${plural(opportunity.affectedAccounts.length, "company", "companies")}, biggest customers first.`}>
-        {reasons.length > 0 ? <List type="unordered">{reasons.map((line) => <ListItem key={line}>{line}</ListItem>)}</List> : null}
-        <Stack space="space.150">
-          {visible.map(({ best, reports, arr }) => (
-            <Quote key={best.id} text={best.feedbackText} who={`${best.customerName} · ${best.company}${best.segment ? ` · ${best.segment}` : ""}${arr ? ` · ${formatMoney(arr, opportunity.currency)} ARR` : ""}${reports.length > 1 ? ` · ${reports.length} reports` : ""}`} />
-          ))}
-          {showAll ? voices.flatMap(({ best, reports }) => reports.filter((item) => item.id !== best.id)).map((item) => (
-            <Quote key={item.id} text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
-          )) : null}
-          {opportunity.feedbackCount > visible.length || showAll ? <Inline><Btn appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${opportunity.feedbackCount} reports`}</Btn></Inline> : null}
-        </Stack>
-      </Section>
+      {hasLinked ? (
+        <Inline space="space.200" alignBlock="start">
+          <Box xcss={mainColumn}>
+            {customersSaid}
+          </Box>
+          <Box xcss={sideColumn}>
+            <Section title="Linked" description="Documents and Jira work for this problem.">
+              {documents.map((item) => (
+                <Stack key={item.id} space="space.025">
+                  <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
+                  <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
+                </Stack>
+              ))}
+              {work ? (
+                <Stack space="space.050">
+                  <TitleLink onClick={() => navigate("backlog", work.id)}>{`${work.identifier ?? ""} ${work.title}`.trim()}</TitleLink>
+                  <Inline space="space.100" alignBlock="center" shouldWrap>
+                    <Lozenge>{work.status}</Lozenge>
+                    {work.url ? <Link href={work.url} openNewTab>Open in Jira</Link> : null}
+                  </Inline>
+                  {work.planningSummary ? <Text size="small" color="color.text.subtle">{work.planningSummary}</Text> : null}
+                </Stack>
+              ) : null}
+              {opportunity.delivery.map((delivery) => (
+                <Stack key={delivery.provider} space="space.025">
+                  {delivery.parent?.url
+                    ? <Link href={delivery.parent.url} openNewTab>{delivery.parent.key ?? delivery.parent.title}</Link>
+                    : <Text weight="semibold">{delivery.parent?.key ?? delivery.parent?.title ?? "Jira work"}</Text>}
+                  <Text size="small" color="color.text.subtle">{`${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
+                </Stack>
+              ))}
+            </Section>
+          </Box>
+        </Inline>
+      ) : customersSaid}
 
       {user.admin && opportunity.status !== "merged"
         ? <ProblemChat opportunity={opportunity} card={question} preface={decisionRecord} />
         : <Section title="Decision">{decisionRecord ?? <Text color="color.text.subtle">No decision yet. A Jira administrator can commit, defer or decline this problem.</Text>}</Section>}
-
-      {documents.length > 0 || work || opportunity.delivery.length > 0 ? (
-        <Section title="Linked" description="Documents Happy Morse wrote for this problem, and its Jira work.">
-          {documents.map((item) => (
-            <Inline key={item.id} space="space.150" alignBlock="center" shouldWrap>
-              <TitleLink onClick={() => navigate("artifacts", item.id)}>{item.title}</TitleLink>
-              <Text size="small" color="color.text.subtle">{`${documentLabel(item.type)} · Updated ${formatDate(item.updatedAt)}`}</Text>
-            </Inline>
-          ))}
-          {work ? (
-            <Inline space="space.150" alignBlock="center" shouldWrap>
-              <TitleLink onClick={() => navigate("backlog", work.id)}>{`${work.identifier ?? ""} ${work.title}`.trim()}</TitleLink>
-              <Lozenge>{work.status}</Lozenge>
-              {work.planningSummary ? <Text size="small" color="color.text.subtle">{work.planningSummary}</Text> : null}
-              {work.url ? <Link href={work.url} openNewTab>Open in Jira</Link> : null}
-            </Inline>
-          ) : null}
-          {opportunity.delivery.map((delivery) => (
-            <Text key={delivery.provider}>{`${delivery.parent?.key ?? delivery.parent?.title ?? "Work"}: ${delivery.tickets.done} of ${delivery.tickets.total} done · ${plainLabel(delivery.overall)}`}</Text>
-          ))}
-        </Section>
-      ) : null}
     </Stack>
   );
 }

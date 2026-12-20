@@ -522,6 +522,8 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
   const search = query.trim().toLowerCase();
   const filtered = sortRows(rows.filter((row) => matchesStatus(row, status) && (!search || row.searchText.includes(search))), sort);
   const needs = counts.get("needs") ?? 0;
+  // Labels say why something is waiting on you, so the Decided view leaves them out.
+  const showLabels = status !== "decided";
   const statusSelect = statusOptions.map((option) => ({ label: `${option.label} (${counts.get(option.value) ?? 0})`, value: option.value }));
   const sortSelect = sortOptions.map((option) => ({ label: `Sort: ${option.label}`, value: option.value }));
 
@@ -544,11 +546,11 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
           <Text size="small" color="color.text.subtle">{sortOptions.find((option) => option.value === sort)!.explain}</Text>
           <DataTable
             head={{ cells: [
-              { key: "problem", content: "Problem", width: 46 },
-              { key: "companies", content: "Companies", width: 11 },
-              { key: "arr", content: "ARR affected", width: 12 },
-              { key: "last", content: "Last report", width: 13 },
-              { key: "status", content: "Labels", width: 18 },
+              { key: "problem", content: "Problem", width: showLabels ? 46 : 56 },
+              { key: "companies", content: "Companies", width: showLabels ? 11 : 14 },
+              { key: "arr", content: "ARR affected", width: showLabels ? 12 : 15 },
+              { key: "last", content: "Last report", width: showLabels ? 13 : 15 },
+              ...(showLabels ? [{ key: "status", content: "Labels", width: 18 }] : []),
             ] }}
             rows={filtered.map((row) => ({
               key: row.id,
@@ -557,12 +559,12 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
                 { key: "companies", content: <Text>{row.companies ? String(row.companies) : "–"}</Text> },
                 { key: "arr", content: <Text>{formatMoney(row.arr, row.currency) || "–"}</Text> },
                 { key: "last", content: <Text>{row.lastSeenAt ? formatAgo(row.lastSeenAt) : "–"}</Text> },
-                { key: "status", content: (
+                ...(showLabels ? [{ key: "status", content: (
                   <CellTags>
                     {row.status === "question" ? <Lozenge appearance="inprogress">Question</Lozenge> : <StatusLozenge status={row.status} />}
                     {row.reason ? <Lozenge appearance={row.needsYou ? "inprogress" : "default"}>{row.reason}</Lozenge> : null}
                   </CellTags>
-                ) },
+                ) }] : []),
               ],
             }))}
             emptyView={status === "needs" && !search
