@@ -10,7 +10,7 @@ export const problemCardKinds = new Set<DecisionCard["kind"]>(["revisit", "new_p
 // Housekeeping about one problem: shown as a check on that problem's page instead of a row of its own.
 export const checkCardKinds = new Set<DecisionCard["kind"]>(["possible_duplicate", "possible_misplaced"]);
 
-export type InboxStatus = "needs" | "accepted" | "deferred" | "rejected" | "all";
+export type InboxStatus = "needs" | "decided" | "all";
 export type InboxSort = "needs" | "revenue" | "companies" | "growing" | "newest";
 
 export type InboxRow = {
@@ -45,9 +45,7 @@ export const sortOptions: Array<{ value: InboxSort; label: string; explain: stri
 
 export const statusOptions: Array<{ value: InboxStatus; label: string }> = [
   { value: "needs", label: "Needs a decision" },
-  { value: "accepted", label: "Committed" },
-  { value: "deferred", label: "Not now" },
-  { value: "rejected", label: "Declined" },
+  { value: "decided", label: "Decided" },
   { value: "all", label: "All" },
 ];
 
@@ -127,10 +125,14 @@ export function buildInboxRows(opportunities: OpportunityView[], cards: Decision
   return rows;
 }
 
+// Committed, Not now and Declined are all decided. A decided problem that needs another look (its revisit
+// condition was met, or its Jira work was canceled) also shows under Needs a decision.
+const decidedStatuses = new Set(["accepted", "deferred", "rejected", "reconsider"]);
+
 export function matchesStatus(row: InboxRow, status: InboxStatus) {
   if (status === "all") return true;
   if (status === "needs") return row.needsYou;
-  return row.status === status && !row.needsYou;
+  return decidedStatuses.has(row.status);
 }
 
 const time = (value: string | null) => (value ? Date.parse(value) || 0 : 0);

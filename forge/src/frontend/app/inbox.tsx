@@ -475,7 +475,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
             }))}
             emptyView={status === "needs" && !search
               ? <EmptyState header="You’re done for now" description="Every customer problem has a decision. Happy Morse brings one back here when customers raise it again." />
-              : <Text color="color.text.subtle">{search ? "Nothing matches your search." : "Nothing with this status."}</Text>}
+              : <Text color="color.text.subtle">{search ? "Nothing matches your search." : "Nothing decided yet."}</Text>}
             rowsPerPage={25}
           />
         </Section>
