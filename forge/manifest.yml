@@ -39,6 +39,17 @@ modules:
         - title: Settings
           route: settings
 
+  # Jira's Get started button in Manage apps, shown right after install: the setup screen.
+  jira:adminPage:
+    - key: happymorse-get-started
+      resource: setup
+      resolver:
+        function: resolver
+      render: native
+      title: Set up Happy Morse
+      icon: resource:static;icon.svg
+      useAsGetStarted: true
+
   jira:issuePanel:
     - key: happymorse-issue-panel
       resource: issue-panel
@@ -164,6 +175,8 @@ resources:
     path: src/frontend/app/index.tsx
   - key: issue-panel
     path: src/frontend/issue-panel.tsx
+  - key: setup
+    path: src/frontend/setup.tsx
   - key: static
     path: static
   - key: prompts

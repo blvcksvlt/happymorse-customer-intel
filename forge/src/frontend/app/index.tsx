@@ -11,6 +11,7 @@ import { BacklogPage } from "./backlog";
 import { HistoryPage } from "./history";
 import { ArtifactsPage } from "./documents";
 import { SettingsPage } from "./settings";
+import { SetupPage } from "./setup";
 import { Btn, NoticeBar } from "./ui";
 
 // Happy Morse in Jira: the whole product (Home, Decision Inbox, Customer Feedback, Product Backlog, Artifacts,
@@ -21,12 +22,13 @@ import { Btn, NoticeBar } from "./ui";
 const page = xcss({ paddingBlock: "space.300", paddingInline: "space.400", maxWidth: "1280px" });
 const loading = xcss({ paddingBlock: "space.1000" });
 
-type Loaded = { snapshot: WorkspaceSnapshot; siteUrl: string; user: ActingUser };
+type Loaded = { snapshot: WorkspaceSnapshot; siteUrl: string; user: ActingUser; setupDone?: boolean };
 
 function App() {
   const { route, id, navigate } = useRoute();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
+  const [setupClosed, setSetupClosed] = useState(false);
 
   const refresh = useCallback(async () => {
     const result = await call<Loaded & { error?: string }>("getWorkspace");
@@ -72,11 +74,16 @@ function App() {
   }
 
   const workspace: Workspace = { snapshot: loaded.snapshot, user: loaded.user, siteUrl: loaded.siteUrl, refresh, request, navigate };
+  // A new install opens on setup instead of Home: an admin, setup not finished, and no feedback yet.
+  // Sites that already have feedback (including the sample) never see it.
+  const showSetup = !setupClosed && !loaded.setupDone && loaded.user.admin && loaded.snapshot.feedback.length === 0
+    && !["inbox", "feedback", "problems", "backlog", "artifacts", "history", "settings"].includes(route);
   return (
     <WorkspaceContext.Provider value={workspace}>
       <Box xcss={page}>
         <NoticeBar />
-        {route === "inbox" ? <InboxPage selectedId={id} />
+        {showSetup ? <SetupPage doneLabel="Open the Decision Inbox" onDone={() => { setSetupClosed(true); navigate("inbox"); void refresh().catch(() => undefined); }} />
+          : route === "inbox" ? <InboxPage selectedId={id} />
           : route === "feedback" ? <FeedbackPage selectedId={id} />
             : route === "problems" ? <ProblemsPage selectedId={id} />
               : route === "backlog" ? <BacklogPage selectedId={id} />

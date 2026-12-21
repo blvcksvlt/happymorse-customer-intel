@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { markdownToAdf } from "../src/markdown";
 import { documentMarkdown, textChartsToTables } from "../src/shared/artifact-format";
-import { feedbackChannel } from "../src/intake-rules";
+import { cleanIntakeSettings, feedbackChannel } from "../src/intake-rules";
 import { allReports, buckets, compareCompanies, compareRange, demandRows, growingProblems, growthRows, previousRange, rangeFor } from "../src/frontend/app/analytics";
 import { withoutRepeatedFacts } from "../src/frontend/app/format";
 import type { WorkspaceSnapshot } from "../src/shared/contracts";
@@ -46,6 +46,15 @@ describe("feedback intake rules", () => {
   });
   test("ordinary work is not", () => {
     expect(feedbackChannel({ projectKey: "KAN", issueType: "Story", labels: ["ux"] }, settings)).toBeNull();
+  });
+  test("every issue in a feedback project is feedback", () => {
+    const withProject = { serviceProjects: [], feedbackProjects: ["FB"] };
+    expect(feedbackChannel({ projectKey: "fb", issueType: "Task", labels: [] }, withProject)).toBe("feedback_issue");
+    expect(feedbackChannel({ projectKey: "KAN", issueType: "Task", labels: [] }, withProject)).toBeNull();
+  });
+  test("settings keep only valid, unique project keys", () => {
+    expect(cleanIntakeSettings({ serviceProjects: ["sup", "SUP", "bad key"], feedbackProjects: ["fb", ""] })).toEqual({ serviceProjects: ["SUP"], feedbackProjects: ["FB"] });
+    expect(cleanIntakeSettings({})).toEqual({ serviceProjects: [], feedbackProjects: [] });
   });
 });
 

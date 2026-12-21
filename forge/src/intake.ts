@@ -3,24 +3,33 @@ import { kvs } from "@forge/kvs";
 import { workspace, type JiraFeedbackItem } from "./backend";
 import { adfToText, jira, siteUrl } from "./jira";
 import type { JiraIssueRecord } from "./types";
-import { feedbackChannel, feedbackLabel, type IntakeSettings } from "./intake-rules";
+import { cleanIntakeSettings, feedbackChannel, feedbackLabel, type IntakeSettings } from "./intake-rules";
 export { feedbackChannel, type IntakeSettings } from "./intake-rules";
 
 // Customer feedback that arrives in Jira becomes Happy Morse feedback: requests in the Jira Service
-// Management projects the admin picks, and issues of the "Customer feedback" type (or labelled
+// Management projects the admin picks, every issue in the feedback projects they pick, and issues of the "Customer feedback" type (or labelled
 // customer-feedback) in any project, including ones created from a Jira form. These are reports, not
 // work, so they are kept out of the backlog sync.
 
 export type IntakeStatus = { state: "idle" | "running" | "done" | "failed"; sent: number; found: number; error: string | null; updatedAt: string };
 
-export async function getIntakeSettings(): Promise<IntakeSettings> {
-  return (await kvs.get<IntakeSettings>("intake-settings")) ?? { serviceProjects: [] };
+export async function getIntakeSettings(): Promise<Required<IntakeSettings>> {
+  return cleanIntakeSettings((await kvs.get<IntakeSettings>("intake-settings")) ?? {});
 }
 
-export async function saveIntakeSettings(settings: IntakeSettings) {
-  const serviceProjects = [...new Set(settings.serviceProjects.map((key) => key.trim().toUpperCase()).filter((key) => /^[A-Z][A-Z0-9_]{0,49}$/.test(key)))].slice(0, 20);
-  await kvs.set("intake-settings", { serviceProjects });
-  return { serviceProjects };
+export async function saveIntakeSettings(settings: Partial<IntakeSettings>) {
+  const clean = cleanIntakeSettings(settings);
+  await kvs.set("intake-settings", clean);
+  return clean;
+}
+
+/** Whether an admin finished or skipped the Get started setup. */
+export async function setupDone() {
+  return Boolean(await kvs.get<boolean>("setup-done"));
+}
+
+export async function finishSetup() {
+  await kvs.set("setup-done", true);
 }
 
 export async function intakeStatus(): Promise<IntakeStatus> {
@@ -130,7 +139,8 @@ export async function backfillFeedback() {
     const settings = await getIntakeSettings();
     const base = await siteUrl();
     const queries = [
-      ...(settings.serviceProjects.length ? [`project in (${settings.serviceProjects.map((key) => `"${key}"`).join(", ")}) AND created >= -365d ORDER BY created DESC`] : []),
+      ...[settings.serviceProjects, settings.feedbackProjects].filter((keys) => keys.length)
+        .map((keys) => `project in (${keys.map((key) => `"${key}"`).join(", ")}) AND created >= -365d ORDER BY created DESC`),
       // A site without the issue type rejects this query; the label query still runs.
       `issuetype = "Customer feedback" AND created >= -365d ORDER BY created DESC`,
       `labels = "${feedbackLabel}" AND created >= -365d ORDER BY created DESC`,

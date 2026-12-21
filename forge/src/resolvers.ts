@@ -11,7 +11,7 @@ import { actingUser } from "./people";
 import { boundContext, inboxChat, type ChatTurn } from "./inbox-agent";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
 import { artifactInJira, attachArtifactToIssue, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
-import { getIntakeSettings, intakeStatus, saveIntakeSettings } from "./intake";
+import { finishSetup, getIntakeSettings, intakeStatus, saveIntakeSettings, setupDone } from "./intake";
 import type { WorkflowAction } from "./shared/contracts";
 
 // Functions behind the Happy Morse app page and the issue panel (src/frontend).
@@ -78,8 +78,8 @@ async function startJob(task: RemoteTask) {
 
 resolver.define("getWorkspace", async ({ context }) => {
   try {
-    const [snapshot, site, user] = await Promise.all([workspace.snapshot(), siteUrl(), actingUser((context as Context).accountId)]);
-    return { snapshot, siteUrl: site, user };
+    const [snapshot, site, user, setup] = await Promise.all([workspace.snapshot(), siteUrl(), actingUser((context as Context).accountId), setupDone()]);
+    return { snapshot, siteUrl: site, user, setupDone: setup };
   } catch (error) {
     return errorResult(error);
   }
@@ -235,8 +235,12 @@ resolver.define("syncBacklog", async ({ payload, context }) => {
 resolver.define("getIntake", async ({ context }) => {
   try {
     await requireAdmin(context as Context, "Only Jira administrators can change where feedback comes from.");
-    const [settings, status, projects] = await Promise.all([getIntakeSettings(), intakeStatus(), listProjects("user")]);
-    return { settings, status, serviceProjects: projects.filter((project) => project.projectTypeKey === "service_desk") };
+    const [settings, status, projects, site] = await Promise.all([getIntakeSettings(), intakeStatus(), listProjects("user"), siteUrl()]);
+    return {
+      settings, status, siteUrl: site,
+      serviceProjects: projects.filter((project) => project.projectTypeKey === "service_desk"),
+      otherProjects: projects.filter((project) => project.projectTypeKey !== "service_desk"),
+    };
   } catch (error) {
     return errorResult(error);
   }
@@ -245,10 +249,19 @@ resolver.define("getIntake", async ({ context }) => {
 resolver.define("saveIntake", async ({ payload, context }) => {
   try {
     await requireAdmin(context as Context, "Only Jira administrators can change where feedback comes from.");
-    const serviceProjects = Array.isArray(payload.serviceProjects) ? payload.serviceProjects.map(String) : [];
-    const settings = await saveIntakeSettings({ serviceProjects });
+    const settings = await saveIntakeSettings({ serviceProjects: payload.serviceProjects as string[], feedbackProjects: payload.feedbackProjects as string[] });
     await jobs.push({ body: { kind: "intake-backfill" } });
     return { settings, status: { ...(await intakeStatus()), state: "running" } };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("finishSetup", async ({ context }) => {
+  try {
+    await requireAdmin(context as Context, "Only Jira administrators can set up Happy Morse.");
+    await finishSetup();
+    return { done: true };
   } catch (error) {
     return errorResult(error);
   }
