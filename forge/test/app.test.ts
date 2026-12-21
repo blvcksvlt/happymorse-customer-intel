@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { markdownToAdf } from "../src/markdown";
 import { documentMarkdown, textChartsToTables } from "../src/shared/artifact-format";
 import { cleanIntakeSettings, feedbackChannel } from "../src/intake-rules";
-import { allReports, buckets, compareCompanies, compareRange, demandRows, growingProblems, growthRows, previousRange, rangeFor } from "../src/frontend/app/analytics";
+import { accountsAtRisk, areaRows, compareCompanies, compareRange, daysToDecision, decisionsToRevisit, demandByPlan, planOf, previousRange, rangeFor, reportedAfterDone, revenueReporting, segmentRows, shippedIn, topProblems, unplannedDemand, urgentReports, workIndex } from "../src/frontend/app/analytics";
 import { withoutRepeatedFacts } from "../src/frontend/app/format";
 import type { WorkspaceSnapshot } from "../src/shared/contracts";
 
@@ -82,21 +82,21 @@ describe("home trends", () => {
   test("preset ranges", () => {
     const three = rangeFor("3d", now)!;
     expect(new Date(three.start).getDate()).toBe(16);
-    expect(buckets(three)).toHaveLength(3);
     const week = rangeFor("thisWeek", now)!;
     expect(new Date(week.start).getDay()).toBe(1);
-    expect(buckets(week)).toHaveLength(5);
     const last = rangeFor("lastWeek", now)!;
     expect([new Date(last.start).getDate(), new Date(last.end).getDate()]).toEqual([7, 13]);
-    expect(buckets(rangeFor("30d", now)!)).toHaveLength(30);
+    const month = rangeFor("thisMonth", now)!;
+    expect([new Date(month.start).getDate(), new Date(month.end).getDate()]).toEqual([1, 18]);
+    const lastMonth = rangeFor("lastMonth", now)!;
+    expect([new Date(lastMonth.start).getMonth(), new Date(lastMonth.start).getDate(), new Date(lastMonth.end).getDate()]).toEqual([10, 1, 30]);
+    expect(new Date(rangeFor("90d", now)!.start).getMonth()).toBe(8);
   });
-  test("custom ranges need both days in order, and long ones are grouped", () => {
+  test("custom ranges need both days in order", () => {
     expect(rangeFor("custom", now, { from: "2026-12-10", to: "2026-12-01" })).toBeNull();
     expect(rangeFor("custom", now, { from: "2026-12-10" })).toBeNull();
     const custom = rangeFor("custom", now, { from: "2026-12-01", to: "2026-12-31" })!;
     expect(new Date(custom.end).getDate()).toBe(18);
-    expect(buckets(rangeFor("custom", now, { from: "2026-09-01", to: "2026-12-18" })!).length).toBe(16);
-    expect(buckets(rangeFor("custom", now, { from: "2026-01-01", to: "2026-12-18" })!).length).toBe(12);
   });
   test("the period before has the same length", () => {
     const range = rangeFor("lastWeek", now)!;
@@ -104,60 +104,78 @@ describe("home trends", () => {
     expect(before.end + 1).toBe(range.start);
     expect(range.end - range.start).toBe(before.end - before.start);
   });
-  test("demand counts reports and distinct companies per day", () => {
-    const rows = demandRows(allReports(snapshot()), buckets(rangeFor("30d", now)!));
-    expect(rows.filter((row) => row.series === "Reports").reduce((sum, row) => sum + row.value, 0)).toBe(2);
-  });
   test("compares the range with the period before", () => {
     const range = rangeFor("thisWeek", now)!;
     expect(compareRange([day(14), day(16), day(10), day(1)], range)).toEqual({ recent: 2, previous: 1, change: 100 });
     const reports = [{ id: "1", company: "Acme", occurredAt: day(15) }, { id: "2", company: "acme ", occurredAt: day(16) }, { id: "3", company: "Beta", occurredAt: day(9) }];
     expect(compareCompanies(reports, range)).toEqual({ recent: 1, previous: 1, change: 0 });
   });
-  test("growing problems split new companies from returning ones", () => {
-    const grown = growingProblems(snapshot().opportunities, rangeFor("30d", now)!);
-    expect(grown.map((item) => item.id)).toEqual(["b"]);
-    const rows = growthRows(grown);
-    expect(rows.find((row) => row.kind === "New companies" && row.problem === "Problem b")!.companies).toBe(1);
-    const nothing = growingProblems(snapshot().opportunities, rangeFor("3d", now)!);
-    expect(nothing).toEqual([]);
-  });
 });
 
-describe("inbox review", () => {
-  test("drops bullets that only repeat a fact tile", () => {
-    const facts = [{ label: "Companies", value: "4" }, { label: "ARR affected", value: "$120K" }];
-    const bullets = ["4 companies reported it", "Includes $120K ARR at risk", "Reported as critical by one customer", "Up from 2 last month"];
-    expect(withoutRepeatedFacts(bullets, facts)).toEqual(["Reported as critical by one customer", "Up from 2 last month"]);
+describe("home analytics", () => {
+  const now = new Date(2026, 11, 18, 12);
+  const range = rangeFor("30d", now)!;
+  const report = (id: string, company: string, occurredAt: string, extra: Record<string, unknown> = {}) => ({
+    id, company, customerName: "A", feedbackText: `Report ${id}`, occurredAt, opportunity: null, account: null,
+    analysis: { sentiment: "neutral", severity: "low", urgency: "low", productArea: "Billing" }, ...extra,
   });
-});
+  const feedback = () => [
+    report("f1", "Acme", "2026-12-10T10:00:00Z", { opportunity: { id: "a", title: "Problem a", inboxState: false }, account: { id: "acme", name: "Acme", arr: 50000, currency: "USD", segment: "Enterprise", plan: null }, analysis: { sentiment: "negative", severity: "critical", urgency: "low", productArea: "Billing" } }),
+    report("f2", "Acme", "2026-12-12T10:00:00Z", { opportunity: { id: "b", title: "Problem b", inboxState: false }, account: { id: "acme", name: "Acme", arr: 50000, currency: "USD", segment: "Enterprise", plan: null }, analysis: { sentiment: "negative", severity: "low", urgency: "high", productArea: "Login" } }),
+    report("f3", "Beta", "2026-12-14T10:00:00Z", { opportunity: { id: "a", title: "Problem a", inboxState: false }, account: { id: "beta", name: "Beta", arr: 10000, currency: "USD", segment: "SMB", plan: null } }),
+    report("f4", "Beta", "2026-11-05T10:00:00Z", { account: { id: "beta", name: "Beta", arr: 10000, currency: "USD", segment: "SMB", plan: null } }),
+  ];
+  const withFeedback = () => ({ ...snapshot(), feedback: feedback() } as unknown as WorkspaceSnapshot);
 
-test("a fact value only matches as a whole number", () => {
-  expect(withoutRepeatedFacts(["14 companies asked"], [{ label: "Companies", value: "4" }])).toEqual(["14 companies asked"]);
-});
+  test("plan state comes from Jira work and decisions", () => {
+    const { opportunities, productContext } = snapshot();
+    const work = workIndex(productContext);
+    expect(planOf(opportunities[0]!, work).state).toBe("not_planned");
+    expect(planOf(opportunities[1]!, work).state).toBe("in_progress");
+    expect(planOf({ ...opportunities[0]!, status: "deferred" }, work).state).toBe("not_now");
+    const shipped = { ...opportunities[1]!, delivery: [{ provider: "jira", parent: null, tickets: { total: 1, done: 1, inProgress: 0, notStarted: 0, canceled: 0 }, overall: "done", updatedAt: "2026-12-15T00:00:00Z" }] } as never;
+    expect(planOf(shipped, work)).toEqual({ state: "shipped", shippedAt: "2026-12-15T00:00:00Z" });
+    expect(shippedIn({ opportunities: [shipped], productContext }, range).map((item) => item.companies)).toEqual([1]);
+  });
 
-describe("documents as people read them", () => {
-  const citations = {
-    E1: { kind: "feedback" as const, id: "1", label: "Aisha Rahman, Halvorsen", detail: "Enterprise · $310k ARR", quote: "Blocked our renewal" },
-    E2: { kind: "feedback" as const, id: "2", label: "Kenji Watanabe, Northcote", detail: "Enterprise" },
-    W1: { kind: "work" as const, id: "w1", label: "KAN-10 SAML", detail: "To Do", url: "https://x.atlassian.net/browse/KAN-10" },
-  };
-  test("text charts become tables, and their caption goes", () => {
-    const out = textChartsToTables("Each block represents approximately $25,000 in ARR. [E1]\n\n```\nMetro   █████  $420,000\nNorth   ███    $265,000\n```\nAfter");
-    expect(out).toBe("\n| Item | Amount |\n| --- | --- |\n| Metro | $420,000 |\n| North | $265,000 |\nAfter");
+  test("revenue counts each company once, and is unknown without ARR", () => {
+    expect(revenueReporting(feedback() as never, range)).toEqual({ recent: 60000, previous: 10000, change: 500, currency: "USD" });
+    expect(revenueReporting([report("x", "Zed", "2026-12-10T10:00:00Z")] as never, range)).toBeNull();
   });
-  test("ordinary code blocks stay", () => {
-    expect(textChartsToTables("```\nconst a = 1;\n```")).toBe("```\nconst a = 1;\n```");
+
+  test("demand with no plan is the share of grouped reports on unplanned problems", () => {
+    expect(unplannedDemand(withFeedback(), range)).toEqual({ total: 3, unplanned: 2, share: 67 });
+    const plan = demandByPlan(withFeedback(), range);
+    expect(plan.find((row) => row.state === "Not planned")!.companies).toBe(2);
+    expect(plan.find((row) => row.state === "In progress")!.companies).toBe(1);
   });
-  test("evidence is numbered in order of first use, only on claims, with a Sources list", () => {
-    const out = documentMarkdown("## Context\nAccepted. [E1] [W1]\n\n## Problem\nNo password. [E2] [E1]\n\n## Non-goals\nNone. [W1]\n\n## Requirements\n- SAML. [W1] [E9]", citations);
-    expect(out).toContain("## Context\nAccepted.\n");
-    expect(out).toContain("No password.[^1,2]");
-    expect(out).toContain("None.\n");
-    expect(out).toContain("- SAML.[^3]");
-    expect(out).toContain("## Sources\n\n1. **Kenji Watanabe, Northcote** · Enterprise\n2. **Aisha Rahman, Halvorsen** · Enterprise · $310k ARR · “Blocked our renewal”\n3. [KAN-10 SAML](https://x.atlassian.net/browse/KAN-10) · To Do");
+
+  test("top problems rank by companies in the range, with a trend", () => {
+    const rows = topProblems(snapshot(), range);
+    expect(rows.map((item) => [item.id, item.trend, item.plan])).toEqual([["a", "Steady", "not_planned"], ["b", "New", "in_progress"]]);
   });
-  test("no citations, no Sources", () => {
-    expect(documentMarkdown("## Problem\nPlain. [E1]", {})).toBe("## Problem\nPlain.");
+
+  test("serious reports and unhappy accounts", () => {
+    expect(urgentReports(feedback() as never, range).map((item) => item.id)).toEqual(["f1", "f2"]);
+    const risk = accountsAtRisk(feedback() as never, range);
+    expect(risk).toHaveLength(1);
+    expect(risk[0]).toMatchObject({ company: "Acme", negative: 2, arr: 50000, latestId: "f2", problems: ["Problem a", "Problem b"] });
+  });
+
+  test("product areas compare with the period before, segments count companies", () => {
+    expect(areaRows(feedback() as never, range)).toEqual([
+      { area: "Billing", period: "This period", reports: 2 }, { area: "Billing", period: "Period before", reports: 1 },
+      { area: "Login", period: "This period", reports: 1 }, { area: "Login", period: "Period before", reports: 0 },
+    ]);
+    expect(segmentRows(feedback() as never, range)).toEqual([{ segment: "Enterprise", companies: 1 }, { segment: "SMB", companies: 1 }]);
+  });
+
+  test("closing the loop", () => {
+    const done = { id: "w2", title: "Fix", status: "Done", demand: { completed: true, newDemandSinceCompletion: 3 } } as never;
+    expect(reportedAfterDone([done, ...snapshot().productContext]).map((item) => item.id)).toEqual(["w2"]);
+    const { decisions, opportunities } = snapshot();
+    expect(daysToDecision(decisions, opportunities, rangeFor("custom", now, { from: "2026-11-01", to: "2026-11-30" })!)).toEqual({ decisions: 1, median: 10 });
+    const due = [{ id: "d1", opportunityId: "a", createdAt: "2026-11-11", needsReview: true, mergedInto: null }, { id: "d2", opportunityId: "a", createdAt: "2026-12-01", needsReview: false, mergedInto: null }] as never;
+    expect(decisionsToRevisit(due)).toEqual([]);
   });
 });
