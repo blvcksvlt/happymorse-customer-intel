@@ -102,7 +102,7 @@ export function FeedbackSourcesForm({ onSaved }: { onSaved?: () => void }) {
   const options = [
     { label: "In its own Jira project", value: "project" },
     { label: "Mixed in with work", value: "label" },
-    ...(hasHelpDesk ? [{ label: "In a help desk", value: "helpdesk" }] : []),
+    { label: "In a help desk", value: "helpdesk" },
     { label: "In a spreadsheet", value: "spreadsheet" },
   ];
 
@@ -134,11 +134,26 @@ export function FeedbackSourcesForm({ onSaved }: { onSaved?: () => void }) {
         </Card>
       ) : null}
 
-      {source === "helpdesk" && hasHelpDesk ? (
+      {source === "helpdesk" && (hasHelpDesk || !intake) ? (
         <Card title="Feedback in your help desk">
           <Text>Every request customers send through Jira Service Management is read as feedback. The customer’s organization is used as the company.</Text>
           <Box xcss={fieldBox}><Select isMulti inputId="service-projects" placeholder="Choose help desk projects" options={optionsFor(intake?.serviceProjects ?? [])} value={serviceProjects} onChange={(value: Option[] | null) => setServiceProjects(value ?? [])} /></Box>
           {saveButton("Save and import", serviceProjects.length === 0)}
+        </Card>
+      ) : null}
+
+      {source === "helpdesk" && intake && !hasHelpDesk ? (
+        <Card title="Set up a help desk">
+          <Text>This site has no Jira Service Management project yet. Create one, and the requests customers send to it become feedback here.</Text>
+          <Steps items={[
+            "If Jira Service Management isn’t on this site, a site admin adds it in Atlassian Administration under Apps. It’s free for up to 3 agents.",
+            "In Jira, open Projects, choose Create project, then pick a Service management template.",
+            "Come back here and choose Check again. Your new project appears in a list to pick from.",
+          ]} />
+          <Inline space="space.100">
+            <Btn iconBefore="shortcut" onClick={() => openJira("/jira/projects")}>Open Jira projects</Btn>
+            <Btn appearance="subtle" iconBefore="refresh" onClick={() => { void load(); }}>Check again</Btn>
+          </Inline>
         </Card>
       ) : null}
 
