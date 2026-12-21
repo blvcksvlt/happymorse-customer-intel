@@ -2,7 +2,8 @@ import Resolver from "@forge/resolver";
 import { Queue } from "@forge/events";
 import { api } from "./backend";
 import { demoStatus } from "./demo";
-import { getIssue, listProjects, siteUrl } from "./jira";
+import { createOptions, getIssue, listProjects, siteUrl } from "./jira";
+import type { CreateChoices } from "./create-options";
 import { insightFor } from "./insights";
 import { getSettings, saveSettings } from "./sync";
 import { workspace } from "./backend";
@@ -122,7 +123,7 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
     if (!plan?.parent?.title || !Array.isArray(plan.children)) throw new Error("Review the plan first.");
     const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
     const version = Number(payload.version);
-    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan, ...(Number.isInteger(version) && version > 0 ? { version } : {}) });
+    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan, choices: readChoices(payload.choices), ...(Number.isInteger(version) && version > 0 ? { version } : {}) });
   } catch (error) {
     return errorResult(error);
   }
@@ -167,6 +168,16 @@ resolver.define("artifactDownload", async ({ payload, context }) => {
     const user = await actingUser((context as Context).accountId);
     const format = payload.format === "doc" ? "doc" : "pdf";
     return await workspace.artifactDownload(String(payload.artifactId ?? ""), format, user);
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+resolver.define("getCreateOptions", async ({ payload }) => {
+  try {
+    const projectKey = String(payload.projectKey ?? "").trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{0,49}$/.test(projectKey)) throw new Error("Choose a Jira project.");
+    return { options: await createOptions("user", projectKey) };
   } catch (error) {
     return errorResult(error);
   }
@@ -243,3 +254,20 @@ resolver.define("saveIntake", async ({ payload, context }) => {
 });
 
 export const handler = resolver.getDefinitions();
+
+/** The PM's choices in Create Jira work, keeping only well-formed values. */
+function readChoices(raw: unknown): CreateChoices {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const text = (value: unknown, pattern: RegExp) => typeof value === "string" && pattern.test(value) ? value : undefined;
+  const sprintId = Number(input.sprintId);
+  const choices: CreateChoices = {
+    topTypeId: text(input.topTypeId, /^\d+$/),
+    parentKey: text(input.parentKey, /^[A-Z][A-Z0-9_]+-\d+$/),
+    priority: text(input.priority, /^[^\n]{1,60}$/),
+    assigneeId: text(input.assigneeId, /^[\w:-]{1,128}$/),
+    sprintId: Number.isInteger(sprintId) && sprintId > 0 ? sprintId : undefined,
+    componentIds: Array.isArray(input.componentIds) ? input.componentIds.filter((id): id is string => typeof id === "string" && /^\d+$/.test(id)) : undefined,
+    labels: Array.isArray(input.labels) ? input.labels.filter((label): label is string => typeof label === "string" && /^\S{1,255}$/.test(label)) : undefined,
+  };
+  return Object.fromEntries(Object.entries(choices).filter(([, value]) => value !== undefined)) as CreateChoices;
+}

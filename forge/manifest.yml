@@ -175,6 +175,9 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    - read:board-scope:jira-software
+    - read:sprint:jira-software
+    - read:project:jira
     - storage:app
   external:
     fetch:

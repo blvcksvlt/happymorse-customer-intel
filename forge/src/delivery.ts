@@ -1,12 +1,14 @@
 import { kvs } from "@forge/kvs";
-import { siteUrl, createIssue, markdownToAdf, parentIssueTypeFor, adf, addComment, updateIssueDescription, type Caller } from "./jira";
+import { siteUrl, createIssueOfType, createScreen, projectIssueTypes, markdownToAdf, adf, addComment, updateIssueDescription, type Caller } from "./jira";
+import { layout, optionalFields, type CreateChoices } from "./create-options";
 import { workspace, type ActingUser } from "./backend";
 import type { DeliveryPlan, DeliveryPriority } from "./shared/contracts";
 import type { JiraIssueRecord } from "./types";
 
-// Sends an approved customer problem to Jira, the way the web app sends it to a tracker: one parent
-// issue (an Epic where the project has one) with a child issue per ticket in the reviewed plan, each
-// carrying the customer evidence. Happy Morse then links the parent to the problem.
+// Sends an approved customer problem to Jira, the way the web app sends it to a tracker: one top
+// issue (an Epic by default, or the type the PM picks) with an issue per ticket in the reviewed plan,
+// each carrying the customer evidence and the PM's choices of priority, assignee, sprint, components
+// and labels. Happy Morse then links the top issue to the problem.
 
 const priorityName: Record<DeliveryPriority, string> = { urgent: "Highest", high: "High", medium: "Medium", low: "Low" };
 
@@ -38,33 +40,46 @@ export async function attachArtifactToIssue(as: Caller, input: { issueKey: strin
   await addComment(as, input.issueKey, markdownToAdf(intro + input.content.slice(0, 30_000)));
 }
 
-export async function publishPlanToJira(as: Caller, user: ActingUser, input: { entityType: "opportunity" | "artifact"; entityId: string; projectKey: string; plan: ReviewedPlan; version?: number }) {
-  const parentType = await parentIssueTypeFor(as, input.projectKey);
-  const priority = priorityName[input.plan.priority];
-  const parent = await createIssue(as, {
+export async function publishPlanToJira(as: Caller, user: ActingUser, input: { entityType: "opportunity" | "artifact"; entityId: string; projectKey: string; plan: ReviewedPlan; choices?: CreateChoices; version?: number }) {
+  const types = await projectIssueTypes(as, input.projectKey);
+  const standard = types.filter((type) => !type.subtask && (type.hierarchyLevel ?? 0) === 0);
+  const byName = (names: string[]) => names.map((name) => standard.find((type) => type.name.toLowerCase() === name.toLowerCase())).find(Boolean) ?? standard[0];
+  const chosen = input.choices ?? {};
+  const top = types.find((type) => type.id === chosen.topTypeId && !type.subtask)
+    ?? types.find((type) => (type.hierarchyLevel ?? 0) === 1 && !type.subtask) ?? byName(["Story", "Task"]);
+  if (!top) throw new Error(`Project ${input.projectKey} has no issue type Happy Morse can create.`);
+  const shape = layout(types, top.id);
+  const choices: CreateChoices = { ...chosen, priority: chosen.priority || priorityName[input.plan.priority] };
+
+  const parent = await createIssueOfType(as, {
     projectKey: input.projectKey,
+    issueTypeId: top.id,
     summary: input.plan.parent.title,
     description: markdownToAdf(input.plan.parent.description),
-    issueTypes: ["Epic", "Story", "Task"],
-    ...(parentType ? { issueTypeId: parentType.id } : {}),
-    labels: ["happy-morse"],
-    priority,
+    fields: optionalFields(await createScreen(as, input.projectKey, top.id), choices, {
+      ...(!shape.topIsParent && chosen.parentKey ? { parent: chosen.parentKey } : {}),
+      sprint: shape.topInSprint,
+    }),
   });
   const children: JiraIssueRecord[] = [];
   const failed: string[] = [];
   for (const ticket of input.plan.children) {
     const description = markdownToAdf(ticket.description);
     if (ticket.acceptanceCriteria.length) description.content.push(adf.heading("Acceptance criteria", 3), adf.bullets(ticket.acceptanceCriteria));
+    const typeId = shape.childrenAs === "subtasks" ? shape.subtaskTypeId! : byName(ticket.kind === "bug" ? ["Bug", "Task"] : ticket.kind === "task" ? ["Task", "Story"] : ["Story", "Task"])?.id;
     try {
-      children.push(await createIssue(as, {
+      if (!typeId) throw new Error("No issue type for this ticket.");
+      // Under the epic, as sub-tasks of the story or task, or beside it (under the same epic) when the project has no sub-tasks.
+      const parentKey = shape.childrenAs === "standalone" ? chosen.parentKey : parent.key;
+      children.push(await createIssueOfType(as, {
         projectKey: input.projectKey,
+        issueTypeId: typeId,
         summary: ticket.title,
         description,
-        issueTypes: ticket.kind === "bug" ? ["Bug", "Task"] : ticket.kind === "task" ? ["Task", "Story"] : ["Story", "Task"],
-        labels: ["happy-morse"],
-        // Under an Epic in projects that have one; otherwise the issues stand alone, linked by label.
-        ...(parentType ? { parentKey: parent.key } : {}),
-        priority,
+        fields: optionalFields(await createScreen(as, input.projectKey, typeId), choices, {
+          ...(parentKey ? { parent: parentKey } : {}),
+          sprint: shape.childrenAs !== "subtasks",
+        }),
       }));
     } catch {
       failed.push(ticket.title);
