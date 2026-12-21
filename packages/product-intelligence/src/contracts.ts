@@ -162,6 +162,11 @@ export const workflowActionSchema = z.discriminatedUnion("action", [
     instruction: z.string().trim().min(3).max(5_000),
   }),
   z.object({
+    action: z.literal("restore-artifact-version"),
+    artifactId: z.string().uuid(),
+    version: z.number().int().positive(),
+  }),
+  z.object({
     action: z.literal("approve-artifact"),
     artifactId: z.string().uuid(),
   }),

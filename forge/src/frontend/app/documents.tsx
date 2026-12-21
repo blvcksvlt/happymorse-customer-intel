@@ -3,6 +3,7 @@ import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, Progres
 import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { documentMarkdown, documentParts } from "../../shared/artifact-format";
+import { revisionAction } from "../../shared/revision-guard";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
@@ -62,13 +63,42 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(false);
   const [revising, setRevising] = useState("");
-  const [reviseResult, setReviseResult] = useState<{ ok: true; version: number; instruction: string } | { ok: false; error: string } | null>(null);
+  const [reviseResult, setReviseResult] = useState<{ ok: true; version: number; instruction: string } | { ok: false; error: string } | { ok: "done"; title: string; text: string } | null>(null);
   useEffect(() => { setContent(artifact.content); setEditing(false); }, [artifact.id, artifact.currentVersion]);
   useEffect(() => { setReviseResult(null); }, [artifact.id]);
 
   // The result shows right here, next to the request, not only in the notice at the top of the page.
   async function revise() {
     const asked = instruction.trim();
+    // Sending or downloading the document is an action, not an edit: do it, and write no new version.
+    const action = revisionAction(asked);
+    if (action) {
+      setInstruction("");
+      setReviseResult(null);
+      if (action === "pdf" || action === "doc") {
+        await download(artifact, action);
+        setReviseResult({ ok: "done", title: `Downloading the ${action === "pdf" ? "PDF" : "Word file"}`, text: `Version ${artifact.currentVersion}, the one shown below.` });
+        return;
+      }
+      const named = /\b([A-Z][A-Z0-9_]+-\d+)\b/.exec(asked.toUpperCase())?.[1];
+      if (named && named !== jira?.parentKey) {
+        if (!user.admin) { setReviseResult({ ok: false, error: "Only a Jira administrator can add documents to Jira issues." }); return; }
+        setBusy("attach");
+        try {
+          const result = await call<{ ok?: boolean; error?: string }>("attachArtifactToIssue", { issueKey: named, title: artifact.title, version: artifact.currentVersion, content: documentMarkdown(artifact.content, artifact.citations) });
+          if (result.error) throw new Error(result.error);
+          setReviseResult({ ok: "done", title: `Added to ${named}`, text: `Version ${artifact.currentVersion} is now a comment on ${named}.` });
+        } catch (error) {
+          setReviseResult({ ok: false, error: error instanceof Error ? error.message : `It couldn’t be added to ${named}.` });
+        } finally { setBusy(""); }
+        return;
+      }
+      if (jira && jiraOutdated && user.admin) { await updateOnJira(); return; }
+      if (jira) { setReviseResult({ ok: "done", title: `Already in Jira as ${jira.parentKey}`, text: `${jira.parentKey} has version ${jira.version}, the latest. Use Open ${jira.parentKey} in Jira at the top.` }); return; }
+      if (!user.admin) { setReviseResult({ ok: false, error: "Only a Jira administrator can send documents to Jira." }); return; }
+      await sendToJira();
+      return;
+    }
     setRevising(asked);
     setReviseResult(null);
     setBusy("revise");
@@ -157,19 +187,23 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         </>}
       />
 
-      <Section tone="happyMorse" title="Ask Happy Morse to change it" description="Say what to change. Happy Morse writes a new version below from the same customer reports. Documents are text, so ask for sections or tables rather than charts.">
+      <Section tone="happyMorse" title="Ask Happy Morse to change it" description="Say what to change. Happy Morse writes a new version from the same customer reports. Documents are text, so ask for sections or tables rather than charts. You can also ask it to add the document to Jira or download it.">
         <Inline space="space.100" alignBlock="center">
           <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics as a table" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
-          <Btn appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={() => { void revise(); }}>{busy === "revise" ? "Writing…" : "Ask Happy Morse"}</Btn>
+          <Btn appearance="discovery" isDisabled={Boolean(busy) || instruction.trim().length < 3} onClick={() => { void revise(); }}>{busy === "revise" ? "Writing…" : busy === "attach" ? "Adding…" : "Ask Happy Morse"}</Btn>
         </Inline>
         {busy === "revise" ? (
           <SectionMessage appearance="information" title={`Writing version ${artifact.currentVersion + 1}`}>
             <Text>{`“${revising}”. This takes up to a minute. You can keep reading.`}</Text>
             <ProgressBar isIndeterminate ariaLabel="Writing a new version" />
           </SectionMessage>
-        ) : reviseResult?.ok ? (
+        ) : reviseResult?.ok === true ? (
           <SectionMessage appearance="success" title={`Version ${reviseResult.version} is ready`}>
             <Text>{`Happy Morse applied “${reviseResult.instruction}”. The Document tab now shows the new version. Earlier versions are under Versions.`}</Text>
+          </SectionMessage>
+        ) : reviseResult?.ok === "done" ? (
+          <SectionMessage appearance="success" title={reviseResult.title}>
+            <Text>{reviseResult.text}</Text>
           </SectionMessage>
         ) : reviseResult ? (
           <SectionMessage appearance="error" title="Happy Morse couldn’t change the document">
@@ -215,17 +249,23 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
             <DataTable
               head={{ cells: [
                 { key: "version", content: "Version", width: 12 },
-                { key: "change", content: "What changed", width: 58 },
+                { key: "change", content: "What changed", width: 46 },
                 { key: "by", content: "By", width: 15 },
                 { key: "date", content: "Date", width: 15 },
+                { key: "restore", content: "", width: 12 },
               ] }}
               rows={versions.map((version) => ({
                 key: version.id,
                 cells: [
                   { key: "version", content: <Text>{`Version ${version.version}`}</Text> },
-                  { key: "change", content: <Text>{version.revisionInstruction ? `Asked: ${version.revisionInstruction}` : version.version === 1 ? "First draft" : "Edited by hand"}</Text> },
+                  { key: "change", content: <Text>{version.revisionInstruction ? (/^Restored version \d+$/.test(version.revisionInstruction) ? version.revisionInstruction : `Asked: ${version.revisionInstruction}`) : version.version === 1 ? "First draft" : "Edited by hand"}</Text> },
                   { key: "by", content: <Text>{version.createdByName}</Text> },
                   { key: "date", content: <Text>{formatDate(version.createdAt)}</Text> },
+                  { key: "restore", content: version.version === artifact.currentVersion
+                    ? <Lozenge appearance="success">Current</Lozenge>
+                    : <Btn spacing="compact" isDisabled={Boolean(busy)} onClick={async () => {
+                      await act({ action: "restore-artifact-version", artifactId: artifact.id, version: version.version }, "restore", `Version ${version.version} restored as version ${artifact.currentVersion + 1}.`);
+                    }}>Restore</Btn> },
                 ],
               }))}
             />

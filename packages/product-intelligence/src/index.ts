@@ -20,6 +20,7 @@ export {
   retryMatchReview,
   reviseArtifact,
   saveArtifactRevision,
+  restoreArtifactVersion,
   stopFeedbackProcessing,
 } from "./mutations";
 export { getWorkspaceSnapshot } from "./queries";
