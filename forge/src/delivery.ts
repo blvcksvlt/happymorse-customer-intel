@@ -1,5 +1,5 @@
 import { kvs } from "@forge/kvs";
-import { siteUrl, addAttachment, createIssueOfType, createScreen, projectIssueTypes, markdownToAdf, adf, addComment, updateIssueDescription, type Caller } from "./jira";
+import { siteUrl, createIssueOfType, createScreen, projectIssueTypes, markdownToAdf, adf, addComment, updateIssueDescription, type Caller } from "./jira";
 import { layout, optionalFields, type CreateChoices } from "./create-options";
 import { workspace, type ActingUser } from "./backend";
 import type { DeliveryPlan, DeliveryPriority } from "./shared/contracts";
@@ -51,11 +51,28 @@ export async function publishPlanToJira(as: Caller, user: ActingUser, input: { e
   const shape = layout(types, top.id);
   const choices: CreateChoices = { ...chosen, priority: chosen.priority || priorityName[input.plan.priority] };
 
+  // The document version the plan came from goes into the top issue's description as formatted text,
+  // after the summary and customer evidence. Jira descriptions hold about 32,000 characters.
+  let added: string | null = null;
+  let addError: string | null = null;
+  let description = input.plan.parent.description;
+  if (input.attach) {
+    try {
+      const text = await workspace.artifactText(input.attach.id, input.attach.version, user);
+      const room = Math.max(0, 30_000 - description.length - 200);
+      const body = text.markdown.length > room ? `${text.markdown.slice(0, room)}\n\n_The rest of this document is in Happy Morse._` : text.markdown;
+      description = `${description}\n\n---\n\n# ${text.title} (version ${text.version})\n\n${body}`;
+      added = `${text.type} version ${text.version}`;
+    } catch (error) {
+      addError = error instanceof Error ? error.message : "The document couldn’t be added.";
+    }
+  }
+
   const parent = await createIssueOfType(as, {
     projectKey: input.projectKey,
     issueTypeId: top.id,
     summary: input.plan.parent.title,
-    description: markdownToAdf(input.plan.parent.description),
+    description: markdownToAdf(description),
     fields: optionalFields(await createScreen(as, input.projectKey, top.id), choices, {
       ...(!shape.topIsParent && chosen.parentKey ? { parent: chosen.parentKey } : {}),
       sprint: shape.topInSprint,
@@ -85,18 +102,6 @@ export async function publishPlanToJira(as: Caller, user: ActingUser, input: { e
       failed.push(ticket.title);
     }
   }
-  // The document version the plan came from, as a Word file on the top issue.
-  let attached: string | null = null;
-  let attachError: string | null = null;
-  if (input.attach) {
-    try {
-      const file = await workspace.artifactFile(input.attach.id, input.attach.version, user);
-      await addAttachment(as, parent.key, { fileName: file.fileName, contentType: file.contentType, bytes: Uint8Array.from(Buffer.from(file.base64, "base64")) });
-      attached = file.fileName;
-    } catch (error) {
-      attachError = error instanceof Error ? error.message : "The document couldn’t be attached.";
-    }
-  }
   const base = await siteUrl();
   await workspace.deliveryPublished({ siteUrl: base, entityType: input.entityType, entityId: input.entityId, parent, children }, user);
   if (input.entityType === "artifact") {
@@ -109,7 +114,7 @@ export async function publishPlanToJira(as: Caller, user: ActingUser, input: { e
     parent: { key: parent.key, url: base ? `${base}/browse/${parent.key}` : null },
     children: children.map((issue) => ({ key: issue.key, title: issue.summary, url: base ? `${base}/browse/${issue.key}` : null })),
     failed,
-    attached,
-    attachError,
+    document: added,
+    documentError: addError,
   };
 }

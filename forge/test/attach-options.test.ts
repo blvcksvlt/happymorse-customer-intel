@@ -9,7 +9,7 @@ describe("document choices", () => {
   const artifacts = [doc("b", "Opportunity Brief", 1, "2026-12-20"), doc("a", "PRD", 2, "2026-12-19"), doc("e", "Customer Email", 1, "2026-12-21"), doc("x", "PRD", 1, "2026-12-21", "p2")];
   test("from a problem: its PRD first, every version, newest first, and no customer email", () => {
     const { options, initial } = documentChoices(artifacts, "opportunity", "p1");
-    expect(options.map((item) => item.label)).toEqual(["PRD · Version 2 (latest)", "PRD · Version 1", "Opportunity Brief · Version 1 (latest)", "Don’t attach a document"]);
+    expect(options.map((item) => item.label)).toEqual(["PRD · Version 2 (latest)", "PRD · Version 1", "Opportunity Brief · Version 1 (latest)", "Don’t add a document"]);
     expect(initial).toBe("a:2");
   });
   test("from a document: that document first", () => {

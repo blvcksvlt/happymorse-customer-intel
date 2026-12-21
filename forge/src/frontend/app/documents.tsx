@@ -3,7 +3,7 @@ import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, Progres
 import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
 import { documentMarkdown, documentParts } from "../../shared/artifact-format";
-import { revisionAction } from "../../shared/revision-guard";
+import { jiraFileReply, revisionAction } from "../../shared/revision-guard";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
@@ -63,7 +63,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
   const [busy, setBusy] = useState("");
   const [sending, setSending] = useState(false);
   const [revising, setRevising] = useState("");
-  const [reviseResult, setReviseResult] = useState<{ ok: true; version: number; instruction: string } | { ok: false; error: string } | { ok: "done"; title: string; text: string } | null>(null);
+  const [reviseResult, setReviseResult] = useState<{ ok: true; version: number; instruction: string } | { ok: false; error: string } | { ok: "done"; title: string; text: string; info?: boolean } | null>(null);
   useEffect(() => { setContent(artifact.content); setEditing(false); }, [artifact.id, artifact.currentVersion]);
   useEffect(() => { setReviseResult(null); }, [artifact.id]);
 
@@ -75,6 +75,10 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     if (action) {
       setInstruction("");
       setReviseResult(null);
+      if (action === "jira-file") {
+        setReviseResult({ ok: "done", info: true, title: "Documents go into Jira as text", text: `${jiraFileReply} Ask “add it to Jira” to put it in the issue description.` });
+        return;
+      }
       if (action === "pdf" || action === "doc") {
         await download(artifact, action);
         setReviseResult({ ok: "done", title: `Downloading the ${action === "pdf" ? "PDF" : "Word file"}`, text: `Version ${artifact.currentVersion}, the one shown below.` });
@@ -202,7 +206,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
             <Text>{`Happy Morse applied “${reviseResult.instruction}”. The Document tab now shows the new version. Earlier versions are under Versions.`}</Text>
           </SectionMessage>
         ) : reviseResult?.ok === "done" ? (
-          <SectionMessage appearance="success" title={reviseResult.title}>
+          <SectionMessage appearance={reviseResult.info ? "information" : "success"} title={reviseResult.title}>
             <Text>{reviseResult.text}</Text>
           </SectionMessage>
         ) : reviseResult ? (

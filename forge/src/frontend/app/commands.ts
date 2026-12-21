@@ -1,4 +1,5 @@
 import type { DecisionCard } from "../../shared/contracts";
+import { asksForJiraFile, jiraFileReply } from "../../shared/revision-guard";
 import type { QuickAction } from "./quick-actions";
 
 // Plain commands typed in Ask Happy Morse ("commit this", "decline, out of scope", "write a PRD",
@@ -8,7 +9,8 @@ import type { QuickAction } from "./quick-actions";
 
 export type CommandMatch =
   | { kind: "action"; actionId: string; reason: string }
-  | { kind: "menu" };
+  | { kind: "menu" }
+  | { kind: "reply"; text: string };
 
 const politeness = /^(?:(?:ok(?:ay)?|sure|yes|yeah|alright|great|hey|hi|happy morse)[\s,!.]+)*(?:(?:please|pls|kindly|just|then|now|so)\s+)*(?:(?:can|could|would|will) you\s+|i(?:'d| would) like (?:you )?to\s+|i want (?:you )?to\s+|let'?s\s+|go ahead and\s+|we should\s+|we'll\s+)?(?:please\s+)?/;
 const questionStart = /^(?:who|what|why|how|when|where|which|is|are|was|were|does|do|did|has|have|should|shall|could|would|can|will|tell me|explain|show me|summari[sz]e|compare)\b/;
@@ -96,6 +98,7 @@ export function matchCommand(text: string, card: DecisionCard, actions: QuickAct
   const polite = command !== raw && /^(?:can|could|would|will) you\b/.test(raw);
   if (!polite && questionStart.test(command) && !/^do (?:it|this|that)\b/.test(command) && !/^(?:show me|tell me)\b.*\b(?:options|what you can do)\b/.test(command)) return null;
   if (strongNegation.test(command)) return null;
+  if (asksForJiraFile(raw)) return { kind: "reply", text: `${jiraFileReply} Ask me to add the document to the Jira issue and I’ll put it there as a comment.` };
   const attach = attachMatch(command, actions);
   if (attach === "ai") return null;
   if (attach) return { kind: "action", actionId: attach, reason: "" };

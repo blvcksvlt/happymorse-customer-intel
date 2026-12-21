@@ -286,6 +286,7 @@ export function AskHappyMorse({ card, opportunity, workFeedback, actions, onRun,
     say({ role: "user", content: message });
     setDraft("");
     const match = matchCommand(message, card, actions);
+    if (match?.kind === "reply") { say({ role: "assistant", content: match.text }); return; }
     if (match?.kind === "menu") { say({ role: "assistant", content: "Here’s what I can do on this question. Pick one and I’ll show you what it does before anything changes.", menu: true }); return; }
     if (match?.kind === "action") { propose(actions.find((action) => action.id === match.actionId)!, match.reason, undefined, match.actionId === "combine" ? guessProblem(message, otherProblems) : null); return; }
     setThinking(true);

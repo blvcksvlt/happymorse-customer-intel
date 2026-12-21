@@ -63,8 +63,8 @@ export const workspace = {
   action: (action: WorkflowAction, user: ActingUser) => backend<Record<string, unknown>>("action", { action, user }),
   deliveryPlan: (entityType: "opportunity" | "artifact", entityId: string, user: ActingUser, document?: { id: string; version: number }) =>
     backend<DeliveryPlan>("delivery-plan", { entityType, entityId, user, ...(document ? { document } : {}) }),
-  artifactFile: (artifactId: string, version: number, user: ActingUser) =>
-    backend<{ fileName: string; contentType: string; base64: string }>("artifact-file", { artifactId, version, user }),
+  artifactText: (artifactId: string, version: number, user: ActingUser) =>
+    backend<{ title: string; type: string; version: number; markdown: string }>("artifact-text", { artifactId, version, user }),
   deliveryPublished: (input: { siteUrl: string; entityType: "opportunity" | "artifact"; entityId: string; parent: JiraIssueRecord; children: JiraIssueRecord[] }, user: ActingUser) =>
     backend<{ contextItemId: string }>("delivery-published", { ...input, user }),
   feedbackIntake: (items: JiraFeedbackItem[]) => backend<{ outcome: string; results: unknown[] }>("feedback-intake", { items }),

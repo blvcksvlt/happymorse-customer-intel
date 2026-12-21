@@ -233,15 +233,3 @@ export async function createIssueOfType(as: Caller, input: { projectKey: string;
     });
   return getIssue(as, created.id);
 }
-
-/** Attaches a file to an issue, the way a person drops one onto it in Jira. */
-export async function addAttachment(as: Caller, issueKey: string, file: { fileName: string; contentType: string; bytes: Uint8Array }) {
-  const form = new FormData();
-  form.append("file", new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: file.contentType }), file.fileName);
-  const response = await requester(as).requestJira(route`/rest/api/3/issue/${issueKey}/attachments`, {
-    method: "POST",
-    headers: { accept: "application/json", "X-Atlassian-Token": "no-check" },
-    body: form as never,
-  });
-  if (!response.ok) throw new Error(`Jira returned ${response.status}: ${(await response.text()).slice(0, 300)}`);
-}
