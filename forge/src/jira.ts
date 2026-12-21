@@ -2,6 +2,7 @@ import api, { route } from "@forge/api";
 import { kvs } from "@forge/kvs";
 import { toRecord, type RawIssue } from "./issue-record";
 import type { JiraIssueRecord } from "./types";
+import { readScreen, type CreateField, type Screen, type IssueTypeInfo } from "./create-options";
 
 export { adfToText } from "./issue-record";
 export { markdownToAdf } from "./markdown";
@@ -148,3 +149,87 @@ export async function addComment(as: Caller, issueIdOrKey: string, body: AdfDoc)
   return created?.id ?? null;
 }
 
+
+// ── Create Jira work: what a project offers, and creating issues with the PM's choices ──
+
+export async function projectIssueTypes(as: Caller, projectKey: string): Promise<IssueTypeInfo[]> {
+  return issueTypesFor(as, projectKey);
+}
+
+const screenCache = new Map<string, Promise<Screen>>();
+
+/** The fields on a project's create screen for one issue type. */
+export async function createScreen(as: Caller, projectKey: string, issueTypeId: string): Promise<Screen> {
+  const cacheKey = `${as}:${projectKey}:${issueTypeId}`;
+  if (!screenCache.has(cacheKey)) {
+    screenCache.set(cacheKey, jira<{ fields?: Array<CreateField & { schema?: { custom?: string } }>; results?: Array<CreateField & { schema?: { custom?: string } }> }>(
+      as, route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes/${issueTypeId}?maxResults=200`,
+    ).then((meta) => readScreen((meta.fields ?? meta.results ?? []).map((field) => ({ ...field, custom: field.schema?.custom ?? field.custom }))))
+      .catch((error) => { screenCache.delete(cacheKey); throw error; }));
+  }
+  return screenCache.get(cacheKey)!;
+}
+
+async function openSprints(as: Caller, projectKey: string) {
+  const boards = await jira<{ values?: Array<{ id: number; type?: string }> }>(as, route`/rest/agile/1.0/board?projectKeyOrId=${projectKey}&maxResults=10`);
+  const sprints = new Map<number, { id: number; name: string; state: string }>();
+  for (const board of (boards.values ?? []).filter((item) => item.type !== "kanban")) {
+    const page = await jira<{ values?: Array<{ id: number; name: string; state: string }> }>(as, route`/rest/agile/1.0/board/${String(board.id)}/sprint?state=active,future&maxResults=50`).catch(() => ({ values: [] }));
+    for (const sprint of page.values ?? []) sprints.set(sprint.id, { id: sprint.id, name: sprint.name, state: sprint.state });
+  }
+  return [...sprints.values()].sort((left, right) => (left.state === "active" ? 0 : 1) - (right.state === "active" ? 0 : 1));
+}
+
+export type CreateOptions = {
+  types: Array<{ id: string; name: string; level: number }>;
+  fields: Record<string, string[]>;
+  epics: Array<{ key: string; title: string }>;
+  priorities: string[];
+  sprints: Array<{ id: number; name: string; state: string }>;
+  components: Array<{ id: string; name: string }>;
+  labels: string[];
+  subtasks: boolean;
+};
+
+/** Everything the Create Jira work dialog can offer for a project. Anything Jira won't give is left empty, and the dialog hides it. */
+export async function createOptions(as: Caller, projectKey: string): Promise<CreateOptions> {
+  const all = await issueTypesFor(as, projectKey);
+  const types = all.filter((type) => !type.subtask && (type.hierarchyLevel ?? 0) <= 1);
+  const screens = await Promise.all(types.map(async (type) => [type.id, await createScreen(as, projectKey, type.id).catch(() => null)] as const));
+  const fields: Record<string, string[]> = {};
+  for (const [id, screen] of screens) if (screen) fields[id] = [...screen.ids, ...(screen.sprintFieldId ? ["sprint"] : [])];
+  const first = screens.map(([, screen]) => screen).filter((screen): screen is Screen => Boolean(screen));
+  const epicTypes = types.filter((type) => (type.hierarchyLevel ?? 0) >= 1).map((type) => type.id);
+  const [epics, sprints, labels] = await Promise.all([
+    epicTypes.length
+      ? searchIssues(as, `project = "${projectKey}" AND issuetype in (${epicTypes.join(",")}) AND statusCategory != Done ORDER BY updated DESC`, 100).catch(() => [])
+      : Promise.resolve([]),
+    first.some((screen) => screen.sprintFieldId) ? openSprints(as, projectKey).catch(() => []) : Promise.resolve([]),
+    jira<{ values?: string[] }>(as, route`/rest/api/3/label?maxResults=1000`).then((page) => page.values ?? []).catch(() => []),
+  ]);
+  const priorities = first.find((screen) => screen.priorities.length)?.priorities.map((value) => value.name) ?? [];
+  const components = first.find((screen) => screen.components.length)?.components ?? [];
+  return {
+    types: types.map((type) => ({ id: type.id, name: type.name, level: type.hierarchyLevel ?? 0 })),
+    fields,
+    epics: epics.map((issue) => ({ key: issue.key, title: issue.summary })),
+    priorities,
+    sprints,
+    components,
+    labels: labels.filter((label) => label !== "happy-morse"),
+    subtasks: all.some((type) => type.subtask),
+  };
+}
+
+/** Creates one issue of a given type with the optional fields already chosen for it. */
+export async function createIssueOfType(as: Caller, input: { projectKey: string; issueTypeId: string; summary: string; description: AdfDoc; fields: Record<string, unknown> }) {
+  const base = { project: { key: input.projectKey }, summary: input.summary.slice(0, 250), description: input.description, issuetype: { id: input.issueTypeId } };
+  const created = await jira<{ id: string; key: string }>(as, route`/rest/api/3/issue`, { method: "POST", body: { fields: { ...base, ...input.fields } } })
+    .catch((error) => {
+      // If Jira refuses one of the extra fields, create the issue anyway with its place in the hierarchy and labels.
+      if (!String(error).includes("400")) throw error;
+      const { parent, labels } = input.fields;
+      return jira<{ id: string; key: string }>(as, route`/rest/api/3/issue`, { method: "POST", body: { fields: { ...base, ...(parent ? { parent } : {}), ...(labels ? { labels } : {}) } } });
+    });
+  return getIssue(as, created.id);
+}
