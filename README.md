@@ -1,4 +1,4 @@
-# Happy Morse for Jira
+# Happy Morse
 
 **Codegeist 2026 · Category: Apps for Business Teams · Bonus prizes: Best Agents (Rovo), Best app with Atlassian MCP**
 
