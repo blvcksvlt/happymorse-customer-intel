@@ -1,6 +1,6 @@
 import { deliveryDocuments, type ArtifactView } from "../../shared/contracts";
 
-// Which document, and which version of it, Create Jira work plans from and attaches to the top issue.
+// Which document, and which version of it, Create Jira work plans from and adds to the top issue’s description.
 
 export const noDocument = "none";
 export const documentValue = (id: string, version: number) => `${id}:${version}`;
@@ -26,7 +26,7 @@ export function documentChoices(artifacts: ArtifactView[], entityType: "opportun
   });
   const first = documents[0];
   return {
-    options: [...options, { label: "Don’t attach a document", value: noDocument }],
+    options: [...options, { label: "Don’t add a document", value: noDocument }],
     initial: first ? documentValue(first.id, first.currentVersion) : noDocument,
   };
 }

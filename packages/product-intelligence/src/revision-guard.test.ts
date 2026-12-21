@@ -8,6 +8,8 @@ describe("revision requests", () => {
     expect(revisionAction("send to Jira")).toBe("jira");
     expect(revisionAction("export as pdf")).toBe("pdf");
     expect(revisionAction("download it as a Word file")).toBe("doc");
+    expect(revisionAction("attach the pdf to jira")).toBe("jira-file");
+    expect(revisionAction("add it to KAN-10 as a Word file")).toBe("jira-file");
   });
   test("content changes are edits", () => {
     expect(revisionAction("add success metrics as a table")).toBeNull();

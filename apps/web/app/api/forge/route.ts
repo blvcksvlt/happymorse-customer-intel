@@ -22,7 +22,7 @@ import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ForgeAuthError, verifyForgeInvocation, type ForgeInvocation } from "@/lib/forge-auth";
-import { artifactFile } from "@/lib/artifact-file";
+import { artifactText } from "@/lib/artifact-file";
 import { signDownload } from "@/lib/download-links";
 
 // The API behind the Happy Morse Forge app (forge/ in this repository). Every call carries a Forge
@@ -67,8 +67,8 @@ const operationSchema = z.discriminatedUnion("operation", [
   }),
   // A short-lived link to download one document as Word or PDF.
   z.object({ operation: z.literal("artifact-download"), artifactId: z.string().uuid(), format: z.enum(["doc", "pdf"]) }),
-  // One version of a document as a Word file, to attach to the Jira issue it was sent to.
-  z.object({ operation: z.literal("artifact-file"), artifactId: z.string().uuid(), version: z.number().int().positive() }),
+  // One version of a document as text, for the description of the Jira issue it is sent to.
+  z.object({ operation: z.literal("artifact-text"), artifactId: z.string().uuid(), version: z.number().int().positive() }),
   // Customer reports that arrived in Jira: Service Management requests and "Customer feedback" issues.
   z.object({ operation: z.literal("feedback-intake"), items: z.array(jiraFeedbackSchema).min(1).max(50) }),
 ]);
@@ -212,11 +212,11 @@ export async function POST(request: Request) {
         const origin = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "") || new URL(request.url).origin;
         return NextResponse.json({ url: `${origin}/api/forge/download?t=${signDownload(organizationId, action.artifactId, action.format)}` });
       }
-      case "artifact-file": {
+      case "artifact-text": {
         if (actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can send work to Jira." }, { status: 403 });
-        const file = await artifactFile(organizationId, action.artifactId, "doc", action.version);
-        if (!file) return NextResponse.json({ error: "That document version no longer exists." }, { status: 404 });
-        return NextResponse.json({ fileName: file.fileName, contentType: file.contentType, base64: Buffer.from(file.bytes).toString("base64") });
+        const text = await artifactText(organizationId, action.artifactId, action.version);
+        if (!text) return NextResponse.json({ error: "That document version no longer exists." }, { status: 404 });
+        return NextResponse.json(text);
       }
       case "feedback-intake":
         return await runProductAction({ action: "import-feedback", inputs: jiraFeedbackRows(action.items).map((row) => feedbackInputSchema.parse(row)) }, actor);

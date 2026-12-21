@@ -36,12 +36,12 @@ function FieldRows({ fields }: { fields: React.ReactNode[] }) {
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return <Stack space="space.050"><Label labelFor={id}>{label}</Label>{children}</Stack>;
 }
-export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[]; attached?: string | null; attachError?: string | null };
+export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[]; document?: string | null; documentError?: string | null };
 
-/** What happened to the document, for the message after the issues are created. */
+/** Where the document went, for the message after the issues are created. */
 export function attachNote(published: Published) {
-  if (published.attached) return ` Attached ${published.attached} to ${published.parent.key}.`;
-  if (published.attachError) return ` The document couldn’t be attached to ${published.parent.key}: ${published.attachError}`;
+  if (published.document) return ` The ${published.document} is in ${published.parent.key}’s description.`;
+  if (published.documentError) return ` The document couldn’t be added to ${published.parent.key}: ${published.documentError}`;
   return "";
 }
 
@@ -184,11 +184,11 @@ export function PlanModal({ entityType, entityId, version, onClose }: { entityTy
       <ModalBody>
         <Stack space="space.200">
           {documents.options.length > 1 ? (
-            <Field id="jira-document" label="Document to attach">
+            <Field id="jira-document" label="Document to add">
               <Select inputId="jira-document" options={documents.options} value={documents.options.find((item) => item.value === documentChoice)} isDisabled={busy} onChange={(value: Option | null) => setDocumentChoice(value?.value ?? noDocument)} />
               <Text size="small" color="color.text.subtle">{documentChoice === noDocument
-                ? "Happy Morse plans the issues from the problem and its documents. Nothing is attached."
-                : "Happy Morse plans the issues from this version and attaches it to the top issue as a Word file."}</Text>
+                ? "Happy Morse plans the issues from the problem and its documents. No document is added."
+                : "Happy Morse plans the issues from this version and adds it to the top issue’s description as formatted text."}</Text>
             </Field>
           ) : null}
           {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}

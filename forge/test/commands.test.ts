@@ -35,6 +35,7 @@ describe("plain commands work without the AI", () => {
     ["add it to jira", "commit"], ["Add it to the Jira board", "commit"], ["create tickets", "commit"],
     ["dismiss", "dismiss"], ["nothing to do", "dismiss"], ["ignore this", "dismiss"],
     ["what can you do?", "menu"], ["help", "menu"], ["What else could I do here?", "menu"], ["options", "menu"],
+    ["attach the PDF to the Jira issue", "reply"], ["add the PRD to KAN-12 as a Word file", "reply"],
   ])("%p → %p", (text, expected) => {
     expect(id(text)).toBe(expected);
   });

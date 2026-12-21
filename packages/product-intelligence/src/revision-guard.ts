@@ -6,10 +6,22 @@ const actionVerb = /\b(add|send|push|put|attach|post|move|sync|upload|create|fil
 const destination = /\b(jira|[A-Z][A-Z0-9_]+-\d+|ticket|issue|board|backlog|pdf|word|docx|file)\b/i;
 const contentWords = /\b(section|table|paragraph|sentence|bullet|heading|metric|requirement|goal|risk|question|wording|tone|summary|shorter|longer)\b/i;
 
+const fileWord = /\b(pdf|word|docx|file|files|attachment|attachments)\b/i;
+const jiraWord = /\b(jira|[A-Z][A-Z0-9_]+-\d+|ticket|issue|epic|story)\b/i;
+
+/** True when a request asks for a PDF, Word or other file on a Jira issue. Happy Morse adds documents to Jira as text instead. */
+export function asksForJiraFile(request: string) {
+  return fileWord.test(request) && jiraWord.test(request) && /\b(attach|attached|attaching|add|send|upload|put|as)\b/i.test(request);
+}
+
+/** What Happy Morse says when asked to put a file on a Jira issue. */
+export const jiraFileReply = "Happy Morse doesn’t attach files to Jira. It adds documents to the issue as formatted text, so they can be read and searched right in Jira.";
+
 /** The action a request asks for instead of an edit, or null when it is a content change. */
-export function revisionAction(instruction: string): "jira" | "pdf" | "doc" | null {
+export function revisionAction(instruction: string): "jira-file" | "jira" | "pdf" | "doc" | null {
   const text = instruction.trim();
   if (!actionVerb.test(text) || !destination.test(text) || contentWords.test(text)) return null;
+  if (asksForJiraFile(text)) return "jira-file";
   if (/\bpdf\b/i.test(text)) return "pdf";
   if (/\b(word|docx)\b/i.test(text)) return "doc";
   if (/\b(jira|[A-Z][A-Z0-9_]+-\d+|ticket|issue|board|backlog)\b/i.test(text)) return "jira";
