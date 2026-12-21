@@ -1,17 +1,17 @@
 # Deploy the Happy Morse service
 
-Happy Morse for Jira (the Forge app in `forge/`) calls one service: `apps/web`, which runs the API at `/api/forge`, signed document downloads at `/api/forge/download`, and the background pipeline at `/api/inngest`. This is how to run it on free tiers. Use new keys for every service, never production ones.
+Happy Morse for Jira (the Forge app in `forge/`) calls one service: `apps/web`, which runs the API at `/api/forge`, signed document downloads at `/api/forge/download`, and the background pipeline at `/api/inngest`. Use new keys for every service, never production ones.
 
-| Piece | Service (free plan) | What you need |
+| Piece | Service | What you need |
 | --- | --- | --- |
-| Database with pgvector | Neon | `DATABASE_URL` (pooled connection string, `sslmode=require`) |
-| Service (`apps/web`) | Vercel Hobby, root directory `apps/web` | the environment variables below |
+| Database with pgvector | Railway PostgreSQL | `DATABASE_URL` (the database's public connection string) |
+| Service (`apps/web`) | Vercel, root directory `apps/web` | the environment variables below |
 | Background pipeline | Inngest Cloud | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `INNGEST_DEV=0` |
-| Language and embedding models | Any provider DIE Console supports, for example Google AI Studio | one API key |
+| Language and embedding models | Any provider DIE Console supports. Happy Morse uses OpenAI. | one API key |
 
 ## 1. Database
 
-1. Create a Neon project and copy its pooled connection string into `.env` as `DATABASE_URL`.
+1. Create a PostgreSQL database on Railway and copy its public connection string into `.env` as `DATABASE_URL`.
 2. Run `bun install`, then `bun run db:migrate`.
 
 ## 2. Models (once, from your computer)
@@ -36,3 +36,19 @@ Set these on Vercel (and in `.env` locally): `DATABASE_URL`, `NEXT_PUBLIC_APP_UR
 ## 5. The Jira app
 
 See [forge/README.md](../forge/README.md) to deploy and install the Forge app.
+
+## DIE Console
+
+DIE Console (`apps/die-console`) is the admin app for the Decision Intelligence Engine, the part of the service that runs every AI task. It is not part of the Jira app and is only used by whoever runs the service.
+
+| Page | What it does |
+| --- | --- |
+| Overview | Which model runs each task, recent runs, success count and average latency. |
+| Prompts | The instructions for each AI task, with versions. Published versions can't be edited, only replaced. |
+| Models | Add a provider key, pick a model and assign it to tasks. Keys are checked, then stored encrypted. |
+| Playground | Run a task with any prompt version and model on your own input, and see the output, tokens and cost. |
+| Runs | Every AI call, with its model, tokens, cost and the step of the feedback pipeline it belongs to. |
+| Policies | Thresholds and switches that limit what Happy Morse may do, such as matching confidence. |
+
+Changes take effect on the next run, with no redeploy.
+
