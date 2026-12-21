@@ -121,6 +121,9 @@ export function NoticeBar() {
  * way for an app page to open an issue; anything else opens as a URL. If the new tab is blocked, the
  * link opens in this tab instead, so the click is never lost.
  */
+/** A small example of the CSV Customer Feedback imports: every column it reads, with five rows. */
+export const sampleCsvUrl = "https://happymorse-customer-intel.vercel.app/happy-morse-sample-feedback.csv";
+
 export function openUrl(url: string) {
   const issueKey = /\/browse\/([A-Z][A-Z0-9_]+-\d+)/.exec(url)?.[1];
   const open = issueKey ? router.open({ target: "issue", issueKey }) : router.open(url);

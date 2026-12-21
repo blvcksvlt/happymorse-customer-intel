@@ -1,0 +1,6 @@
+Feedback,Customer name,Company,Date,Source,ARR,Segment,Plan,Notes,ID
+"Our technicians work in basements with no signal. The app loses everything they typed until they're back online.",Dana Reyes,Northwind HVAC,2026-11-28,Support ticket,120000,Mid-market,Pro,,FB-1001
+"Quarterly maintenance jobs set up in January didn't get created for April. We only noticed when a customer called.",Priya Nair,Halvorsen Climate Services,2026-12-02,Account review,210000,Enterprise,Enterprise,Renewal in March,FB-1002
+"At month end I export 300 invoices one by one for our accountant. We need a bulk export.",Hannah Cole,Brightline Plumbing,2026-12-05,Email,85000,SMB,Pro,,FB-1003
+"Our IT team won't roll this out without single sign-on through Okta.",Grace Lin,Summit Facilities Group,2026-12-09,Sales call,340000,Enterprise,Enterprise,Blocking expansion to 200 seats,FB-1004
+"When an address has a suite number, the map pin lands on the wrong building.",Luis Ortega,Evergreen Pest Control,2026-12-12,In-app feedback,172000,Mid-market,Pro,,FB-1005

@@ -5,7 +5,7 @@ import { call } from "../call";
 import { WorkspaceContext, useWorkspace } from "./workspace";
 import { DetailTabs } from "./detail-tabs";
 import { formatDate, plural } from "./format";
-import { Btn, PageHeader, Segmented, notify, panel } from "./ui";
+import { Btn, PageHeader, Segmented, notify, openUrl, panel, sampleCsvUrl } from "./ui";
 
 // Settings, and the pieces the Get started setup shares with it: where customer feedback comes from, which
 // Jira projects hold the work, and sample data. These forms also run on the Get started page, outside the
@@ -144,7 +144,8 @@ export function FeedbackSourcesForm({ onSaved }: { onSaved?: () => void }) {
 
       {source === "spreadsheet" ? (
         <Card title="Feedback in a spreadsheet or another tool">
-          <Text>Export it as a CSV with one piece of feedback per row, then import it.</Text>
+          <Text>Save it as a CSV with one piece of feedback per row. It needs three columns: Feedback, Customer name and Company. Date, ARR, Segment and the rest are optional.</Text>
+          <Inline><Btn iconBefore="download" onClick={() => openUrl(sampleCsvUrl)}>Download a sample CSV</Btn></Inline>
           {workspace
             ? <Inline><Btn appearance="primary" iconBefore="upload" onClick={() => workspace.navigate("feedback")}>Go to Customer Feedback to import</Btn></Inline>
             : <Text color="color.text.subtle">After setup, open Customer Feedback and choose Import CSV.</Text>}

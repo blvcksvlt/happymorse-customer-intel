@@ -4,7 +4,7 @@ import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Btn, Cell, DataTable, Details, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, TwoColumn, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Details, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, TwoColumn, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, sampleCsvUrl, searchBox } from "./ui";
 
 const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
 const mappingLabel = xcss({ width: "200px" });
@@ -202,6 +202,12 @@ function CsvImport({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
       <ModalBody>
         <Stack space="space.150">
           <FilePicker label="CSV file" description={fileName ? `${fileName} · ${plural(file?.rows.length ?? 0, "row")} found` : "The first row must contain column names."} onChange={(files) => { void load(files); }} />
+          {file ? null : (
+            <Inline space="space.100" alignBlock="center">
+              <Text size="small" color="color.text.subtle">Not sure how to format it?</Text>
+              <Btn appearance="subtle" spacing="compact" iconBefore="download" onClick={() => openUrl(sampleCsvUrl)}>Download a sample CSV</Btn>
+            </Inline>
+          )}
           {file ? (
             <Stack space="space.100">
               <Heading size="xsmall">Map your columns</Heading>
