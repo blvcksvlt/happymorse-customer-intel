@@ -1,0 +1,31 @@
+Feedback,Customer name,Company,Date,Source,ARR,Segment,Plan,Notes,ID
+Overall happy with the rollout. Biggest ask from dispatch is speed: the board gets sluggish when all regions are loaded.,Rachel Adams,Crestline Facility Services,2026-09-23,QBR,420000,Enterprise,Enterprise,Q3 business review,FB-101
+Asked whether Fieldline can create the yearly cleaning visit automatically when we sell a maintenance plan.,Laura Chen,Pinecrest Solar,2026-09-30,Sales call,72000,Mid-market,Professional,Upsell conversation,FB-102
+9/10. Easy for the techs to learn. Would love a simple monthly report I can send to my business partner.,Tom Walsh,Metro Pest Solutions,2026-10-01,NPS survey,54000,Mid-market,Professional,NPS Q4,FB-103
+8/10. Does what we need. Repeating visits would save me hours every month.,Grace Kim,Lakeside Pool Care,2026-10-03,NPS survey,7200,SMB,Starter,NPS Q4,FB-104
+6/10. The QuickBooks sync has given us real headaches this month with doubled invoices.,Mike Romero,Oakridge Appliance Repair,2026-10-04,NPS survey,9600,SMB,Starter,NPS Q4,FB-105
+Ops team mentioned technicians lose work in plant rooms with no signal. Asked if offline is coming.,Daniel Osei,Harborview Property Maintenance,2026-10-08,CSM check-in,310000,Enterprise,Enterprise,Monthly check-in,FB-106
+Rolling out region by region. IT asked if we support Azure AD sign-in; they'd prefer not to manage passwords.,Priya Nair,Summit Elevator Co.,2026-10-15,Onboarding call,265000,Enterprise,Enterprise,Region 2 onboarding,FB-107
+7/10. Good app. Photo uploads are unreliable on site and that's a problem for compliance paperwork.,Carlos Diaz,Redline Electrical,2026-10-16,NPS survey,18000,SMB,Starter,NPS Q4,FB-108
+Inspectors waste time getting into buildings. Would like access codes and contact instructions stored per site.,Sofia Martinez,Ironclad Fire Protection,2026-10-22,QBR,88000,Mid-market,Professional,Q3 business review,FB-109
+5/10. Offline is the big one. We work under houses all day.,Nina Patel,Clearflow Plumbing,2026-10-24,NPS survey,14400,SMB,Starter,NPS Q4,FB-110
+Asked for a way to see which jobs still haven't synced from the phones at the end of the day.,Marcus Bell,Brightwater HVAC Group,2026-10-29,CSM check-in,96000,Mid-market,Professional,Monthly check-in,FB-111
+8/10. Simple and quick. Would like the invoice PDF to show our logo bigger.,Ben Fischer,Granite Garage Doors,2026-11-02,NPS survey,12000,SMB,Starter,NPS Q4,FB-112
+Security questionnaire: SSO (SAML/Okta) is marked as required for tools with more than 500 users. Currently a gap.,James Whitfield,Crestline Facility Services,2026-11-05,Security review,420000,Enterprise,Enterprise,Vendor security review,FB-113
+Very positive about the checklists. Asked about an export of all jobs per customer for their annual pest reports.,Tom Walsh,Metro Pest Solutions,2026-11-10,CSM check-in,54000,Mid-market,Professional,Monthly check-in,FB-114
+Raised offline mode and single sign-on as the two things holding back wider adoption. Otherwise satisfied.,Daniel Osei,Harborview Property Maintenance,2026-11-13,QBR,310000,Enterprise,Enterprise,Q4 business review,FB-115
+"Tech arrived at a solar farm and couldn't get through the gate. Code was in the CRM, not on the job.",Laura Chen,Pinecrest Solar,2026-11-16,Support chat,72000,Mid-market,Professional,Chat transcript summary,FB-116
+Happy with dispatch features. Board is slowing down as more regions are added. Asked about Azure AD timeline again.,Priya Nair,Summit Elevator Co.,2026-11-19,QBR,265000,Enterprise,Enterprise,Q4 business review,FB-117
+Confirmed the QuickBooks fix helped for normal edits. Mentioned split invoices still look odd but wasn't sure.,Mike Romero,Oakridge Appliance Repair,2026-11-24,CSM check-in,9600,SMB,Starter,Follow-up after fix,FB-118
+Asked about upgrading to Professional if recurring jobs are included.,Grace Kim,Lakeside Pool Care,2026-11-27,Sales call,7200,SMB,Starter,Upgrade enquiry,FB-119
+Our inspectors still call the office for alarm codes. Any update on site notes?,Sofia Martinez,Ironclad Fire Protection,2026-12-01,Email,88000,Mid-market,Professional,Email to CSM,FB-120
+6/10. App freezes on rooftops with no signal. Gate and loading dock instructions are always missing.,Marcus Bell,Brightwater HVAC Group,2026-12-03,NPS survey,96000,Mid-market,Professional,NPS Q1,FB-121
+7/10. Better lately. Lost photos are still the main frustration.,Carlos Diaz,Redline Electrical,2026-12-04,NPS survey,18000,SMB,Starter,NPS Q1,FB-122
+"Two concerns for renewal planning: dispatch board performance at our size, and SSO for our security team. Wants a plan from us in January.",Rachel Adams,Crestline Facility Services,2026-12-07,Exec call,420000,Enterprise,Enterprise,Exec sponsor call,FB-123
+7/10. We need a proper place for gate codes. Half our customers are in gated communities.,Ben Fischer,Granite Garage Doors,2026-12-08,NPS survey,12000,SMB,Starter,NPS Q1,FB-124
+Still creating ~120 cleaning jobs a month by hand. Asked again about repeating jobs.,Laura Chen,Pinecrest Solar,2026-12-10,CSM check-in,72000,Mid-market,Professional,Monthly check-in,FB-125
+4/10. Lost another job under a house this week. Considering other apps.,Nina Patel,Clearflow Plumbing,2026-12-12,NPS survey,14400,SMB,Starter,NPS Q1,FB-126
+9/10. Love the route view. Site notes that show every visit would make it perfect.,Tom Walsh,Metro Pest Solutions,2026-12-14,NPS survey,54000,Mid-market,Professional,NPS Q1,FB-127
+Forwarding our security team's note: Okta single sign-on is now required for all vendors by Q2.,Daniel Osei,Harborview Property Maintenance,2026-12-16,Email,310000,Enterprise,Enterprise,Email to CSM,FB-128
+Confirming the March renewal depends on Microsoft sign-in for the remaining three regions.,Priya Nair,Summit Elevator Co.,2026-12-17,Email,265000,Enterprise,Enterprise,Email to account executive,FB-129
+8/10. Route view is great. Still wish the app worked without reception.,Grace Kim,Lakeside Pool Care,2026-12-18,NPS survey,7200,SMB,Starter,NPS Q1,FB-130

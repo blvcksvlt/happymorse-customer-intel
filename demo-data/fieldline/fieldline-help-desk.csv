@@ -1,0 +1,117 @@
+Summary,Description,Created
+How do I add a new technician?,"Company: Metro Pest Solutions
+Customer: Tom Walsh
+
+Hi, we hired two new techs starting Monday. Where do I add them so they can log in to the app? Thanks",2026-09-25 09:12
+Technician lost a whole job's notes,"Company: Harborview Property Maintenance
+Customer: Daniel Osei
+
+One of our techs finished a boiler service in a basement plant room, filled in the checklist and took photos. When he came back upstairs the job was blank again. He had to redo it from memory. Is there a way to recover it?",2026-09-29 16:40
+Duplicate invoices showing in QuickBooks,"Company: Clearflow Plumbing
+Customer: Nina Patel
+
+We're seeing two invoices in QuickBooks for the same job. It seems to happen when we change something on the job after it's marked complete. Our accountant is not happy.",2026-10-02 11:05
+Can we connect Fieldline to Okta?,"Company: Crestline Facility Services
+Customer: James Whitfield
+
+Our IT team wants all our tools behind Okta. Is single sign-on supported, and if so where do we set it up?",2026-10-06 10:20
+Change the card on file,"Company: Oakridge Appliance Repair
+Customer: Mike Romero
+
+Our company card expired. How do I update the payment method for our subscription?",2026-10-09 14:55
+App doesn't save when there's no reception,"Company: Clearflow Plumbing
+Customer: Nina Patel
+
+Our guys work under houses and in crawl spaces a lot. If there's no reception the app just spins and sometimes the job doesn't save. Is there an offline mode?",2026-10-14 08:30
+Invoice sent to QuickBooks twice,"Company: Oakridge Appliance Repair
+Customer: Mike Romero
+
+Customer got charged twice because the invoice went to QuickBooks twice. I edited the parts list after the job was done. Can you check?",2026-10-20 13:10
+Can I make a job repeat every month?,"Company: Lakeside Pool Care
+Customer: Grace Kim
+
+We service pools on a monthly schedule. At the moment I create every visit by hand. Is there a way to set a job to repeat?",2026-10-27 17:45
+Photos disappeared after completing job,"Company: Redline Electrical
+Customer: Carlos Diaz
+
+My electrician took 6 photos of a panel upgrade, completed the job in a car park with bad signal and now the photos are gone. We need those for the certificate.",2026-11-03 07:55
+QuickBooks duplicates,"Company: Redline Electrical
+Customer: Carlos Diaz
+
+Every time I correct a completed job I get a second invoice in QuickBooks. Is this a known problem?",2026-11-06 12:25
+Where do we put building access info?,"Company: Ironclad Fire Protection
+Customer: Sofia Martinez
+
+Our inspectors keep calling the office for alarm panel codes and where the keys are kept. Where can we store that so it shows on the job?",2026-11-12 15:30
+Dispatch board very slow,"Company: Crestline Facility Services
+Customer: Rachel Adams
+
+The dispatch board took almost 30 seconds to load this morning and froze twice. Our dispatchers couldn't assign jobs until 8:30. This is happening every Monday.",2026-11-17 08:05
+Password reset email not arriving,"Company: Redline Electrical
+Customer: Carlos Diaz
+
+One of my techs requested a password reset 3 times and never got the email. Checked spam too.",2026-11-21 10:40
+Offline mode?,"Company: Brightwater HVAC Group
+Customer: Marcus Bell
+
+Is there any way for the app to work offline? Rooftop units on commercial buildings often have no signal and the app freezes when techs try to close out the job.",2026-11-25 13:15
+Recurring maintenance visits,"Company: Pinecrest Solar
+Customer: Laura Chen
+
+Do you support recurring jobs? We need yearly cleaning visits for every system we install and we're doing it with a spreadsheet right now.",2026-11-30 11:00
+Still getting duplicate invoices,"Company: Oakridge Appliance Repair
+Customer: Mike Romero
+
+I saw the release note saying the QuickBooks duplicate issue was fixed, but it's still happening for us when we split a job into two invoices. Two again this week.",2026-12-01 09:35
+Single sign-on needed for security audit,"Company: Crestline Facility Services
+Customer: James Whitfield
+
+Following up on my October question. Our security audit found Fieldline is one of three tools not using company sign-in. We need SSO with Okta, or a timeline, by end of January.",2026-12-02 16:10
+Gate codes for solar farms,"Company: Pinecrest Solar
+Customer: Laura Chen
+
+Our techs get to fenced solar sites and don't have the gate code. It's in the customer record but not on the job itself. Can it show on the job?",2026-12-04 10:50
+November invoice as PDF,"Company: Granite Garage Doors
+Customer: Ben Fischer
+
+Hi, can you send our Fieldline invoice for November as a PDF? Our bookkeeper needs it.",2026-12-05 15:05
+Lost work again with no signal - this is serious,"Company: Harborview Property Maintenance
+Customer: Daniel Osei
+
+Second time this quarter a technician has lost a completed job because there was no signal. This one included the customer's signature for a warranty repair. We need a real fix, not a workaround.",2026-12-08 07:40
+Techs don't know how to get into sites,"Company: Metro Pest Solutions
+Customer: Tom Walsh
+
+Can we add notes like 'key under the mat' or 'call before arriving' to a customer address so the tech sees it every time? Right now it's in the job description and gets missed.",2026-12-09 12:30
+SSO with Okta,"Company: Harborview Property Maintenance
+Customer: Daniel Osei
+
+Our security team is asking again about single sign-on with Okta. Is this on the roadmap?",2026-12-10 14:45
+Dispatch board slow to load,"Company: Summit Elevator Co.
+Customer: Priya Nair
+
+Since we added the North region the dispatch board is slow, about 15 seconds each time we switch weeks.",2026-12-11 09:20
+Access instructions on the job,"Company: Granite Garage Doors
+Customer: Ben Fischer
+
+Most of our jobs are at gated communities. Is there a field for the gate code that the tech sees on the job? We keep phoning customers from the driveway.",2026-12-12 13:55
+Duplicate invoice in QuickBooks,"Company: Granite Garage Doors
+Customer: Ben Fischer
+
+Got a duplicate invoice in QuickBooks today after editing a finished job. I thought this was fixed?",2026-12-14 10:25
+Microsoft sign-in for technicians,"Company: Summit Elevator Co.
+Customer: Priya Nair
+
+Can technicians log in with their Microsoft work accounts instead of a separate password? We're rolling out to 3 more regions and IT won't approve more passwords.",2026-12-16 11:45
+Job didn't save at a customer's backyard,"Company: Lakeside Pool Care
+Customer: Grace Kim
+
+No reception at a client's place and the job didn't save. I had to type it all again in the van.",2026-12-17 08:15
+Site access details missing again,"Company: Brightwater HVAC Group
+Customer: Marcus Bell
+
+Tech waited 25 minutes outside a hospital loading dock because nobody told him he needed to sign in at security first. We need a place for site instructions on the job.",2026-12-18 16:30
+Thank you for the route view,"Company: Lakeside Pool Care
+Customer: Grace Kim
+
+Just wanted to say the new route view is saving me about an hour a day. Great update!",2026-12-19 12:00
