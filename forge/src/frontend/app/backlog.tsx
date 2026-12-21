@@ -4,7 +4,7 @@ import type { ProductContextItemView } from "../../shared/contracts";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Details, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, TwoColumn, WorkspaceStatusNotice, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
 type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt: string | null };
 
@@ -88,35 +88,45 @@ function WorkDetail({ item }: { item: ProductContextItemView }) {
   const linked = snapshot.feedback.filter((feedback) => feedback.matchedContext.some((context) => context.id === item.id));
   const problems = snapshot.opportunities.filter((problem) => problem.linkedWork?.id === item.id || problem.relatedContext.some((context) => context.id === item.id));
   const issueKey = item.demand.identifier ?? item.externalId ?? "";
-  return (
-    <Stack space="space.300">
-      <PageHeader
-        back={{ label: "Back to Product Backlog", onClick: () => navigate("backlog") }}
-        meta={<><Lozenge>{typeLabel(item.type)}</Lozenge><Lozenge>{item.status}</Lozenge></>}
-        title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
-        actions={issueKey || item.url ? <Btn iconBefore="shortcut" onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>Open in Jira</Btn> : null}
-      />
-      <Section title="Customer demand">
-        <Facts items={[
-          { label: "Customer reports", value: String(item.feedbackCount) },
-          { label: "Companies", value: String(item.demand.accountCount) },
-          { label: "ARR asking", value: formatMoney(item.demand.totalArr, item.demand.currency) },
-          { label: "Last report", value: formatAgo(item.demand.lastEvidenceAt) },
-        ]} />
-      </Section>
+  const main = (
+    <>
       {item.description ? <Section title="Description"><Text>{shorten(item.description, 800)}</Text></Section> : null}
-      {problems.length > 0 ? (
-        <Section title="Customer problems behind it">
-          <Stack space="space.100">
-            {problems.map((problem) => <Inline key={problem.id} space="space.100" alignBlock="center"><TitleLink onClick={() => navigate("inbox", problem.id)}>{problem.title}</TitleLink><StatusLozenge status={problem.status} /></Inline>)}
-          </Stack>
-        </Section>
-      ) : null}
       <Section title="What customers said" description={item.source === "jira" && linked.length > 0 ? "Everyone working on the issue sees these in its Customer evidence panel in Jira." : undefined}>
         {linked.length === 0 ? <Text color="color.text.subtle">No customer reports are linked to this work yet.</Text> : null}
         {linked.slice(0, 10).map((feedback) => <Quote key={feedback.id} text={shorten(feedback.feedbackText, 400)} who={`${feedback.customerName} · ${feedback.company} · ${formatDate(feedback.occurredAt)}`} />)}
         {linked.length > 10 ? <Text color="color.text.subtle">{`And ${linked.length - 10} more.`}</Text> : null}
       </Section>
+    </>
+  );
+  const side = (
+    <>
+      <Details rows={[
+        { label: "Type", value: typeLabel(item.type) },
+        { label: "Status", value: <Lozenge>{item.status}</Lozenge> },
+        { label: "Jira", value: issueKey || item.url ? <TitleLink onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>{issueKey || "Open"}</TitleLink> : null },
+      ]} />
+      <Details title="Customer demand" rows={[
+        { label: "Reports", value: String(item.feedbackCount) },
+        { label: "Companies", value: String(item.demand.accountCount) },
+        { label: "ARR asking", value: formatMoney(item.demand.totalArr, item.demand.currency) || "–" },
+        { label: "Last report", value: formatAgo(item.demand.lastEvidenceAt) || "–" },
+      ]} />
+      {problems.length > 0 ? (
+        <Details title="Customer problems" rows={problems.map((problem, index) => ({
+          label: index === 0 ? "Behind it" : "",
+          value: <Stack space="space.050"><TitleLink onClick={() => navigate("inbox", problem.id)}>{problem.title}</TitleLink><StatusLozenge status={problem.status} /></Stack>,
+        }))} />
+      ) : null}
+    </>
+  );
+  return (
+    <Stack space="space.400">
+      <PageHeader
+        back={{ label: "Back to Product Backlog", onClick: () => navigate("backlog") }}
+        title={`${item.demand.identifier ? `${item.demand.identifier} ` : ""}${item.title}`}
+        actions={issueKey || item.url ? <Btn iconBefore="shortcut" onClick={() => { if (issueKey) openIssue(issueKey, item.url); else openUrl(item.url!); }}>Open in Jira</Btn> : null}
+      />
+      <TwoColumn main={main} side={side} />
     </Stack>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import ForgeReconciler, { Box, Button, EmptyState, Inline, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import ForgeReconciler, { Box, Button, EmptyState, Inline, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
 import { call } from "../call";
 import type { WorkspaceSnapshot } from "../../shared/contracts";
 import { WorkspaceContext, callMaybeJob, sections, useRoute, type ActingUser, type Request, type Workspace } from "./workspace";
@@ -19,6 +19,7 @@ import { Btn, NoticeBar } from "./ui";
 // service does the analysis; this page shows it and acts on it.
 
 const page = xcss({ paddingBlock: "space.300", paddingInline: "space.400", maxWidth: "1280px" });
+const loading = xcss({ paddingBlock: "space.1000" });
 
 type Loaded = { snapshot: WorkspaceSnapshot; siteUrl: string; user: ActingUser };
 
@@ -60,10 +61,12 @@ function App() {
   if (!loaded) {
     return (
       <Box xcss={page}>
-        <Stack space="space.150">
-          <Text>{`Loading ${sections.find((section) => section.route === route)?.label ?? "Happy Morse"}…`}</Text>
-          <ProgressBar isIndeterminate ariaLabel="Loading Happy Morse" />
-        </Stack>
+        <Box xcss={loading}>
+          <Stack space="space.150" alignInline="center">
+            <Spinner size="large" label="Loading" />
+            <Text color="color.text.subtle">{`Loading ${sections.find((section) => section.route === route)?.label ?? "Happy Morse"}…`}</Text>
+          </Stack>
+        </Box>
       </Box>
     );
   }

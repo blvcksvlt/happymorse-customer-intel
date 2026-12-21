@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { Box, Button, ButtonGroup, EmptyState, FilePicker, Heading, Inline, Label, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
+import { Box, Button, ButtonGroup, EmptyState, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, Select, Stack, Text, TextArea, Textfield, xcss } from "@forge/react";
 import type { FeedbackView } from "../../shared/contracts";
 import { useWorkspace } from "./workspace";
 import { type CsvFile, type FeedbackField, type Mapping, csvFields, decodeFileData, feedbackInputs, guessMapping, mappingProblem, readCsv } from "./csv-mapping";
 import { formatDate, formatMoney, plainLabel, plural, shorten } from "./format";
-import { Btn, Cell, DataTable, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
+import { Btn, Cell, DataTable, Details, Facts, PageHeader, Quote, Section, TitleLink, Toolbar, TwoColumn, WorkspaceStatusNotice, filterBox, notify, openUrl, panel, searchBox } from "./ui";
 
 const tabRow = xcss({ paddingInline: "space.300", paddingBlockEnd: "space.150" });
 const mappingLabel = xcss({ width: "200px" });
@@ -40,8 +40,89 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
   }
   const link = sourceUrl(item);
   const problems = snapshot.opportunities.filter((problem) => problem.id !== item.opportunity?.id).map((problem) => ({ label: problem.title, value: problem.id }));
+  const analysis = item.analysis;
+  const main = (
+    <>
+      <Section title="What they said">
+        <Quote text={item.feedbackText} who={`${item.customerName}, ${item.company}`} />
+      </Section>
+      {analysis ? (
+        <Section title="What Happy Morse understood" description={analysis.pmExplanation}>
+          <Stack space="space.200">
+            <Stack space="space.050"><Text size="small" weight="medium" color="color.text.subtle">Underlying problem</Text><Text>{analysis.underlyingProblem}</Text></Stack>
+            <Stack space="space.050"><Text size="small" weight="medium" color="color.text.subtle">What they want</Text><Text>{analysis.requestedOutcome}</Text></Stack>
+          </Stack>
+        </Section>
+      ) : (
+        <SectionMessage appearance={item.analysisStatus === "failed" ? "warning" : "information"} title={item.analysisStatus === "failed" ? "Happy Morse couldn’t read this report" : item.analysisStatus === "cancelled" ? "Reading was stopped" : "Happy Morse is reading this report"}>
+          <Stack space="space.100">
+            <Text>{item.analysisError || "It will be filed under a customer problem or a work item when it’s done."}</Text>
+            {["failed", "cancelled"].includes(item.analysisStatus) ? <Inline><Btn isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Reading again."); }}>{busy === "retry" ? "Restarting…" : "Try again"}</Btn></Inline> : null}
+          </Stack>
+        </SectionMessage>
+      )}
+      {item.relevantMemory.length > 0 ? (
+        <Section title="Earlier decisions on this">
+          <Stack space="space.150">
+            {item.relevantMemory.map((memory) => (
+              <Stack key={memory.id} space="space.050">
+                <Inline space="space.100" alignBlock="center"><Lozenge>{plainLabel(memory.decision)}</Lozenge><Text weight="medium">{memory.opportunityTitle}</Text><Text size="small" color="color.text.subtle">{formatDate(memory.createdAt)}</Text></Inline>
+                {memory.rationale ? <Text color="color.text.subtle">{memory.rationale}</Text> : null}
+              </Stack>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+    </>
+  );
+  const filed = (
+    <Stack space="space.100">
+      {item.opportunity ? <TitleLink onClick={() => navigate("inbox", item.opportunity!.id)}>{item.opportunity.title}</TitleLink> : null}
+      {item.matchedContext.map((context) => (
+        <TitleLink key={context.id} onClick={() => navigate("backlog", context.id)}>{`${context.identifier ? `${context.identifier} ` : ""}${context.title}`}</TitleLink>
+      ))}
+      {!item.opportunity && item.matchedContext.length === 0 ? <Text color="color.text.subtle">Not filed yet</Text> : null}
+    </Stack>
+  );
+  const side = (
+    <>
+      <Details rows={[
+        { label: "Customer", value: item.customerName },
+        { label: "Company", value: item.company },
+        { label: "ARR", value: item.account?.arr ? formatMoney(item.account.arr, item.account.currency) : item.customerValue || "Not provided" },
+        { label: "Segment", value: item.account?.segment ?? "" },
+        { label: "Plan", value: item.account?.plan ?? "" },
+        { label: "Received", value: formatDate(item.occurredAt) },
+        { label: "Source", value: sourceLabel(item.source) },
+      ]} />
+      {analysis ? (
+        <Details title="Analysis" rows={[
+          { label: "Type", value: plainLabel(analysis.feedbackType) },
+          { label: "Severity", value: plainLabel(analysis.severity) },
+          { label: "Urgency", value: plainLabel(analysis.urgency) },
+          { label: "Sentiment", value: plainLabel(analysis.sentiment) },
+          { label: "Product area", value: analysis.productArea },
+        ]} />
+      ) : null}
+      <Details title="Filed under" rows={[{ label: "Filed under", value: filed }].map((row) => ({ ...row, label: item.opportunity ? "Problem" : "Work" }))}
+        footer={user.admin && problems.length > 0 ? (
+          <Stack space="space.100">
+            <Select options={problems} placeholder="Move to another problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} />
+            <Inline><Btn isDisabled={!target || Boolean(busy)} onClick={() => { void run("move", { action: "move-feedback", feedbackIds: [item.id], fromOpportunityId: item.opportunity?.id ?? null, to: { type: "opportunity", id: target } }, "Moved."); }}>{busy === "move" ? "Moving…" : "Move"}</Btn></Inline>
+          </Stack>
+        ) : null} />
+      {user.admin ? (
+        <Inline>
+          <Btn appearance="subtle" iconBefore="trash" isDisabled={Boolean(busy)} onClick={async () => {
+            await run("delete", { action: "delete-feedback", feedbackId: item.id }, "Report deleted.");
+            navigate("feedback");
+          }}>Delete report</Btn>
+        </Inline>
+      ) : null}
+    </>
+  );
   return (
-    <Stack space="space.300">
+    <Stack space="space.400">
       <PageHeader
         back={{ label: "Back to Customer Feedback", onClick: () => navigate("feedback") }}
         meta={<><Lozenge>{sourceLabel(item.source)}</Lozenge>{statusLozenge(item)}</>}
@@ -49,62 +130,7 @@ function FeedbackDetail({ item }: { item: FeedbackView }) {
         description={`Received ${formatDate(item.occurredAt)}`}
         actions={link ? <Btn iconBefore="shortcut" onClick={() => openUrl(link)}>Open in Jira</Btn> : null}
       />
-      <Section title="What they said">
-        <Quote text={item.feedbackText} who={`${item.customerName} · ${item.company}`} />
-        <Facts items={[
-          { label: "ARR", value: item.account?.arr ? formatMoney(item.account.arr, item.account.currency) : item.customerValue || "Not provided" },
-          { label: "Segment", value: item.account?.segment ?? "" },
-          { label: "Plan", value: item.account?.plan ?? "" },
-        ]} />
-      </Section>
-      {item.analysis ? (
-        <Section title="What Happy Morse understood">
-          <Text>{item.analysis.pmExplanation}</Text>
-          <Facts items={[
-            { label: "Type", value: plainLabel(item.analysis.feedbackType) },
-            { label: "Severity", value: plainLabel(item.analysis.severity) },
-            { label: "Urgency", value: plainLabel(item.analysis.urgency) },
-            { label: "Sentiment", value: plainLabel(item.analysis.sentiment) },
-            { label: "Product area", value: item.analysis.productArea },
-          ]} />
-          <Stack space="space.050"><Text size="small" color="color.text.subtle">Underlying problem</Text><Text>{item.analysis.underlyingProblem}</Text></Stack>
-          <Stack space="space.050"><Text size="small" color="color.text.subtle">What they want</Text><Text>{item.analysis.requestedOutcome}</Text></Stack>
-        </Section>
-      ) : (
-        <Section title={item.analysisStatus === "failed" ? "Happy Morse couldn’t read this report" : item.analysisStatus === "cancelled" ? "Reading was stopped" : "Happy Morse is reading this report"}
-          actions={["failed", "cancelled"].includes(item.analysisStatus) ? <Btn isDisabled={Boolean(busy)} onClick={() => { void run("retry", { action: "reanalyze-feedback", feedbackId: item.id }, "Reading again."); }}>{busy === "retry" ? "Restarting…" : "Try again"}</Btn> : null}>
-          <Text color="color.text.subtle">{item.analysisError || "It will be filed under a customer problem or a work item when it’s done."}</Text>
-        </Section>
-      )}
-      <Section title="Filed under">
-        {item.opportunity ? <Inline space="space.100" alignBlock="center"><Text color="color.text.subtle">Customer problem</Text><TitleLink onClick={() => navigate("inbox", item.opportunity!.id)}>{item.opportunity.title}</TitleLink></Inline> : null}
-        {item.matchedContext.map((context) => (
-          <Inline key={context.id} space="space.100" alignBlock="center">
-            <Text color="color.text.subtle">Jira work</Text>
-            <TitleLink onClick={() => navigate("backlog", context.id)}>{`${context.identifier ? `${context.identifier} ` : ""}${context.title}`}</TitleLink>
-          </Inline>
-        ))}
-        {!item.opportunity && item.matchedContext.length === 0 ? <Text color="color.text.subtle">Not filed under a problem or work item yet.</Text> : null}
-        {user.admin && problems.length > 0 ? (
-          <Inline space="space.100" alignBlock="center">
-            <Box xcss={searchBox}><Select options={problems} placeholder="Move to a customer problem" onChange={(value: { value: string } | null) => setTarget(value?.value ?? "")} /></Box>
-            <Btn isDisabled={!target || Boolean(busy)} onClick={() => { void run("move", { action: "move-feedback", feedbackIds: [item.id], fromOpportunityId: item.opportunity?.id ?? null, to: { type: "opportunity", id: target } }, "Moved."); }}>Move</Btn>
-          </Inline>
-        ) : null}
-      </Section>
-      {item.relevantMemory.length > 0 ? (
-        <Section title="Earlier decisions on this">
-          {item.relevantMemory.map((memory) => <Text key={memory.id}>{`${plainLabel(memory.decision)}: ${memory.opportunityTitle} (${formatDate(memory.createdAt)}). ${memory.rationale}`}</Text>)}
-        </Section>
-      ) : null}
-      {user.admin ? (
-        <Inline>
-          <Btn appearance="danger" isDisabled={Boolean(busy)} onClick={async () => {
-            await run("delete", { action: "delete-feedback", feedbackId: item.id }, "Report deleted.");
-            navigate("feedback");
-          }}>Delete report</Btn>
-        </Inline>
-      ) : null}
+      <TwoColumn main={main} side={side} />
     </Stack>
   );
 }

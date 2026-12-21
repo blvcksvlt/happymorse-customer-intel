@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Heading, Icon, Inline, Lozenge, Pressable, ProgressBar, SectionMessage, Stack, Text, xcss } from "@forge/react";
+import { Box, Button, ButtonGroup, Heading, Inline, Lozenge, Pressable, ProgressBar, SectionMessage, Spinner, Stack, Text, xcss } from "@forge/react";
 import { showFlag, router } from "@forge/bridge";
 import type { WorkflowAction, WorkspaceSnapshot } from "../../shared/contracts";
 import type { Request } from "./workspace";
@@ -7,39 +7,36 @@ import { formatDate } from "./format";
 
 // Pieces every Happy Morse page in Jira uses. Atlassian components only.
 
-// One look for every page, so the same thing always looks the same:
-//   - Page title: Heading large. Section title: Heading small. Labels: Text small, subtle.
-//   - Every block of content is a card: a tinted title bar over a white body. Tables have a tinted
-//     header row and a line under every row.
-//   - Color always means the same thing:
-//       blue   = needs you, and the one main action on a page (primary buttons, "Decide" cards)
-//       purple = Happy Morse does it for you (AI drafting, asking Happy Morse)
-//       green  = committed or done, yellow = not now or waiting, grey = neutral, red = failed or removes something
-//   - Back is always a button at the top left of a detail page, named after where it goes.
-export const panel = xcss({ padding: "space.300", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised" });
+// One look for every page, close to Jira's own issue and list views, so the app feels native:
+//   - Page title: Heading large, with one subtle line under it. Detail pages start with a quiet
+//     "← Back to …" link above the title instead of a big button.
+//   - Sections are open: a small heading, an optional subtle line, and the content, separated by
+//     whitespace rather than boxes. Only callouts get a soft tinted background, never a shadow.
+//   - Tables are open lists: subtle column labels over a line, a line under every row, a hover tint.
+//   - Buttons are Atlassian's own: one primary action per view, default for everything else,
+//     subtle for Cancel, Dismiss and Show more. Purple only for things Happy Morse does for you.
+//   - Color always means the same thing: blue = needs you, purple = Happy Morse, green = committed or
+//     done, yellow = not now or waiting, grey = neutral, red = failed or removes something.
+export const panel = xcss({ padding: "space.250", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface" });
 export const subtlePanel = xcss({ padding: "space.200", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.sunken" });
 export const quoteBox = xcss({
-  paddingBlock: "space.100", paddingInline: "space.200", borderRadius: "border.radius.100", backgroundColor: "elevation.surface.sunken",
-  borderLeftWidth: "3px", borderLeftStyle: "solid", borderLeftColor: "color.border.bold",
+  paddingBlock: "space.100", paddingInline: "space.200",
+  borderLeftWidth: "border.width.indicator", borderLeftStyle: "solid", borderLeftColor: "color.border.discovery",
 });
 export const searchBox = xcss({ width: "320px" });
 export const filterBox = xcss({ width: "220px" });
 
 export type Tone = "neutral" | "decide" | "happyMorse";
-const card = {
-  neutral: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
-  decide: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.information", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
-  happyMorse: xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border.discovery", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", overflow: "hidden" }),
+// Open sections; only the tinted tones sit on a soft background, to mark a callout.
+const sectionBox = {
+  neutral: xcss({ width: "100%" }),
+  decide: xcss({ width: "100%", padding: "space.250", borderRadius: "border.radius.300", backgroundColor: "color.background.accent.blue.subtlest" }),
+  happyMorse: xcss({ width: "100%", padding: "space.250", borderRadius: "border.radius.300", backgroundColor: "color.background.accent.purple.subtlest" }),
 };
-const cardHeader = {
-  neutral: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "elevation.surface.sunken", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border" }),
-  decide: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "color.background.information", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border.information" }),
-  happyMorse: xcss({ paddingBlock: "space.150", paddingInline: "space.300", backgroundColor: "color.background.discovery", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border.discovery" }),
-};
-const cardBody = xcss({ padding: "space.300" });
 const titleLink = xcss({
-  padding: "space.0", backgroundColor: "color.background.neutral.subtle", textAlign: "left",
+  padding: "space.0", backgroundColor: "color.background.neutral.subtle", textAlign: "left", borderRadius: "border.radius.050",
   ":hover": { textDecoration: "underline" },
+  ":focus-visible": { outlineWidth: "border.width.focused", outlineStyle: "solid", outlineColor: "color.border.focused" },
 });
 
 // Confirmations show in a bar at the top center of the page, where the eye already is, not in Jira's
@@ -138,57 +135,91 @@ export function openIssue(issueKey: string, url?: string | null) {
     .catch(() => notify(`${issueKey} couldn’t be opened.`, { tone: "error" }));
 }
 
-/** The top of every page: an obvious Back button on detail pages, the title, one line of context, and the page's actions. */
+/** The top of every page: a quiet Back link on detail pages, the title, one line of context, and the page's actions. */
 export function PageHeader({ title, description, back, meta, actions }: {
   title: string; description?: React.ReactNode; back?: { label: string; onClick: () => void }; meta?: React.ReactNode; actions?: React.ReactNode;
 }) {
-  // Detail pages: Back on the left and the page's buttons on the right, on one row above the title.
-  if (back) {
-    return (
-      <Stack space="space.200">
-        <Inline spread="space-between" alignBlock="center" space="space.200">
-          <Btn iconBefore="arrow-left" onClick={back.onClick}>{back.label}</Btn>
-          {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
-        </Inline>
+  return (
+    <Stack space="space.150">
+      {back ? <Inline><Button appearance="subtle" spacing="compact" iconBefore="arrow-left" onClick={back.onClick}>{back.label}</Button></Inline> : null}
+      <Inline spread="space-between" alignBlock="start" space="space.300">
         <Stack space="space.100">
           {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
           <Heading size="large">{title}</Heading>
           {typeof description === "string" ? <Text color="color.text.subtle">{description}</Text> : description ?? null}
         </Stack>
-      </Stack>
-    );
-  }
-  return (
-    <Inline spread="space-between" alignBlock="start" space="space.300">
-      <Stack space="space.100">
-        {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
-        <Heading size="large">{title}</Heading>
-        {typeof description === "string" ? <Text color="color.text.subtle">{description}</Text> : description ?? null}
-      </Stack>
-      {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
-    </Inline>
+        {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
+      </Inline>
+    </Stack>
   );
 }
 
-/** A titled card. Every page is built from these, in reading order. The tone colors the title bar (see the rules above). */
+/** A titled section. Pages are built from these, in reading order, separated by whitespace. The tone tints callouts (see the rules above). */
 export function Section({ title, description, actions, tone = "neutral", children }: { title?: string; description?: string; actions?: React.ReactNode; tone?: Tone; children: React.ReactNode }) {
   return (
-    <Box xcss={card[tone]}>
-      {title ? (
-        <Box xcss={cardHeader[tone]}>
-          <Inline spread="space-between" alignBlock="center" space="space.200">
-            <Stack space="space.025">
+    <Box xcss={sectionBox[tone]}>
+      <Stack space="space.200">
+        {title ? (
+          <Inline spread="space-between" alignBlock="end" space="space.200">
+            <Stack space="space.050">
               <Heading size="small">{title}</Heading>
               {description ? <Text size="small" color="color.text.subtle">{description}</Text> : null}
             </Stack>
             {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
           </Inline>
-        </Box>
-      ) : null}
-      <Box xcss={cardBody}>
-        <Stack space="space.200">{children}</Stack>
-      </Box>
+        ) : null}
+        {children}
+      </Stack>
     </Box>
+  );
+}
+
+// Detail pages read like a Jira issue: the content on the left, a Details panel on the right.
+const mainColumn = xcss({ width: "100%", minWidth: "0px" });
+const sideColumn = xcss({ width: "340px", minWidth: "300px" });
+const detailsBox = xcss({ padding: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border" });
+const detailsLabel = xcss({ width: "112px", minWidth: "112px" });
+const detailsValue = xcss({ width: "100%", minWidth: "0px" });
+
+/** The page body in two columns: what to read on the left, the record's facts and actions on the right. */
+export function TwoColumn({ main, side }: { main: React.ReactNode; side: React.ReactNode }) {
+  return (
+    <Inline space="space.400" alignBlock="start">
+      <Box xcss={mainColumn}><Stack space="space.400">{main}</Stack></Box>
+      <Box xcss={sideColumn}><Stack space="space.200">{side}</Stack></Box>
+    </Inline>
+  );
+}
+
+/** Jira's Details panel: a label on the left, its value on the right, one fact per row. Empty values are left out. */
+export function Details({ title = "Details", rows, footer }: { title?: string; rows: Array<{ label: string; value: React.ReactNode }>; footer?: React.ReactNode }) {
+  const shown = rows.filter((row) => row.value !== null && row.value !== undefined && row.value !== "");
+  return (
+    <Box xcss={detailsBox}>
+      <Stack space="space.200">
+        <Heading size="xsmall">{title}</Heading>
+        {shown.map((row, index) => (
+          <Inline key={`${index}-${row.label}`} space="space.150" alignBlock="start">
+            <Box xcss={detailsLabel}><Text size="small" weight="medium" color="color.text.subtle">{row.label}</Text></Box>
+            <Box xcss={detailsValue}>{typeof row.value === "string" ? <Text>{row.value}</Text> : row.value}</Box>
+          </Inline>
+        ))}
+        {footer}
+      </Stack>
+    </Box>
+  );
+}
+
+/** A row of view switches ("Needs a decision 3 · Decided 12 · All 15"), the selected one pressed in. */
+export function Segmented({ options, value, onChange }: { options: Array<{ label: string; value: string; count?: number }>; value: string; onChange: (value: string) => void }) {
+  return (
+    <ButtonGroup label="View">
+      {options.map((option) => (
+        <Button key={option.value} isSelected={option.value === value} onClick={() => onChange(option.value)}>
+          {option.count === undefined ? option.label : `${option.label}  ${option.count}`}
+        </Button>
+      ))}
+    </ButtonGroup>
   );
 }
 
@@ -261,15 +292,15 @@ export function ActionLink({ label, onClick }: { label: string; onClick: () => v
 export function Quote({ text, who }: { text: string; who: string }) {
   return (
     <Box xcss={quoteBox}>
-      <Stack space="space.050">
+      <Stack space="space.075">
         <Text>{`“${text}”`}</Text>
-        <Text size="small" color="color.text.subtle">{who}</Text>
+        <Text size="small" color="color.text.subtle">{`— ${who}`}</Text>
       </Stack>
     </Box>
   );
 }
 
-const factTile = xcss({ minWidth: "128px", paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.200", backgroundColor: "elevation.surface.sunken" });
+const factTile = xcss({ minWidth: "140px", paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border" });
 
 /** Key numbers in a row of tiles: a subtle label over a bold value. */
 export function Facts({ items }: { items: Array<{ label: string; value: string }> }) {
@@ -320,23 +351,22 @@ export function trendWord(trend: string) {
   return trend === "growing" ? "Growing" : trend === "new" ? "New this month" : "";
 }
 
-// Tables: a tinted header row, a line under every row, a hover tint, and "Show more" instead of pages.
-// Same props as DynamicTable (widths are percentages), so every table in the app looks the same.
+// Tables are open lists, like Jira's: subtle column labels over a line, a line under every row, a hover
+// tint, and "Show more" instead of pages. Same props as DynamicTable (widths are percentages).
 type TableHead = { key: string; content: string; width?: number };
 type TableRow = { key: string; cells: Array<{ key: string; content: React.ReactNode }> };
-const tableFrame = xcss({ borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", overflow: "hidden" });
-const tableHeadRow = xcss({ paddingBlock: "space.100", paddingInline: "space.100", backgroundColor: "color.background.neutral", borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border" });
+const tableHeadRow = xcss({ paddingBlock: "space.100", paddingInline: "space.050", borderBottomWidth: "border.width.selected", borderBottomStyle: "solid", borderBottomColor: "color.border" });
 const tableRow = xcss({
-  paddingBlock: "space.150", paddingInline: "space.100", backgroundColor: "elevation.surface",
+  paddingBlock: "space.150", paddingInline: "space.050", borderRadius: "border.radius.100",
   borderBottomWidth: "border.width", borderBottomStyle: "solid", borderBottomColor: "color.border",
-  ":hover": { backgroundColor: "elevation.surface.hovered" },
+  ":hover": { backgroundColor: "color.background.neutral.subtle.hovered" },
 });
-const tableLastRow = xcss({ paddingBlock: "space.150", paddingInline: "space.100", backgroundColor: "elevation.surface", ":hover": { backgroundColor: "elevation.surface.hovered" } });
 const cellWidths = new Map<number, ReturnType<typeof xcss>>();
 function cellBox(width: number) {
   if (!cellWidths.has(width)) cellWidths.set(width, xcss({ width: `${width}%`, minWidth: "0px", paddingInline: "space.100" }));
   return cellWidths.get(width)!;
 }
+const emptyRow = xcss({ paddingBlock: "space.300", paddingInline: "space.150" });
 
 export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading = false }: { head: { cells: TableHead[] }; rows: TableRow[]; emptyView?: React.ReactNode; rowsPerPage?: number; isLoading?: boolean }) {
   const [shown, setShown] = React.useState(rowsPerPage);
@@ -345,7 +375,7 @@ export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading =
   const visible = rows.slice(0, shown);
   return (
     <Stack space="space.150">
-      <Box xcss={tableFrame}>
+      <Box>
         <Box xcss={tableHeadRow}>
           <Inline alignBlock="center">
             {head.cells.map((cell, index) => (
@@ -353,10 +383,10 @@ export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading =
             ))}
           </Inline>
         </Box>
-        {isLoading && visible.length === 0 ? <Box xcss={tableLastRow}><Box xcss={cellBox(100)}><Text color="color.text.subtle">Loading…</Text></Box></Box> : null}
-        {!isLoading && visible.length === 0 ? <Box xcss={tableLastRow}><Box xcss={cellBox(100)}>{emptyView ?? <Text color="color.text.subtle">Nothing here yet.</Text>}</Box></Box> : null}
-        {visible.map((row, rowIndex) => (
-          <Box key={row.key} xcss={rowIndex === visible.length - 1 ? tableLastRow : tableRow}>
+        {isLoading && visible.length === 0 ? <Box xcss={emptyRow}><Inline space="space.100" alignBlock="center"><Spinner size="small" label="Loading" /><Text color="color.text.subtle">Loading…</Text></Inline></Box> : null}
+        {!isLoading && visible.length === 0 ? <Box xcss={emptyRow}>{emptyView ?? <Text color="color.text.subtle">Nothing here yet.</Text>}</Box> : null}
+        {visible.map((row) => (
+          <Box key={row.key} xcss={tableRow}>
             <Inline alignBlock="center">
               {row.cells.map((cell, index) => <Box key={cell.key} xcss={cellBox(widths[index] ?? fallback)}>{cell.content}</Box>)}
             </Inline>
@@ -365,7 +395,7 @@ export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading =
       </Box>
       {rows.length > shown ? (
         <Inline space="space.150" alignBlock="center">
-          <Btn onClick={() => setShown(shown + rowsPerPage)}>{`Show ${Math.min(rowsPerPage, rows.length - shown)} more`}</Btn>
+          <Btn appearance="subtle" onClick={() => setShown(shown + rowsPerPage)}>{`Show ${Math.min(rowsPerPage, rows.length - shown)} more`}</Btn>
           <Text size="small" color="color.text.subtle">{`Showing ${shown} of ${rows.length}`}</Text>
         </Inline>
       ) : null}
@@ -373,48 +403,17 @@ export function DataTable({ head, rows, emptyView, rowsPerPage = 25, isLoading =
   );
 }
 
-// Buttons. Every button has an outline and a tint, so it never reads as plain text:
-//   - primary / warning / danger / discovery: Atlassian's solid buttons, for the one main action.
-//   - default: blue tint with a blue outline. Navigation and everyday actions (Back, Open problem, Edit).
-//   - happyMorse: purple tint with a purple outline. Things Happy Morse does or answers for you.
-//   - subtle: grey tint with a grey outline. Cancel, Dismiss, Show more.
-type Glyph = React.ComponentProps<typeof Icon>["glyph"];
+// Buttons are Atlassian's own, so they look and behave like every other button in Jira:
+//   - primary: the one main action in a view. warning / danger: risky or destructive.
+//   - default: everyday actions (Edit, Open in Jira). subtle: Cancel, Dismiss, Show more.
+//   - happyMorse: things Happy Morse does or answers for you, in its purple.
 type BtnProps = {
   appearance?: "default" | "subtle" | "primary" | "warning" | "danger" | "discovery" | "happyMorse";
   iconBefore?: string; iconAfter?: string; isDisabled?: boolean; spacing?: "default" | "compact"; shouldFitContainer?: boolean;
   onClick?: () => void; children?: React.ReactNode;
 };
-const tint = (background: string, hovered: string, border: string, compact: boolean, fit: boolean) => xcss({
-  backgroundColor: background as never, borderWidth: "border.width", borderStyle: "solid", borderColor: border as never, borderRadius: "border.radius.100",
-  paddingBlock: compact ? "space.025" : "space.075", paddingInline: compact ? "space.100" : "space.150", ...(fit ? { width: "100%" } : {}),
-  ":hover": { backgroundColor: hovered as never },
-});
-const tints = {
-  default: { bg: "color.background.information", hover: "color.background.information.hovered", border: "color.border.information", text: "color.text.information" },
-  happyMorse: { bg: "color.background.discovery", hover: "color.background.discovery.hovered", border: "color.border.discovery", text: "color.text.discovery" },
-  subtle: { bg: "color.background.neutral", hover: "color.background.neutral.hovered", border: "color.border", text: "color.text" },
-  disabled: { bg: "color.background.disabled", hover: "color.background.disabled", border: "color.border.disabled", text: "color.text.disabled" },
-} as const;
-const tintStyles = new Map<string, ReturnType<typeof xcss>>();
-function tintStyle(name: keyof typeof tints, compact: boolean, fit: boolean) {
-  const key = `${name}|${compact}|${fit}`;
-  if (!tintStyles.has(key)) { const t = tints[name]; tintStyles.set(key, tint(t.bg, t.hover, t.border, compact, fit)); }
-  return tintStyles.get(key)!;
-}
 
 export function Btn({ appearance = "default", iconBefore, iconAfter, isDisabled, spacing = "default", shouldFitContainer, onClick, children }: BtnProps) {
-  if (appearance === "primary" || appearance === "warning" || appearance === "danger" || appearance === "discovery") {
-    return <Button appearance={appearance} iconBefore={iconBefore as never} iconAfter={iconAfter as never} isDisabled={isDisabled} spacing={spacing} shouldFitContainer={shouldFitContainer} onClick={onClick}>{children}</Button>;
-  }
-  const name = isDisabled ? "disabled" : appearance;
-  const color = tints[name].text;
-  return (
-    <Pressable xcss={tintStyle(name, spacing === "compact", Boolean(shouldFitContainer))} isDisabled={isDisabled} onClick={onClick}>
-      <Inline space="space.075" alignBlock="center" alignInline="center">
-        {iconBefore ? <Icon glyph={iconBefore as Glyph} label="" size="small" /> : null}
-        <Text as="span" weight="medium" color={color}>{children}</Text>
-        {iconAfter ? <Icon glyph={iconAfter as Glyph} label="" size="small" /> : null}
-      </Inline>
-    </Pressable>
-  );
+  const native = appearance === "happyMorse" ? "default" : appearance;
+  return <Button appearance={native} iconBefore={iconBefore as never} iconAfter={iconAfter as never} isDisabled={isDisabled} spacing={spacing} shouldFitContainer={shouldFitContainer} onClick={onClick}>{children}</Button>;
 }
