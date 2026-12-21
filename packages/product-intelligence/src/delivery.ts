@@ -65,7 +65,7 @@ function ticketDescription(ticket: DeliveryTicket, parentTitle: string) {
   ].filter(Boolean).join("\n\n");
 }
 
-export async function buildDeliveryPlan(input: { organizationId: string; entityType: "opportunity" | "artifact"; entityId: string }): Promise<DeliveryPlan> {
+export async function buildDeliveryPlan(input: { organizationId: string; entityType: "opportunity" | "artifact"; entityId: string; document?: { id: string; version: number } }): Promise<DeliveryPlan> {
   const { opportunityId } = await assertDeliveryApproved(input.organizationId, input.entityType, input.entityId);
   const db = getDatabase();
   const [opportunity] = await db.select().from(schema.opportunities).where(and(eq(schema.opportunities.organizationId, input.organizationId), eq(schema.opportunities.id, opportunityId))).limit(1);
@@ -75,10 +75,17 @@ export async function buildDeliveryPlan(input: { organizationId: string; entityT
     .innerJoin(schema.artifactVersions, and(eq(schema.artifactVersions.artifactId, schema.artifacts.id), eq(schema.artifactVersions.version, schema.artifacts.currentVersion)))
     .where(and(eq(schema.artifacts.organizationId, input.organizationId), eq(schema.artifacts.opportunityId, opportunityId)))
     .orderBy(desc(schema.artifacts.updatedAt));
+  // A chosen version of one of the problem's documents: the plan comes from it alone, so the tickets match the file attached in Jira.
+  const chosen = input.document
+    ? (await db.select({ artifact: schema.artifacts, version: schema.artifactVersions }).from(schema.artifacts)
+      .innerJoin(schema.artifactVersions, and(eq(schema.artifactVersions.artifactId, schema.artifacts.id), eq(schema.artifactVersions.version, input.document.version)))
+      .where(and(eq(schema.artifacts.organizationId, input.organizationId), eq(schema.artifacts.opportunityId, opportunityId), eq(schema.artifacts.id, input.document.id))).limit(1))[0]
+    : undefined;
+  if (input.document && !chosen) throw new Error("That document version no longer exists.");
   // Only product documents become tickets; a customer email or sales talk track never does.
-  const documents = (input.entityType === "artifact" ? artifactRows.filter((row) => row.artifact.id === input.entityId) : artifactRows.filter((row) => deliveryDocuments.includes(row.artifact.type as ArtifactType)))
+  const documents = (chosen ? [chosen] : input.entityType === "artifact" ? artifactRows.filter((row) => row.artifact.id === input.entityId) : artifactRows.filter((row) => deliveryDocuments.includes(row.artifact.type as ArtifactType)))
     .map((row) => ({ id: row.artifact.id, type: row.artifact.type, title: row.artifact.title, status: row.artifact.status, markdown: artifactContentToMarkdown(row.version.content, row.artifact.title) }));
-  const primaryDocument = input.entityType === "artifact"
+  const primaryDocument = input.entityType === "artifact" || chosen
     ? documents[0]
     : documents.find((document) => document.type === "PRD" && document.status === "approved") ?? documents.find((document) => document.type === "Opportunity Brief") ?? documents[0];
 

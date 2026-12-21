@@ -6,7 +6,7 @@ import { documentMarkdown, documentParts } from "../../shared/artifact-format";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
-import { PlanModal } from "./send-to-jira";
+import { PlanModal, attachNote } from "./send-to-jira";
 import { DetailTabs } from "./detail-tabs";
 import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
@@ -237,7 +237,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         {sending ? <PlanModal entityType="artifact" entityId={artifact.id} version={artifact.currentVersion} onClose={(published) => {
           setSending(false);
           if (published) void loadJira();
-          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.`);
+          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.${attachNote(published)}`);
         }} /> : null}
       </ModalTransition>
     </Stack>

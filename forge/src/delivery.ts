@@ -1,5 +1,5 @@
 import { kvs } from "@forge/kvs";
-import { siteUrl, createIssueOfType, createScreen, projectIssueTypes, markdownToAdf, adf, addComment, updateIssueDescription, type Caller } from "./jira";
+import { siteUrl, addAttachment, createIssueOfType, createScreen, projectIssueTypes, markdownToAdf, adf, addComment, updateIssueDescription, type Caller } from "./jira";
 import { layout, optionalFields, type CreateChoices } from "./create-options";
 import { workspace, type ActingUser } from "./backend";
 import type { DeliveryPlan, DeliveryPriority } from "./shared/contracts";
@@ -40,7 +40,7 @@ export async function attachArtifactToIssue(as: Caller, input: { issueKey: strin
   await addComment(as, input.issueKey, markdownToAdf(intro + input.content.slice(0, 30_000)));
 }
 
-export async function publishPlanToJira(as: Caller, user: ActingUser, input: { entityType: "opportunity" | "artifact"; entityId: string; projectKey: string; plan: ReviewedPlan; choices?: CreateChoices; version?: number }) {
+export async function publishPlanToJira(as: Caller, user: ActingUser, input: { entityType: "opportunity" | "artifact"; entityId: string; projectKey: string; plan: ReviewedPlan; choices?: CreateChoices; attach?: { id: string; version: number }; version?: number }) {
   const types = await projectIssueTypes(as, input.projectKey);
   const standard = types.filter((type) => !type.subtask && (type.hierarchyLevel ?? 0) === 0);
   const byName = (names: string[]) => names.map((name) => standard.find((type) => type.name.toLowerCase() === name.toLowerCase())).find(Boolean) ?? standard[0];
@@ -85,17 +85,31 @@ export async function publishPlanToJira(as: Caller, user: ActingUser, input: { e
       failed.push(ticket.title);
     }
   }
+  // The document version the plan came from, as a Word file on the top issue.
+  let attached: string | null = null;
+  let attachError: string | null = null;
+  if (input.attach) {
+    try {
+      const file = await workspace.artifactFile(input.attach.id, input.attach.version, user);
+      await addAttachment(as, parent.key, { fileName: file.fileName, contentType: file.contentType, bytes: Uint8Array.from(Buffer.from(file.base64, "base64")) });
+      attached = file.fileName;
+    } catch (error) {
+      attachError = error instanceof Error ? error.message : "The document couldn’t be attached.";
+    }
+  }
   const base = await siteUrl();
   await workspace.deliveryPublished({ siteUrl: base, entityType: input.entityType, entityId: input.entityId, parent, children }, user);
   if (input.entityType === "artifact") {
     await kvs.set(artifactKey(input.entityId), {
       parentKey: parent.key, url: base ? `${base}/browse/${parent.key}` : null, children: children.map((issue) => issue.key),
-      version: input.version ?? 1, updatedAt: new Date().toISOString(),
+      version: input.attach?.id === input.entityId ? input.attach.version : input.version ?? 1, updatedAt: new Date().toISOString(),
     } satisfies ArtifactInJira);
   }
   return {
     parent: { key: parent.key, url: base ? `${base}/browse/${parent.key}` : null },
     children: children.map((issue) => ({ key: issue.key, title: issue.summary, url: base ? `${base}/browse/${issue.key}` : null })),
     failed,
+    attached,
+    attachError,
   };
 }
