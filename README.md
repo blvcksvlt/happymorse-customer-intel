@@ -2,9 +2,6 @@
 
 **Codegeist 2026 · Category: Apps for Business Teams · Bonus prizes: Best Agents (Rovo), Best app with Atlassian MCP**
 
-- **Install link:** `INSTALL_LINK`
-- **Demo video:** `YOUTUBE_LINK`
-
 ## The problem
 
 Customer feedback is scattered across support tickets, sales call notes, survey comments and spreadsheets. Product decisions happen in Jira. Nobody connects the two, so teams guess which problems matter, and customers keep asking for things that never get built.
@@ -49,7 +46,7 @@ Happy Morse reads customer feedback inside Jira and turns it into decisions and 
 You need a Jira Cloud site where you're a site admin. The app works with Jira alone. Jira Service Management and Rovo are optional.
 
 ### 1. Install
-1. Open the install link above, choose your site and **Jira**, and approve.
+1. Open the install link from the submission, choose your site and **Jira**, and approve.
 2. In Jira, go to **Apps → Manage apps**, find Happy Morse and click **Get started**, or open **Apps → Happy Morse**.
 
 ### 2. Add data (choose one)
