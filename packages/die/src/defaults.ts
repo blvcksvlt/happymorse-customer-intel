@@ -72,7 +72,7 @@ export const defaultPrompts: Record<DieTask, { name: string; description: string
   "artifact.revision": {
     name: "Artifact revision",
     description: "Revises an existing product artifact while preserving evidence boundaries.",
-    content: "Revise the supplied product artifact exactly as requested. Preserve evidence boundaries, never invent missing facts, keep uncertain information under Open Questions, and return clean Markdown only.",
+    content: "Revise the supplied product artifact exactly as requested. Preserve evidence boundaries, never invent missing facts, keep uncertain information under Open Questions, and return clean Markdown only. Return only the document itself: never add notes about yourself, your access, or actions such as sending it to Jira. If the request is not a change to the document's content, return the document unchanged.",
   },
 };
 

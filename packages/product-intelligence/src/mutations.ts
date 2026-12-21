@@ -1,4 +1,5 @@
 import { getDatabase, schema } from "@happymorse/database";
+import { revisionAction, revisionProblem } from "./revision-guard";
 import type { EvidenceSnapshot } from "@happymorse/database/schema";
 import {
   executeDieTask,
@@ -1214,6 +1215,7 @@ export async function reviseArtifact(input: { artifactId: string; instruction: s
     ))
     .limit(1);
   if (!current) throw new Error("Artifact content was not found");
+  if (revisionAction(input.instruction)) throw new Error("That asks to send or download the document, not to change it, so no new version was saved.");
 
   const execution = await runArtifactGeneration(
     "artifact.revision",
@@ -1226,15 +1228,37 @@ export async function reviseArtifact(input: { artifactId: string; instruction: s
     },
     { organizationId: actor.organizationId, entityType: "artifact", entityId: artifact.id },
   );
+  const revised = artifactContentToMarkdown(execution.output, artifact.title);
+  const problem = revisionProblem(current.content, revised);
+  if (problem) throw new Error(problem);
   // A reused revision (same instruction on identical content) must still produce a new version, so the
   // generation run is only linked when this request actually executed it.
   return addArtifactVersion({
     artifactId: artifact.id,
-    content: annotateUncitedClaims(artifactContentToMarkdown(execution.output, artifact.title)),
+    content: annotateUncitedClaims(revised),
     instruction: input.instruction,
     generationType: "ai_revision",
     generationRunId: execution.reused ? undefined : execution.runId,
     citations: current.citations,
+  }, actor);
+}
+
+/** Makes an earlier version the newest one again, as a new version, so nothing is lost. */
+export async function restoreArtifactVersion(input: { artifactId: string; version: number }, actor: ProductActor) {
+  const artifact = await getArtifact(actor.organizationId, input.artifactId);
+  if (input.version === artifact.currentVersion) throw new Error("That is already the current version.");
+  const [earlier] = await getDatabase().select().from(schema.artifactVersions).where(and(
+    eq(schema.artifactVersions.organizationId, actor.organizationId),
+    eq(schema.artifactVersions.artifactId, artifact.id),
+    eq(schema.artifactVersions.version, input.version),
+  )).limit(1);
+  if (!earlier) throw new Error("That version no longer exists.");
+  return addArtifactVersion({
+    artifactId: artifact.id,
+    content: earlier.content,
+    instruction: `Restored version ${input.version}`,
+    generationType: "restore",
+    citations: earlier.citations,
   }, actor);
 }
 

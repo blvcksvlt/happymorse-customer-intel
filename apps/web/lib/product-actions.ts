@@ -35,6 +35,7 @@ import {
   retryProductContextItem,
   reviseArtifact,
   saveArtifactRevision,
+  restoreArtifactVersion,
   setSemanticIndexState,
   stopFeedbackProcessing,
   workflowActionSchema,
@@ -52,7 +53,7 @@ const adminActions = new Set([
   "delete-feedback", "delete-feedback-bulk", "restore-feedback-bulk", "stop-feedback-processing",
   "resolve-match-review", "resolve-match-reviews", "move-feedback", "split-opportunity", "merge-opportunities",
   "dismiss-attention-signal", "dismiss-decision-card", "restore-decision-card", "retry-failed-processing",
-  "run-clustering", "decide", "generate-artifact", "save-artifact", "revise-artifact",
+  "run-clustering", "decide", "generate-artifact", "save-artifact", "revise-artifact", "restore-artifact-version",
   "approve-artifact",
 ]);
 
@@ -282,6 +283,9 @@ export async function runProductAction(action: WorkflowAction, currentActor: Pro
         return NextResponse.json({ ok: true });
       case "revise-artifact":
         await reviseArtifact(action, currentActor);
+        return NextResponse.json({ ok: true });
+      case "restore-artifact-version":
+        await restoreArtifactVersion(action, currentActor);
         return NextResponse.json({ ok: true });
       case "approve-artifact":
         await approveArtifact(action.artifactId, currentActor);
