@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import ForgeReconciler, { Heading, Inline, Lozenge, ProgressBar, SectionMessage, Stack, Text } from "@forge/react";
+import ForgeReconciler, { Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text } from "@forge/react";
 import { call } from "./call";
 import type { IssueInsight } from "../types";
 import { Facts, Quote, trendWord } from "./app/ui";
@@ -23,7 +23,7 @@ function App() {
     }).catch(() => setError("Customer evidence could not be loaded. Try again.")).finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <ProgressBar isIndeterminate ariaLabel="Loading customer evidence" />;
+  if (loading) return <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Loading customer evidence" /><Text color="color.text.subtle">Loading customer evidence…</Text></Inline>;
   if (!insight) return <SectionMessage appearance="error"><Text>{error ?? "Customer evidence could not be loaded."}</Text></SectionMessage>;
   const { score, health } = insight;
   if (!score) {

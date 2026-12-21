@@ -3,7 +3,7 @@ import { Box, DatePicker, EmptyState, Heading, HorizontalStackBarChart, Inline, 
 import { useWorkspace } from "./workspace";
 import { allReports, buckets, changeText, compareCompanies, compareRange, dayValue, demandRows, growingProblems, growthRows, rangeFor, rangeOptions, type RangeKey } from "./analytics";
 import { plural } from "./format";
-import { Btn, PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./ui";
+import { Btn, PageHeader, Section, TitleLink, WorkspaceStatusNotice, filterBox } from "./home-ui";
 
 // Home: what needs a decision, and how customer demand changed over the chosen dates, compared with
 // the same number of days just before. Charts are Atlassian charts.

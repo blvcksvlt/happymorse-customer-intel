@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Inline, ProgressBar, SectionMessage, Select, Stack, Text } from "@forge/react";
+import { Box, Inline, ProgressBar, SectionMessage, Select, Stack, Text, xcss } from "@forge/react";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { Btn, PageHeader, Section, notify } from "./ui";
+
+const fieldBox = xcss({ width: "480px", maxWidth: "100%" });
+const pickerBox = xcss({ width: "320px" });
 
 // Settings: where customer feedback comes from, and sample data. Which Jira projects hold the backlog
 // is chosen with Sync Jira in Product Backlog, and CSV import is in Customer Feedback, so each thing
@@ -46,7 +49,7 @@ function FeedbackSources() {
         <Text weight="semibold">Jira Service Management projects</Text>
         <Text color="color.text.subtle">Every request in these projects is treated as customer feedback. The reporter’s organization (or email domain) is used as the company.</Text>
         {intake && intake.serviceProjects.length === 0 ? <Text color="color.text.subtle">No Jira Service Management projects on this site yet.</Text> : null}
-        <Select isMulti placeholder="Choose service projects" options={(intake?.serviceProjects ?? []).map((project) => ({ label: `${project.name} (${project.key})`, value: project.key }))} value={sources} onChange={(value: Option[] | null) => setSources(value ?? [])} />
+        <Box xcss={fieldBox}><Select isMulti placeholder="Choose service projects" options={(intake?.serviceProjects ?? []).map((project) => ({ label: `${project.name} (${project.key})`, value: project.key }))} value={sources} onChange={(value: Option[] | null) => setSources(value ?? [])} /></Box>
       </Stack>
       <Stack space="space.100">
         <Text weight="semibold">Customer feedback issues in any project</Text>
@@ -101,7 +104,7 @@ function SampleData() {
       {demo?.state === "done" ? <SectionMessage appearance="success"><Text>{`Sample data loaded: ${demo.created} issues created in ${demo.projectKey}.`}</Text></SectionMessage> : null}
       {demo?.state === "failed" ? <SectionMessage appearance="error"><Text>{demo.error ?? "Loading the sample data failed. Try again."}</Text></SectionMessage> : null}
       <Inline space="space.150" alignBlock="center">
-        <Select placeholder="Project for the sample backlog" options={projects.map((item) => ({ label: `${item.name} (${item.key})`, value: item.key }))} value={project} onChange={(value: Option | null) => setProject(value)} />
+        <Box xcss={pickerBox}><Select placeholder="Project for the sample backlog" options={projects.map((item) => ({ label: `${item.name} (${item.key})`, value: item.key }))} value={project} onChange={(value: Option | null) => setProject(value)} /></Box>
         <Btn isDisabled={!project || running} onClick={async () => {
           setError(null);
           const result = await call<{ demo?: Demo; error?: string }>("loadDemo", { projectKey: project?.value }).catch(() => ({ error: "That didn’t start. Try again." } as { demo?: Demo; error?: string }));
@@ -120,7 +123,7 @@ export function SettingsPage() {
     <Stack space="space.300">
       <PageHeader title="Settings" description="Where Happy Morse reads customer feedback. Choose the Jira projects it reads with Sync Jira in Product Backlog." />
       {user.admin ? (
-        <Stack space="space.300">
+        <Stack space="space.500">
           <FeedbackSources />
           <SampleData />
         </Stack>

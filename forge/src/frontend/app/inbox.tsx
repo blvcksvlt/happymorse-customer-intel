@@ -4,7 +4,7 @@ import { noCommitDocuments, type ArtifactType, type DecisionCard, type FeedbackV
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatAgo, formatDate, formatMoney, withoutRepeatedFacts } from "./format";
-import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
+import { Btn, Cell, CellTags, DataTable, Facts, PageHeader, Quote, Section, Segmented, StatusLozenge, TitleLink, Toolbar, WorkspaceStatusNotice, filterBox, notify, openUrl, searchBox } from "./ui";
 import { type QuickAction, cardOpportunity, cardOpportunityId, cardWorkFeedback, documentNoun, quickActionsFor } from "./quick-actions";
 import { documentMarkdown } from "../../shared/artifact-format";
 import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, problemCardKinds, sortOptions, sortRows, statusOptions } from "./inbox-list";
@@ -23,8 +23,8 @@ import { workActivity, workRow } from "./problem-tabs";
 
 
 // Chat turns: the person's on a light grey fill, Happy Morse's on white with a border, both full width.
-const userBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", backgroundColor: "color.background.neutral.subtle", marginInlineStart: "space.600" });
-const agentBubble = xcss({ padding: "space.150", borderRadius: "border.radius.200", borderWidth: "border.width", borderStyle: "solid", borderColor: "color.border", marginInlineEnd: "space.600" });
+const userBubble = xcss({ paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.300", backgroundColor: "color.background.neutral", marginInlineStart: "space.800" });
+const agentBubble = xcss({ paddingBlock: "space.150", paddingInline: "space.200", borderRadius: "border.radius.300", backgroundColor: "elevation.surface", boxShadow: "elevation.shadow.raised", marginInlineEnd: "space.800" });
 
 function greeting() {
   const hour = new Date().getHours();
@@ -549,7 +549,7 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
   const needs = counts.get("needs") ?? 0;
   // Labels say why something is waiting on you, so the Decided view leaves them out.
   const showLabels = status !== "decided";
-  const statusSelect = statusOptions.map((option) => ({ label: `${option.label} (${counts.get(option.value) ?? 0})`, value: option.value }));
+  const statusSelect = statusOptions.map((option) => ({ label: option.label, value: option.value, count: counts.get(option.value) ?? 0 }));
   const sortSelect = sortOptions.map((option) => ({ label: `Sort: ${option.label}`, value: option.value }));
 
   return (
@@ -563,9 +563,9 @@ export function InboxPage({ selectedId }: { selectedId?: string }) {
         <EmptyState header="No customer problems yet" description="Customer reports from Jira Service Management, Customer feedback issues and CSV imports are grouped into problems here automatically." />
       ) : (
         <Section>
+          <Segmented options={statusSelect} value={status} onChange={(value) => setStatus(value as InboxStatus)} />
           <Toolbar count={`${filtered.length} of ${rows.length}`}>
             <Box xcss={searchBox}><Textfield placeholder="Search problems or companies" value={query} onChange={(event) => setQuery(event.target.value)} /></Box>
-            <Box xcss={filterBox}><Select options={statusSelect} value={statusSelect.find((item) => item.value === status)} onChange={(value: { value: InboxStatus } | null) => setStatus(value?.value ?? "needs")} /></Box>
             <Box xcss={filterBox}><Select options={sortSelect} value={sortSelect.find((item) => item.value === sort)} onChange={(value: { value: InboxSort } | null) => setSort(value?.value ?? "needs")} /></Box>
           </Toolbar>
           <Text size="small" color="color.text.subtle">{sortOptions.find((option) => option.value === sort)!.explain}</Text>
