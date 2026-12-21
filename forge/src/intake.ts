@@ -32,6 +32,11 @@ export async function finishSetup() {
   await kvs.set("setup-done", true);
 }
 
+/** Forget where feedback comes from and that setup was done, so Get started opens again. */
+export async function resetIntake() {
+  await Promise.all(["intake-settings", "intake-status", "setup-done"].map((key) => kvs.delete(key)));
+}
+
 export async function intakeStatus(): Promise<IntakeStatus> {
   return (await kvs.get<IntakeStatus>("intake-status")) ?? { state: "idle", sent: 0, found: 0, error: null, updatedAt: new Date().toISOString() };
 }

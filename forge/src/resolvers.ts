@@ -1,17 +1,17 @@
 import Resolver from "@forge/resolver";
 import { Queue } from "@forge/events";
 import { api } from "./backend";
-import { demoStatus } from "./demo";
+import { demoStatus, resetDemoStatus } from "./demo";
 import { createOptions, getIssue, listProjects, siteUrl } from "./jira";
 import type { CreateChoices } from "./create-options";
 import { insightFor } from "./insights";
-import { getSettings, saveSettings } from "./sync";
+import { getSettings, resetBacklog, saveSettings } from "./sync";
 import { workspace } from "./backend";
 import { actingUser } from "./people";
 import { boundContext, inboxChat, type ChatTurn } from "./inbox-agent";
 import { getJob, newJobId, setJob, slowActions, type RemoteTask } from "./remote-jobs";
 import { artifactInJira, attachArtifactToIssue, publishPlanToJira, updateArtifactInJira, type ReviewedPlan } from "./delivery";
-import { finishSetup, getIntakeSettings, intakeStatus, saveIntakeSettings, setupDone } from "./intake";
+import { finishSetup, getIntakeSettings, intakeStatus, resetIntake, saveIntakeSettings, setupDone } from "./intake";
 import type { WorkflowAction } from "./shared/contracts";
 
 // Functions behind the Happy Morse app page and the issue panel (src/frontend).
@@ -262,6 +262,19 @@ resolver.define("finishSetup", async ({ context }) => {
     await requireAdmin(context as Context, "Only Jira administrators can set up Happy Morse.");
     await finishSetup();
     return { done: true };
+  } catch (error) {
+    return errorResult(error);
+  }
+});
+
+// Removes everything Happy Morse stored for this site and opens Get started again. Jira issues are untouched.
+resolver.define("clearWorkspace", async ({ context }) => {
+  try {
+    const user = await requireAdmin(context as Context, "Only Jira administrators can clear Happy Morse data.");
+    await resetBacklog();
+    await workspace.clear(user);
+    await Promise.all([resetIntake(), resetDemoStatus()]);
+    return { cleared: true };
   } catch (error) {
     return errorResult(error);
   }

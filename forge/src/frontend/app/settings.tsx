@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from "react";
-import { Box, Checkbox, Heading, Inline, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, xcss } from "@forge/react";
+import { Box, Checkbox, Heading, Inline, Label, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, Textfield, xcss } from "@forge/react";
 import { router } from "@forge/bridge";
 import { call } from "../call";
 import { WorkspaceContext, useWorkspace } from "./workspace";
@@ -263,6 +263,58 @@ export function SampleDataForm({ onStarted }: { onStarted?: (projectKey: string)
   );
 }
 
+const confirmWord = "CLEAR";
+
+/** Removes everything Happy Morse stored for this site, after the admin types CLEAR. Jira issues stay. */
+export function ClearDataForm() {
+  const workspace = useContext(WorkspaceContext);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => { if (busy) return; setOpen(false); setTyped(""); setError(null); };
+  const clear = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await call<{ cleared?: boolean; error?: string }>("clearWorkspace").catch(() => ({ error: "That didn’t work. Try again." }));
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    setOpen(false);
+    setTyped("");
+    notify("All Happy Morse data was cleared.");
+    if (workspace) {
+      await workspace.refresh().catch(() => undefined);
+      workspace.navigate("home");
+    }
+  };
+  return (
+    <Stack space="space.200">
+      <Text>Start again with an empty Happy Morse. This removes all customer feedback, problems, decisions, documents and the Jira work Happy Morse has read, for everyone on this site.</Text>
+      <Text>Your Jira issues and projects are not changed. Afterwards, Get started opens so you can choose your sources again.</Text>
+      <Inline><Btn appearance="danger" iconBefore="trash" onClick={() => setOpen(true)}>Clear all data</Btn></Inline>
+      {open ? (
+        <Modal onClose={close}>
+          <ModalHeader><ModalTitle appearance="danger">Clear all Happy Morse data?</ModalTitle></ModalHeader>
+          <ModalBody>
+            <Stack space="space.150">
+              <Text>Everything Happy Morse stored for this site is deleted and can’t be brought back. Jira issues are not changed.</Text>
+              <Stack space="space.050">
+                <Label labelFor="clear-confirm">{`Type ${confirmWord} to confirm`}</Label>
+                <Textfield id="clear-confirm" value={typed} onChange={(event) => setTyped(event.target.value)} />
+              </Stack>
+              {error ? <Text color="color.text.danger">{error}</Text> : null}
+            </Stack>
+          </ModalBody>
+          <ModalFooter>
+            <Btn appearance="subtle" isDisabled={busy} onClick={close}>Cancel</Btn>
+            <Btn appearance="danger" isDisabled={busy || typed.trim().toUpperCase() !== confirmWord} onClick={() => { void clear(); }}>{busy ? "Clearing…" : "Clear all data"}</Btn>
+          </ModalFooter>
+        </Modal>
+      ) : null}
+    </Stack>
+  );
+}
+
 export function SettingsPage() {
   const { user } = useWorkspace();
   return (
@@ -297,6 +349,7 @@ export function SettingsPage() {
               </Stack>
             ),
           },
+          { name: "Clear data", count: null, content: <ClearDataForm /> },
         ]} />
       ) : (
         <SectionMessage appearance="information" title="Only Jira admins can change settings">

@@ -17,7 +17,21 @@ export async function getSettings(): Promise<Settings> {
 export async function saveSettings(settings: Settings) {
   const projectKeys = [...new Set(settings.projectKeys.map((key) => key.trim().toUpperCase()).filter((key) => /^[A-Z][A-Z0-9_]{0,49}$/.test(key)))].slice(0, 20);
   await kvs.set("settings", { projectKeys });
+  await kvs.delete(pausedKey);
   return { projectKeys };
+}
+
+// After an admin clears Happy Morse's data, the backlog stays empty until they choose projects again,
+// instead of the hourly pass quietly reading every project.
+const pausedKey = "backlog-paused";
+
+export async function resetBacklog() {
+  await kvs.set(pausedKey, true);
+  await kvs.delete("settings");
+}
+
+async function backlogPaused() {
+  return Boolean(await kvs.get<boolean>(pausedKey));
 }
 
 function scopeJql(settings: Settings) {
@@ -57,6 +71,7 @@ export async function fullSync() {
 
 /** Hourly: only issues changed since the last pass, with five minutes of overlap for clock skew. */
 export async function incrementalSync() {
+  if (await backlogPaused()) return { found: 0, saved: 0, failed: 0 };
   const last = await kvs.get<string>("last-sync");
   if (!last) return fullSync();
   const since = new Date(new Date(last).getTime() - 5 * 60_000);
@@ -82,6 +97,7 @@ export async function handleIssueEvent(event: IssueEvent) {
     return;
   }
   if (await intakeIssue(id)) return;
+  if (await backlogPaused()) return;
   const issue = await getIssue("app", id);
   if (!inScope(issue, await getSettings())) return;
   await send([issue]);

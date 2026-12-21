@@ -16,6 +16,10 @@ export async function demoStatus(): Promise<DemoStatus> {
   return (await kvs.get<DemoStatus>(key)) ?? { state: "idle", created: 0, total: 0, projectKey: null, error: null, updatedAt: new Date().toISOString() };
 }
 
+export async function resetDemoStatus() {
+  await kvs.delete(key);
+}
+
 async function setStatus(status: Omit<DemoStatus, "updatedAt">) {
   await kvs.set(key, { ...status, updatedAt: new Date().toISOString() });
 }

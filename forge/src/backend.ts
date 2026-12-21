@@ -69,6 +69,7 @@ export const workspace = {
     backend<{ contextItemId: string }>("delivery-published", { ...input, user }),
   feedbackIntake: (items: JiraFeedbackItem[]) => backend<{ outcome: string; results: unknown[] }>("feedback-intake", { items }),
   artifactDownload: (artifactId: string, format: "doc" | "pdf", user: ActingUser) => backend<{ url: string }>("artifact-download", { artifactId, format, user }),
+  clear: (user: ActingUser) => backend<{ cleared: boolean }>("workspace-clear", { user }),
 };
 
 export const api = {
