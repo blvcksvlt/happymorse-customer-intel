@@ -54,27 +54,12 @@ You need a Jira Cloud site where you're a site admin. The app works with Jira al
 
 ### 2. Add data (choose one)
 
-**Option A, fastest: sample data**
+**Option A: sample data**
 1. Create any Jira software project, for example a Kanban project called "Demo" (key `DEMO`).
 2. In **Apps → Happy Morse → Settings → Sample data**, pick that project and click **Load sample data**.
 3. In about a minute you'll have about 60 customer reports grouped into problems, a sample backlog created as Jira issues in your project, and decisions to make.
 
-**Option B, realistic: the Fieldline demo company.** These are the same files used in the video. They're in [`demo-data/fieldline/`](demo-data/fieldline/).
-
-| File | Where it goes |
-|---|---|
-| `fieldline-product-board.csv` | A Jira software project (Kanban), imported with **Settings → System → External system import → CSV**. Date format `yyyy-MM-dd HH:mm`. Map Created to Date Created and Updated to Date Modified; every other column maps to the field with the same name. |
-| `fieldline-help-desk.csv` | A Jira Service Management project, imported the same way. Map Summary, Description, and Created to Date Created. |
-| `fieldline-feedback-spreadsheet.csv` | **Happy Morse → Customer Feedback → Import CSV**. Do this first: it carries each company's revenue. |
-
-Then in **Happy Morse → Settings**:
-- **Customer feedback → In a help desk:** pick the service project and click **Save and import**.
-- **Customer feedback → Mixed in with work:** click **Import labelled issues now**.
-- **Your Jira work:** pick the software project and sync.
-
-Happy Morse analyzes and groups the reports in a few minutes. A banner shows while it's organizing.
-
-**Option C, your own data:** connect your own help desk project or label issues `customer-feedback`, or import a CSV with at least the columns Feedback, Customer name and Company. A sample CSV can be downloaded from the import screen.
+**Option B, your own data:** connect your own help desk project or label issues `customer-feedback`, or import a CSV with at least the columns Feedback, Customer name and Company. A sample CSV can be downloaded from the import screen.
 
 ### 3. Try it
 1. **Decision Inbox:** open the top question, read the evidence, then ask Happy Morse something like "Who is affected most?"
@@ -134,6 +119,6 @@ Jira APIs are used to read projects, issues and service requests, and to create 
 - `forge/`: the Forge app ([details](forge/README.md))
 - `apps/web/`: the Happy Morse service behind Forge Remote
 - `packages/`: analysis pipeline, Jira integration, database and AI engine
-- `demo-data/`: sample and Fieldline demo data
+- `demo-data/`: the sample data
 
-To run it yourself, see [docs/development.md](docs/development.md) and [docs/deploy.md](docs/deploy.md).
+To run it yourself, see [forge/README.md](forge/README.md) and [docs/deploy.md](docs/deploy.md).
