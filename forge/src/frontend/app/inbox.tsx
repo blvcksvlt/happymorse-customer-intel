@@ -11,7 +11,7 @@ import { type InboxSort, type InboxStatus, buildInboxRows, matchesStatus, proble
 import { actionPhrase, chatLines, guessProblem, matchCommand } from "./commands";
 import { problemChatTitle, problemStarters } from "./starters";
 import { DecisionPanel, ProblemDetail, choiceTitle, type Choice } from "./problems";
-import { PlanModal } from "./send-to-jira";
+import { PlanModal, attachNote } from "./send-to-jira";
 import { documentLabel, useDraft } from "./documents";
 import { ActivityTable, CustomersTable, DetailTabs, JiraTable, type Report } from "./detail-tabs";
 import { workActivity, workRow } from "./problem-tabs";
@@ -193,7 +193,7 @@ export function useRunner(onFinished: (outcome: Outcome | null) => void) {
         setCommitted(null);
         if (published) {
           const created = `Created ${published.parent.key} in Jira${published.children.length ? ` with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}` : ""}.`;
-          const message = `${committed ? `${committed.message} ` : ""}${created}${published.failed.length ? ` ${published.failed.length} could not be created.` : ""}`;
+          const message = `${committed ? `${committed.message} ` : ""}${created}${published.failed.length ? ` ${published.failed.length} could not be created.` : ""}${attachNote(published)}`;
           void refresh();
           finish({ message, jira: { key: published.parent.key, url: published.parent.url, children: published.children }, problemId });
         } else finish(committed);

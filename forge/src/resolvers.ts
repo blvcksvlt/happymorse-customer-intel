@@ -107,7 +107,8 @@ resolver.define("startDeliveryPlan", async ({ payload, context }) => {
     const user = await actingUser((context as Context).accountId);
     if (!user.admin) throw new Error("Only a Jira administrator can send work to Jira.");
     const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
-    return await startJob({ type: "delivery-plan", entityType, entityId: String(payload.entityId ?? ""), user });
+    const document = readDocument(payload.document);
+    return await startJob({ type: "delivery-plan", entityType, entityId: String(payload.entityId ?? ""), user, ...(document ? { document } : {}) });
   } catch (error) {
     return errorResult(error);
   }
@@ -123,7 +124,7 @@ resolver.define("publishDelivery", async ({ payload, context }) => {
     if (!plan?.parent?.title || !Array.isArray(plan.children)) throw new Error("Review the plan first.");
     const entityType = payload.entityType === "artifact" ? "artifact" : "opportunity";
     const version = Number(payload.version);
-    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan, choices: readChoices(payload.choices), ...(Number.isInteger(version) && version > 0 ? { version } : {}) });
+    return await publishPlanToJira("user", user, { entityType, entityId: String(payload.entityId ?? ""), projectKey, plan, choices: readChoices(payload.choices), attach: readDocument(payload.attach), ...(Number.isInteger(version) && version > 0 ? { version } : {}) });
   } catch (error) {
     return errorResult(error);
   }
@@ -270,4 +271,12 @@ function readChoices(raw: unknown): CreateChoices {
     labels: Array.isArray(input.labels) ? input.labels.filter((label): label is string => typeof label === "string" && /^\S{1,255}$/.test(label)) : undefined,
   };
   return Object.fromEntries(Object.entries(choices).filter(([, value]) => value !== undefined)) as CreateChoices;
+}
+
+/** A document version picked in Create Jira work: which document, and which of its versions. */
+function readDocument(raw: unknown) {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const version = Number(input.version);
+  const id = typeof input.id === "string" && /^[0-9a-f-]{36}$/i.test(input.id) ? input.id : "";
+  return id && Number.isInteger(version) && version > 0 ? { id, version } : undefined;
 }

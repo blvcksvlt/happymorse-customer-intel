@@ -140,7 +140,7 @@ export function openIssue(issueKey: string, url?: string | null) {
 
 /** The top of every page: an obvious Back button on detail pages, the title, one line of context, and the page's actions. */
 export function PageHeader({ title, description, back, meta, actions }: {
-  title: string; description?: string; back?: { label: string; onClick: () => void }; meta?: React.ReactNode; actions?: React.ReactNode;
+  title: string; description?: React.ReactNode; back?: { label: string; onClick: () => void }; meta?: React.ReactNode; actions?: React.ReactNode;
 }) {
   // Detail pages: Back on the left and the page's buttons on the right, on one row above the title.
   if (back) {
@@ -153,7 +153,7 @@ export function PageHeader({ title, description, back, meta, actions }: {
         <Stack space="space.100">
           {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
           <Heading size="large">{title}</Heading>
-          {description ? <Text color="color.text.subtle">{description}</Text> : null}
+          {typeof description === "string" ? <Text color="color.text.subtle">{description}</Text> : description ?? null}
         </Stack>
       </Stack>
     );
@@ -163,7 +163,7 @@ export function PageHeader({ title, description, back, meta, actions }: {
       <Stack space="space.100">
         {meta ? <Inline space="space.100" alignBlock="center" shouldWrap>{meta}</Inline> : null}
         <Heading size="large">{title}</Heading>
-        {description ? <Text color="color.text.subtle">{description}</Text> : null}
+        {typeof description === "string" ? <Text color="color.text.subtle">{description}</Text> : description ?? null}
       </Stack>
       {actions ? <Inline space="space.100" alignBlock="center">{actions}</Inline> : null}
     </Inline>

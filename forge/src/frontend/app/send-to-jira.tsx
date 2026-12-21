@@ -5,6 +5,7 @@ import type { CreateOptions } from "../../jira";
 import { call } from "../call";
 import { useWorkspace, waitForJob } from "./workspace";
 import { Btn, notify, panel } from "./ui";
+import { documentChoices, noDocument, parseDocumentValue } from "./attach-options";
 
 // Send an approved customer problem to Jira: Happy Morse plans a parent issue and child issues from
 // the problem and its documents, the PM reviews and edits the plan, then picks the project.
@@ -35,10 +36,19 @@ function FieldRows({ fields }: { fields: React.ReactNode[] }) {
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return <Stack space="space.050"><Label labelFor={id}>{label}</Label>{children}</Stack>;
 }
-export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[] };
+export type Published = { parent: { key: string; url: string | null }; children: Array<{ key: string; title: string; url: string | null }>; failed: string[]; attached?: string | null; attachError?: string | null };
+
+/** What happened to the document, for the message after the issues are created. */
+export function attachNote(published: Published) {
+  if (published.attached) return ` Attached ${published.attached} to ${published.parent.key}.`;
+  if (published.attachError) return ` The document couldn’t be attached to ${published.parent.key}: ${published.attachError}`;
+  return "";
+}
 
 export function PlanModal({ entityType, entityId, version, onClose }: { entityType: "opportunity" | "artifact"; entityId: string; version?: number; onClose: (published?: Published) => void }) {
-  const { refresh } = useWorkspace();
+  const { refresh, snapshot } = useWorkspace();
+  const [documents] = useState(() => documentChoices(snapshot.artifacts, entityType, entityId));
+  const [documentChoice, setDocumentChoice] = useState(documents.initial);
   const [plan, setPlan] = useState<DeliveryPlan | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectKey, setProjectKey] = useState("");
@@ -53,14 +63,23 @@ export function PlanModal({ entityType, entityId, version, onClose }: { entityTy
       setProjects(usable);
       if (usable[0]) setProjectKey(usable[0].key);
     }).catch(() => undefined);
-    call<{ jobId?: string; error?: string }>("startDeliveryPlan", { entityType, entityId })
+  }, []);
+
+  // The plan comes from the chosen document version, so the issues match the file attached in Jira.
+  useEffect(() => {
+    let current = true;
+    setPlan(null);
+    setError("");
+    const document = parseDocumentValue(documentChoice);
+    call<{ jobId?: string; error?: string }>("startDeliveryPlan", { entityType, entityId, ...(document ? { document } : {}) })
       .then((started) => {
         if (started.error || !started.jobId) throw new Error(started.error ?? "The plan could not be prepared.");
         return waitForJob<DeliveryPlan>(started.jobId);
       })
-      .then(setPlan)
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "The plan could not be prepared."));
-  }, [entityType, entityId]);
+      .then((ready) => { if (current) setPlan(ready); })
+      .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : "The plan could not be prepared."); });
+    return () => { current = false; };
+  }, [entityType, entityId, documentChoice]);
 
   // What the chosen project offers. Changing project starts the choices again.
   useEffect(() => {
@@ -85,6 +104,7 @@ export function PlanModal({ entityType, entityId, version, onClose }: { entityTy
     try {
       const result = await call<Published & { error?: string }>("publishDelivery", {
         entityType, entityId, version, projectKey, plan: { priority: plan.priority, parent: plan.parent, children: plan.children },
+        ...(parseDocumentValue(documentChoice) ? { attach: parseDocumentValue(documentChoice) } : {}),
         choices: {
           ...(choices.topTypeId ? { topTypeId: choices.topTypeId } : {}),
           ...(choices.parentKey && !topIsParent ? { parentKey: choices.parentKey } : {}),
@@ -163,10 +183,18 @@ export function PlanModal({ entityType, entityId, version, onClose }: { entityTy
       <ModalHeader><ModalTitle>Create Jira work</ModalTitle></ModalHeader>
       <ModalBody>
         <Stack space="space.200">
+          {documents.options.length > 1 ? (
+            <Field id="jira-document" label="Document to attach">
+              <Select inputId="jira-document" options={documents.options} value={documents.options.find((item) => item.value === documentChoice)} isDisabled={busy} onChange={(value: Option | null) => setDocumentChoice(value?.value ?? noDocument)} />
+              <Text size="small" color="color.text.subtle">{documentChoice === noDocument
+                ? "Happy Morse plans the issues from the problem and its documents. Nothing is attached."
+                : "Happy Morse plans the issues from this version and attaches it to the top issue as a Word file."}</Text>
+            </Field>
+          ) : null}
           {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
           {!plan && !error ? (
             <Stack space="space.100">
-              <Text>{entityType === "artifact" ? "Happy Morse is planning the Jira issues from this document…" : "Happy Morse is planning the Jira issues from this problem and its documents…"}</Text>
+              <Text>{documentChoice !== noDocument ? "Happy Morse is planning the Jira issues from this document version…" : "Happy Morse is planning the Jira issues from this problem and its documents…"}</Text>
               <ProgressBar isIndeterminate ariaLabel="Planning issues" />
             </Stack>
           ) : null}
@@ -232,7 +260,7 @@ export function SendToJira({ entityType, entityId }: { entityType: "opportunity"
         {open ? <PlanModal entityType={entityType} entityId={entityId} onClose={(published) => {
           setOpen(false);
           if (published) {
-            notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.`);
+            notify(`Created ${published.parent.key} with ${published.children.length} child ${published.children.length === 1 ? "issue" : "issues"}${published.failed.length ? `; ${published.failed.length} could not be created` : ""}.${attachNote(published)}`);
           }
         }} /> : null}
       </ModalTransition>

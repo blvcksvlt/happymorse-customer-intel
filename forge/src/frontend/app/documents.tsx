@@ -2,11 +2,12 @@ import React, { useEffect, useState } from "react";
 import { AdfRenderer, Box, EmptyState, Inline, Lozenge, ModalTransition, ProgressBar, SectionMessage, Select, Stack, Text, TextArea, Textfield } from "@forge/react";
 import { deliveryDocuments, documentTeam, type ArtifactType, type ArtifactView, type DocumentTeam } from "../../shared/contracts";
 import { markdownToAdf } from "../../markdown";
-import { documentMarkdown } from "../../shared/artifact-format";
+import { documentMarkdown, documentParts } from "../../shared/artifact-format";
 import { call } from "../call";
 import { useWorkspace } from "./workspace";
 import { formatDate, plural } from "./format";
-import { PlanModal } from "./send-to-jira";
+import { PlanModal, attachNote } from "./send-to-jira";
+import { DetailTabs } from "./detail-tabs";
 import { Btn, Cell, DataTable, PageHeader, Section, TitleLink, Toolbar, filterBox, notify, openIssue, openUrl, searchBox } from "./ui";
 
 // Artifacts: every document Happy Morse drafted from a customer problem (problem brief, PRD, user
@@ -129,13 +130,20 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
     setSending(true);
   }
 
+  const parts = documentParts(artifact.content, artifact.citations);
+  const versions = [...(artifact.versions ?? [])].sort((left, right) => right.version - left.version);
   return (
     <Stack space="space.300">
       <PageHeader
         back={{ label: "Back to Artifacts", onClick: () => navigate("artifacts") }}
         meta={<><Lozenge>{documentLabel(artifact.type)}</Lozenge>{jira ? <Lozenge appearance={jiraOutdated ? "moved" : "success"}>{jiraOutdated ? `${jira.parentKey} has version ${jira.version}` : `In Jira as ${jira.parentKey}`}</Lozenge> : null}</>}
         title={artifact.title}
-        description={`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)}`}
+        description={
+          <Inline space="space.050" alignBlock="center" shouldWrap>
+            <Text color="color.text.subtle">{`Version ${artifact.currentVersion} · Updated ${formatDate(artifact.updatedAt)} · For:`}</Text>
+            <TitleLink onClick={() => navigate("inbox", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
+          </Inline>
+        }
         actions={<>
           <Btn iconBefore="download" onClick={() => { void download(artifact, "pdf"); }}>PDF</Btn>
           <Btn iconBefore="download" onClick={() => { void download(artifact, "doc"); }}>Word</Btn>
@@ -149,12 +157,6 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         </>}
       />
 
-      <Section title="Customer problem" description="The problem this document was written for.">
-        <Inline space="space.100" alignBlock="center">
-          <TitleLink onClick={() => navigate("inbox", artifact.opportunityId)}>{artifact.opportunityTitle}</TitleLink>
-        </Inline>
-      </Section>
-
       <Section tone="happyMorse" title="Ask Happy Morse to change it" description="Say what to change. Happy Morse writes a new version below from the same customer reports. Documents are text, so ask for sections or tables rather than charts.">
         <Inline space="space.100" alignBlock="center">
           <Box xcss={searchBox}><Textfield placeholder="For example: add success metrics as a table" value={instruction} onChange={(event) => setInstruction(event.target.value)} /></Box>
@@ -167,7 +169,7 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
           </SectionMessage>
         ) : reviseResult?.ok ? (
           <SectionMessage appearance="success" title={`Version ${reviseResult.version} is ready`}>
-            <Text>{`Happy Morse applied “${reviseResult.instruction}”. The document below now shows the new version. Earlier versions are listed at the bottom.`}</Text>
+            <Text>{`Happy Morse applied “${reviseResult.instruction}”. The Document tab now shows the new version. Earlier versions are under Versions.`}</Text>
           </SectionMessage>
         ) : reviseResult ? (
           <SectionMessage appearance="error" title="Happy Morse couldn’t change the document">
@@ -176,49 +178,66 @@ function DocumentPage({ artifact }: { artifact: ArtifactView }) {
         ) : null}
       </Section>
 
-      <Section
-        title="Document"
-        description="Every claim cites the customer reports it came from."
-        actions={editing ? <>
-          <Btn appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Btn>
-          <Btn appearance="primary" isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
-            if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
-          }}>{busy === "save" ? "Saving…" : "Save"}</Btn>
-        </> : <>
-          <Btn iconBefore="edit" onClick={() => setEditing(true)}>Edit</Btn>
-        </>}
-      >
-        {editing
-          ? <TextArea value={content} onChange={(event) => setContent(event.target.value)} minimumRows={24} />
-          : <AdfRenderer document={markdownToAdf(documentMarkdown(artifact.content, artifact.citations)) as never} />}
-      </Section>
-
-
-      <Section title="Versions">
-        <DataTable
-          head={{ cells: [
-            { key: "version", content: "Version", width: 12 },
-            { key: "change", content: "What changed", width: 58 },
-            { key: "by", content: "By", width: 15 },
-            { key: "date", content: "Date", width: 15 },
-          ] }}
-          rows={[...(artifact.versions ?? [])].sort((left, right) => right.version - left.version).map((version) => ({
-            key: version.id,
-            cells: [
-              { key: "version", content: <Text>{`Version ${version.version}`}</Text> },
-              { key: "change", content: <Text>{version.revisionInstruction ? `Asked: ${version.revisionInstruction}` : version.version === 1 ? "First draft" : "Edited by hand"}</Text> },
-              { key: "by", content: <Text>{version.createdByName}</Text> },
-              { key: "date", content: <Text>{formatDate(version.createdAt)}</Text> },
-            ],
-          }))}
-        />
-      </Section>
+      <DetailTabs id={`document-${artifact.id}`} tabs={[
+        {
+          name: "Document",
+          count: null,
+          content: (
+            <Stack space="space.200">
+              <Inline spread="space-between" alignBlock="center" space="space.200">
+                <Text color="color.text.subtle">Every claim cites the customer reports it came from.</Text>
+                {editing ? (
+                  <Inline space="space.100">
+                    <Btn appearance="subtle" onClick={() => { setContent(artifact.content); setEditing(false); }}>Cancel</Btn>
+                    <Btn appearance="primary" isDisabled={Boolean(busy) || content === artifact.content} onClick={async () => {
+                      if (await act({ action: "save-artifact", artifactId: artifact.id, content }, "save", "Saved as a new version.")) setEditing(false);
+                    }}>{busy === "save" ? "Saving…" : "Save"}</Btn>
+                  </Inline>
+                ) : <Btn iconBefore="edit" onClick={() => setEditing(true)}>Edit</Btn>}
+              </Inline>
+              {editing
+                ? <TextArea value={content} onChange={(event) => setContent(event.target.value)} minimumRows={24} />
+                : <AdfRenderer document={markdownToAdf(parts.body) as never} />}
+            </Stack>
+          ),
+        },
+        {
+          name: "Sources",
+          count: parts.sources.length,
+          content: parts.sources.length
+            ? <AdfRenderer document={markdownToAdf(parts.sources.join("\n")) as never} />
+            : <Text color="color.text.subtle">This version cites no customer reports.</Text>,
+        },
+        {
+          name: "Versions",
+          count: versions.length,
+          content: (
+            <DataTable
+              head={{ cells: [
+                { key: "version", content: "Version", width: 12 },
+                { key: "change", content: "What changed", width: 58 },
+                { key: "by", content: "By", width: 15 },
+                { key: "date", content: "Date", width: 15 },
+              ] }}
+              rows={versions.map((version) => ({
+                key: version.id,
+                cells: [
+                  { key: "version", content: <Text>{`Version ${version.version}`}</Text> },
+                  { key: "change", content: <Text>{version.revisionInstruction ? `Asked: ${version.revisionInstruction}` : version.version === 1 ? "First draft" : "Edited by hand"}</Text> },
+                  { key: "by", content: <Text>{version.createdByName}</Text> },
+                  { key: "date", content: <Text>{formatDate(version.createdAt)}</Text> },
+                ],
+              }))}
+            />
+          ),
+        },
+      ]} />
 
       <ModalTransition>
         {sending ? <PlanModal entityType="artifact" entityId={artifact.id} version={artifact.currentVersion} onClose={(published) => {
           setSending(false);
           if (published) void loadJira();
-          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.`);
+          if (published) notify(`Created ${published.parent.key} with ${plural(published.children.length, "child issue")} in Jira.${attachNote(published)}`);
         }} /> : null}
       </ModalTransition>
     </Stack>

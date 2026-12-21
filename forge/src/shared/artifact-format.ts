@@ -334,9 +334,10 @@ function sourceLine(citation: DocumentCitation) {
 
 /**
  * The document as people read it, in the app, in Jira, and as PDF or Word: no text charts, evidence
- * numbered in the order it is first cited (only on claims), and a Sources list with what each number is.
+ * numbered in the order it is first cited (only on claims), and the numbered source lines those numbers
+ * point to. The app shows the two apart; documentMarkdown joins them.
  */
-export function documentMarkdown(markdown: string, citations: Record<string, DocumentCitation> = {}) {
+export function documentParts(markdown: string, citations: Record<string, DocumentCitation> = {}) {
   const order: string[] = [];
   let section = "";
   let fenced = false;
@@ -356,6 +357,13 @@ export function documentMarkdown(markdown: string, citations: Record<string, Doc
       return unique.length ? `[^${unique.join(",")}]` : "";
     }).replace(/\s+$/, "");
   }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  if (order.length === 0) return body;
-  return `${body}\n\n## Sources\n\n${order.map((key, index) => `${index + 1}. ${sourceLine(citations[key]!)}`).join("\n")}\n`;
+  const sources = order.map((key, index) => `${index + 1}. ${sourceLine(citations[key]!)}`);
+  return { body, sources };
+}
+
+/** The document with its numbered sources at the end, for Jira, PDF and Word. */
+export function documentMarkdown(markdown: string, citations: Record<string, DocumentCitation> = {}) {
+  const { body, sources } = documentParts(markdown, citations);
+  if (sources.length === 0) return body;
+  return `${body}\n\n## Sources\n\n${sources.join("\n")}\n`;
 }

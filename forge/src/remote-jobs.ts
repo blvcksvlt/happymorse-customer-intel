@@ -8,7 +8,7 @@ import type { WorkflowAction } from "./shared/contracts";
 
 export type RemoteTask =
   | { type: "action"; action: WorkflowAction; user: ActingUser }
-  | { type: "delivery-plan"; entityType: "opportunity" | "artifact"; entityId: string; user: ActingUser };
+  | { type: "delivery-plan"; entityType: "opportunity" | "artifact"; entityId: string; user: ActingUser; document?: { id: string; version: number } };
 
 export type JobState = { state: "running" | "done" | "failed"; result: unknown; error: string | null; updatedAt: string };
 
@@ -35,7 +35,7 @@ export async function getJob(jobId: string): Promise<JobState | null> {
 export async function runRemoteTask(jobId: string, task: RemoteTask) {
   try {
     const result = task.type === "action" ? await workspace.action(task.action, task.user)
-      : await workspace.deliveryPlan(task.entityType, task.entityId, task.user);
+      : await workspace.deliveryPlan(task.entityType, task.entityId, task.user, task.document);
     await setJob(jobId, { state: "done", result, error: null });
   } catch (error) {
     await setJob(jobId, { state: "failed", result: null, error: error instanceof Error ? error.message.slice(0, 500) : "That didn’t work. Try again." });
