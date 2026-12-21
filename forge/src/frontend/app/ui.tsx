@@ -273,7 +273,7 @@ export function WorkspaceStatusNotice({ snapshot, request, onRefresh }: { snapsh
       <SectionMessage key="issues" appearance="warning" title={`${snapshot.processingIssues.count} ${snapshot.processingIssues.count === 1 ? "item" : "items"} could not finish`}>
         <Text>{snapshot.processingIssues.message ?? "Some reports or work items could not be processed."}</Text>
         <Inline>
-          <ActionLink label="Retry" onClick={async () => {
+          <RetryButton onRetry={async () => {
             await request({ action: "retry-failed-processing" });
             await onRefresh();
             notify("Retrying the items that could not finish.");
@@ -285,8 +285,14 @@ export function WorkspaceStatusNotice({ snapshot, request, onRefresh }: { snapsh
   return notices.length ? <Stack space="space.100">{notices}</Stack> : null;
 }
 
-export function ActionLink({ label, onClick }: { label: string; onClick: () => void | Promise<void> }) {
-  return <Btn appearance="subtle" spacing="compact" onClick={() => { void onClick(); }}>{label}</Btn>;
+function RetryButton({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <Btn iconBefore="refresh" isDisabled={busy} onClick={async () => {
+      setBusy(true);
+      try { await onRetry(); } finally { setBusy(false); }
+    }}>{busy ? "Retrying…" : "Retry"}</Btn>
+  );
 }
 
 export function Quote({ text, who }: { text: string; who: string }) {
