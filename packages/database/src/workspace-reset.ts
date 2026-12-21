@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
 import { getDatabase, withAdminDatabase } from "./client";
 
-// Kept when a workspace is cleared: who may sign in, the audit trail, finished onboarding, and the
-// integration records, so clearing a workspace never removes who may use it.
+// Kept when a workspace is cleared: who may sign in, the audit trail, finished onboarding, the
+// integration records, and the Jira site that owns the workspace, so clearing a workspace never removes
+// who may use it.
 const keptTables = [
   "app_users",
+  "atlassian_sites",
   "security_audit_events",
   "onboarding_profiles",
   "integration_connections",

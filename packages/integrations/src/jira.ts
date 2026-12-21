@@ -53,7 +53,7 @@ export async function registerAtlassianSite(input: { cloudId: string; installati
   });
 }
 
-export async function markAtlassianSite(cloudId: string, values: { demoLoadedAt?: Date; lastBacklogSyncAt?: Date }) {
+export async function markAtlassianSite(cloudId: string, values: { demoLoadedAt?: Date | null; lastBacklogSyncAt?: Date | null }) {
   await withAdminDatabase(() => getDatabase().update(schema.atlassianSites).set({ ...values, updatedAt: new Date() }).where(eq(schema.atlassianSites.cloudId, cloudId)));
 }
 

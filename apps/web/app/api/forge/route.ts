@@ -1,6 +1,7 @@
 import { getDatabase, schema, withTenantDatabase } from "@happymorse/database";
 import { consumeRateLimit } from "@happymorse/database/security";
 import { cloneWorkspaceData } from "@happymorse/database/workspace-clone";
+import { clearWorkspaceData } from "@happymorse/database/workspace-reset";
 import {
   attachBacklogToJira,
   demoBacklogWithoutIssues,
@@ -48,6 +49,8 @@ const operationSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("issue-evidence"), issueIds: z.array(z.string().trim().min(1).max(100)).min(1).max(200) }),
   z.object({ operation: z.literal("unplanned-problems"), limit: z.number().int().min(1).max(30).optional().default(15) }),
   z.object({ operation: z.literal("demo-load") }),
+  // A Jira admin clearing everything Happy Morse stored for this site, to start again.
+  z.object({ operation: z.literal("workspace-clear") }),
   z.object({
     operation: z.literal("demo-attach"),
     siteUrl: siteUrlSchema,
@@ -178,6 +181,14 @@ export async function POST(request: Request) {
         }
         const backlog = await withTenantDatabase(organizationId, () => demoBacklogWithoutIssues(organizationId));
         return NextResponse.json({ copied, backlog });
+      }
+      case "workspace-clear": {
+        // Only a person who is a Jira admin, never an app event. The site stays registered to its
+        // workspace; everything in the workspace is removed, and the sample can be loaded again.
+        if (!invocation.accountId || actor.role !== "org:admin") return NextResponse.json({ error: "Only a Jira administrator can clear Happy Morse data." }, { status: 403 });
+        await clearWorkspaceData(organizationId);
+        await markAtlassianSite(invocation.cloudId, { demoLoadedAt: null, lastBacklogSyncAt: null });
+        return NextResponse.json({ cleared: true });
       }
       case "demo-attach": {
         const attached = await withTenantDatabase(organizationId, () => attachBacklogToJira(organizationId, action.links, siteUrl));
