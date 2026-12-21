@@ -1,17 +1,18 @@
 import React, { useContext, useEffect, useState } from "react";
-import { Box, Inline, ProgressBar, SectionMessage, Select, Stack, Text, xcss } from "@forge/react";
+import { Box, Checkbox, Heading, Inline, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, xcss } from "@forge/react";
 import { router } from "@forge/bridge";
 import { call } from "../call";
 import { WorkspaceContext, useWorkspace } from "./workspace";
-import { Btn, PageHeader, Section, notify } from "./ui";
+import { DetailTabs } from "./detail-tabs";
+import { formatDate, plural } from "./format";
+import { Btn, PageHeader, Segmented, notify, panel } from "./ui";
 
-// Settings, and the pieces the Get started setup shares with it: where customer feedback comes from,
-// and sample data. Which Jira projects hold the backlog is chosen with Sync Jira in Product Backlog.
-// These forms also run on the Get started page, outside the app, so the workspace is optional here.
+// Settings, and the pieces the Get started setup shares with it: where customer feedback comes from, which
+// Jira projects hold the work, and sample data. These forms also run on the Get started page, outside the
+// app, so the workspace is optional here.
 
 const fieldBox = xcss({ width: "480px", maxWidth: "100%" });
 const pickerBox = xcss({ width: "320px" });
-const stepsBox = xcss({ paddingInlineStart: "space.200" });
 
 type Project = { id: string; key: string; name: string; projectTypeKey?: string };
 type Option = { label: string; value: string };
@@ -34,31 +35,39 @@ function useOptionalRefresh() {
   return () => { void workspace?.refresh().catch(() => undefined); };
 }
 
-function Choice({ title, children }: { title: string; children: React.ReactNode }) {
+type Source = "project" | "label" | "helpdesk" | "spreadsheet";
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Stack space="space.100">
-      <Text weight="semibold">{title}</Text>
-      {children}
-    </Stack>
+    <Box xcss={panel}>
+      <Stack space="space.200">
+        <Heading size="small">{title}</Heading>
+        {children}
+      </Stack>
+    </Box>
   );
 }
 
+function Steps({ items }: { items: string[] }) {
+  return <Stack space="space.050">{items.map((item, index) => <Text key={item}>{`${index + 1}. ${item}`}</Text>)}</Stack>;
+}
+
 /**
- * Where customer feedback comes from: a feedback project, the label, a spreadsheet, and a help desk when
- * the site has one. Saving starts importing the last year of feedback.
+ * Where customer feedback comes from, as one question: where is it today? Each answer has its own card
+ * with what to do. Saving starts importing the last year of feedback.
  */
-export function FeedbackSourcesForm({ submitLabel = "Save and import", onSaved, secondary }: { submitLabel?: string; onSaved?: () => void; secondary?: React.ReactNode }) {
+export function FeedbackSourcesForm({ onSaved }: { onSaved?: () => void }) {
   const refresh = useOptionalRefresh();
   const workspace = useContext(WorkspaceContext);
   const [intake, setIntake] = useState<Intake | null>(null);
+  const [source, setSource] = useState<Source>("project");
   const [feedbackProjects, setFeedbackProjects] = useState<Option[]>([]);
   const [serviceProjects, setServiceProjects] = useState<Option[]>([]);
-  const [showFormSteps, setShowFormSteps] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const result = await call<Intake>("getIntake").catch(() => ({ error: "Feedback sources could not be loaded. Try again." } as Intake));
+    const result = await call<Intake>("getIntake").catch(() => ({ error: "Your Jira projects could not be loaded. Try again." } as Intake));
     if (result.error) { setError(result.error); return; }
     setIntake(result);
     setFeedbackProjects(picked(result.settings.feedbackProjects ?? [], result.otherProjects));
@@ -72,65 +81,122 @@ export function FeedbackSourcesForm({ submitLabel = "Save and import", onSaved, 
   }, [intake?.status]);
 
   const running = intake?.status.state === "running";
-  const open = (path: string) => { if (intake?.siteUrl) void router.open(`${intake.siteUrl}${path}`); };
+  const hasHelpDesk = (intake?.serviceProjects.length ?? 0) > 0;
+  const openJira = (path: string) => { if (intake?.siteUrl) void router.open(`${intake.siteUrl}${path}`); };
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await call<{ error?: string }>("saveIntake", {
+      serviceProjects: serviceProjects.map((option) => option.value),
+      feedbackProjects: feedbackProjects.map((option) => option.value),
+    }).catch(() => ({ error: "That didn’t save. Try again." }));
+    setBusy(false);
+    if (result.error) { setError(result.error); return; }
+    notify("Saved. Importing the last year of customer feedback.");
+    void load();
+    onSaved?.();
+  };
+  const saveButton = (label: string, disabled = false) => (
+    <Inline><Btn appearance="primary" isDisabled={busy || !intake || running || disabled} onClick={() => { void save(); }}>{busy ? "Saving…" : label}</Btn></Inline>
+  );
+  const options = [
+    { label: "In its own Jira project", value: "project" },
+    { label: "Mixed in with work", value: "label" },
+    ...(hasHelpDesk ? [{ label: "In a help desk", value: "helpdesk" }] : []),
+    { label: "In a spreadsheet", value: "spreadsheet" },
+  ];
+
   return (
-    <Stack space="space.300">
+    <Stack space="space.250">
+      <Stack space="space.100">
+        <Text weight="semibold">Where is your customer feedback today?</Text>
+        <Segmented options={options} value={source} onChange={(value) => setSource(value as Source)} />
+      </Stack>
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       {!intake && !error ? <ProgressBar isIndeterminate ariaLabel="Loading your Jira projects" /> : null}
 
-      <Choice title="A Jira project for feedback">
-        <Text color="color.text.subtle">Every issue in the projects you pick counts as customer feedback.</Text>
-        <Box xcss={fieldBox}><Select isMulti inputId="feedback-projects" placeholder="Choose projects" options={optionsFor(intake?.otherProjects ?? [])} value={feedbackProjects} onChange={(value: Option[] | null) => setFeedbackProjects(value ?? [])} /></Box>
-        {showFormSteps ? (
-          <Box xcss={stepsBox}>
-            <Stack space="space.100">
-              <Text>1. Create a Jira project, for example “Customer Feedback”.</Text>
-              <Text>2. In that project, open Forms and create a form with a title and a description.</Text>
-              <Text>3. Share the form with support, sales or customers. Each answer becomes an issue in the project.</Text>
-              <Text>4. Come back here and pick the project above.</Text>
-              <Inline><Btn iconBefore="shortcut" onClick={() => open("/jira/projects")}>Open Jira projects</Btn></Inline>
-            </Stack>
-          </Box>
-        ) : (
-          <Inline><Btn appearance="subtle" spacing="compact" onClick={() => setShowFormSteps(true)}>No feedback project yet? Set one up with a Jira form</Btn></Inline>
-        )}
-      </Choice>
-
-      <Choice title="A label on any issue">
-        <Text color="color.text.subtle">Add the label customer-feedback to any Jira issue that holds what a customer said. Nothing to set up.</Text>
-      </Choice>
-
-      <Choice title="A spreadsheet">
-        <Text color="color.text.subtle">Import a CSV of customer feedback from the Customer Feedback page.</Text>
-        {workspace ? <Inline><Btn appearance="subtle" spacing="compact" iconBefore="upload" onClick={() => workspace.navigate("feedback")}>Go to Customer Feedback</Btn></Inline> : null}
-      </Choice>
-
-      {intake && intake.serviceProjects.length > 0 ? (
-        <Choice title="Your help desk">
-          <Text color="color.text.subtle">Every request in the Jira Service Management projects you pick counts as feedback.</Text>
-          <Box xcss={fieldBox}><Select isMulti inputId="service-projects" placeholder="Choose projects" options={optionsFor(intake.serviceProjects)} value={serviceProjects} onChange={(value: Option[] | null) => setServiceProjects(value ?? [])} /></Box>
-        </Choice>
+      {source === "project" ? (
+        <Card title="Feedback in its own Jira project">
+          <Text>Every issue in the project you pick is read as customer feedback.</Text>
+          <Box xcss={fieldBox}><Select isMulti inputId="feedback-projects" placeholder="Choose the feedback project" options={optionsFor(intake?.otherProjects ?? [])} value={feedbackProjects} onChange={(value: Option[] | null) => setFeedbackProjects(value ?? [])} /></Box>
+          {saveButton("Save and import", feedbackProjects.length === 0)}
+          <Text size="small" color="color.text.subtle">No feedback project yet? Create one in Jira, then add a Jira form to it so anyone can send feedback. Each answer becomes an issue there.</Text>
+          <Inline><Btn appearance="subtle" spacing="compact" iconBefore="shortcut" onClick={() => openJira("/jira/projects")}>Open Jira projects</Btn></Inline>
+        </Card>
       ) : null}
 
-      {running ? <ProgressBar isIndeterminate ariaLabel="Importing customer feedback" /> : null}
+      {source === "label" ? (
+        <Card title="Feedback mixed in with work">
+          <Text>Add the label customer-feedback to the issues that are feedback. Happy Morse reads them on its own. You don’t need to create the label first.</Text>
+          <Text weight="semibold">To label many issues at once</Text>
+          <Steps items={["In Jira, search for the feedback issues.", "Select them all, then choose Bulk change.", "Choose Edit issues, then add the label customer-feedback."]} />
+          {saveButton("Import labelled issues now")}
+        </Card>
+      ) : null}
+
+      {source === "helpdesk" && hasHelpDesk ? (
+        <Card title="Feedback in your help desk">
+          <Text>Every request customers send through Jira Service Management is read as feedback. The customer’s organization is used as the company.</Text>
+          <Box xcss={fieldBox}><Select isMulti inputId="service-projects" placeholder="Choose help desk projects" options={optionsFor(intake?.serviceProjects ?? [])} value={serviceProjects} onChange={(value: Option[] | null) => setServiceProjects(value ?? [])} /></Box>
+          {saveButton("Save and import", serviceProjects.length === 0)}
+        </Card>
+      ) : null}
+
+      {source === "spreadsheet" ? (
+        <Card title="Feedback in a spreadsheet or another tool">
+          <Text>Export it as a CSV with one piece of feedback per row, then import it.</Text>
+          {workspace
+            ? <Inline><Btn appearance="primary" iconBefore="upload" onClick={() => workspace.navigate("feedback")}>Go to Customer Feedback to import</Btn></Inline>
+            : <Text color="color.text.subtle">After setup, open Customer Feedback and choose Import CSV.</Text>}
+        </Card>
+      ) : null}
+
+      {running ? <Inline space="space.100" alignBlock="center"><Spinner size="small" label="Importing" /><Text color="color.text.subtle">{`Importing feedback…${intake?.status.found ? ` ${intake.status.found} found` : ""}`}</Text></Inline> : null}
+      {intake?.status.state === "done" && intake.status.sent > 0 ? <Text size="small" color="color.text.subtle">{`Last import: ${intake.status.sent} reports.`}</Text> : null}
       {intake?.status.state === "failed" ? <SectionMessage appearance="error"><Text>{intake.status.error ?? "The import failed. Try again."}</Text></SectionMessage> : null}
+    </Stack>
+  );
+}
+
+type SyncState = { settings: { projectKeys: string[] }; projects: Array<{ key: string; name: string }>; lastSyncAt?: string | null; error?: string };
+
+/** The Jira projects that hold the team's work. Starts a backlog sync. */
+export function BacklogProjectsForm({ submitLabel, onSubmitted, secondary }: { submitLabel?: (count: number) => string; onSubmitted?: () => void; secondary?: React.ReactNode }) {
+  const [state, setState] = useState<SyncState | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call<SyncState>("getBacklogSync").then((result) => {
+      if (result.error) { setError(result.error); return; }
+      setState(result);
+      setSelected(result.settings.projectKeys);
+    }).catch(() => setError("Your Jira projects could not be loaded. Try again."));
+  }, []);
+  const projects = state?.projects ?? [];
+  const allChecked = projects.length > 0 && projects.every((project) => selected.includes(project.key));
+  const count = allChecked ? projects.length : selected.length;
+  const toggle = (key: string, on: boolean) => setSelected((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
+  return (
+    <Stack space="space.200">
+      {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+      {!state && !error ? <ProgressBar isIndeterminate ariaLabel="Loading your Jira projects" /> : null}
+      {state && projects.length === 0 ? <Text color="color.text.subtle">No Jira projects found on this site.</Text> : null}
+      {projects.length > 1 ? <Checkbox label="All projects" isChecked={allChecked} onChange={(event) => setSelected(event.target.checked ? projects.map((project) => project.key) : [])} /> : null}
+      <Stack space="space.050">
+        {projects.map((project) => <Checkbox key={project.key} label={`${project.name} (${project.key})`} isChecked={selected.includes(project.key)} onChange={(event) => toggle(project.key, Boolean(event.target.checked))} />)}
+      </Stack>
       <Inline space="space.150" alignBlock="center">
-        <Btn appearance="primary" isDisabled={busy || !intake || running} onClick={async () => {
+        <Btn appearance="primary" isDisabled={busy || !state || selected.length === 0} onClick={async () => {
           setBusy(true);
-          setError(null);
-          const result = await call<{ error?: string }>("saveIntake", {
-            serviceProjects: serviceProjects.map((option) => option.value),
-            feedbackProjects: feedbackProjects.map((option) => option.value),
-          }).catch(() => ({ error: "That didn’t save. Try again." }));
+          const result = await call<{ error?: string }>("syncBacklog", { projectKeys: allChecked ? [] : selected }).catch(() => ({ error: "The sync could not start. Try again." }));
           setBusy(false);
           if (result.error) { setError(result.error); return; }
-          notify("Saved. Importing the last year of customer feedback.");
-          void load();
-          onSaved?.();
-        }}>{busy ? "Saving…" : submitLabel}</Btn>
+          notify("Reading your Jira work. It appears in Product Backlog in a few minutes.");
+          onSubmitted?.();
+        }}>{busy ? "Starting…" : selected.length === 0 ? "Choose a project" : (submitLabel ?? ((n: number) => `Sync ${plural(n, "project")}`))(count)}</Btn>
         {secondary}
-        {running ? <Text color="color.text.subtle">{`Importing…${intake?.status.found ? ` ${intake.status.found} found` : ""}`}</Text> : null}
-        {intake?.status.state === "done" && intake.status.sent > 0 ? <Text color="color.text.subtle">{`Last import: ${intake.status.sent} reports.`}</Text> : null}
+        {state?.lastSyncAt ? <Text size="small" color="color.text.subtle">{`Last synced ${formatDate(state.lastSyncAt)}.`}</Text> : null}
       </Inline>
     </Stack>
   );
@@ -185,16 +251,37 @@ export function SettingsPage() {
   const { user } = useWorkspace();
   return (
     <Stack space="space.300">
-      <PageHeader title="Settings" description="Change where Happy Morse finds customer feedback. To change which Jira projects fill your backlog, use Sync Jira in Product Backlog." />
+      <PageHeader title="Settings" description="Tell Happy Morse where your customer feedback is and which Jira projects hold your work." />
       {user.admin ? (
-        <Stack space="space.500">
-          <Section title="Where customer feedback comes from" description="Use any of these. You can change them anytime.">
-            <FeedbackSourcesForm />
-          </Section>
-          <Section title="Try it with sample data" description="Adds 60 sample customer reports, and creates a sample backlog in the Jira project you pick.">
-            <SampleDataForm />
-          </Section>
-        </Stack>
+        <DetailTabs id="settings" tabs={[
+          {
+            name: "Customer feedback", count: null,
+            content: (
+              <Stack space="space.200">
+                <Text color="color.text.subtle">What customers tell you. Happy Morse groups it into problems for you to decide on.</Text>
+                <FeedbackSourcesForm />
+              </Stack>
+            ),
+          },
+          {
+            name: "Your Jira work", count: null,
+            content: (
+              <Stack space="space.200">
+                <Text color="color.text.subtle">What your team is building. Happy Morse matches feedback to these issues and ranks them by customer demand.</Text>
+                <BacklogProjectsForm />
+              </Stack>
+            ),
+          },
+          {
+            name: "Sample data", count: null,
+            content: (
+              <Stack space="space.200">
+                <Text color="color.text.subtle">Try Happy Morse with a sample company: 60 customer reports, and a sample backlog created in the project you pick.</Text>
+                <SampleDataForm />
+              </Stack>
+            ),
+          },
+        ]} />
       ) : (
         <SectionMessage appearance="information" title="Only Jira admins can change settings">
           <Text>Ask a Jira admin on your site.</Text>
